@@ -1,0 +1,63 @@
+package com.init.kwave.video.entity;
+
+import com.init.kwave.content.entity.Content;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "video")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Video {
+
+    @Id
+    @Column(name = "content_id")
+    private Integer contentId;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @MapsId
+    @JoinColumn(name = "content_id")
+    private Content content;
+
+    @Column(name = "type", nullable = false, length = 10)
+    private String type;
+
+    @Column(name = "title", nullable = false, length = 255)
+    private String title;
+
+    @Column(name = "genre", length = 100)
+    private String genre;
+
+    @Column(name = "release_date")
+    private LocalDate releaseDate;
+
+    @Column(name = "director", length = 100)
+    private String director;
+
+    @Column(name = "poster_url", columnDefinition = "TEXT")
+    private String posterUrl;
+
+    @Builder
+    private Video(Content content, String type, String title, String genre,
+                  LocalDate releaseDate, String director, String posterUrl) {
+        this.content = content;
+        this.type = type;
+        this.title = title;
+        this.genre = genre;
+        this.releaseDate = releaseDate;
+        this.director = director;
+        this.posterUrl = posterUrl;
+    }
+}
