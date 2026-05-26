@@ -1,0 +1,7 @@
+# IntelliJ
+.idea/
+*.iml
+
+# Local docs (do not push)
+K-wave/CLAUDE.md
+K-wave/docs/
