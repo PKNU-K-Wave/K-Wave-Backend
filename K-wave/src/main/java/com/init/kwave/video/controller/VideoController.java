@@ -1,5 +1,6 @@
 package com.init.kwave.video.controller;
 
+import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.service.VideoService;
 import lombok.RequiredArgsConstructor;
@@ -17,11 +18,12 @@ public class VideoController {
 
     private final VideoService videoService;
 
+    // 비디오 단건을 조회해 공통 응답 포맷으로 감싸 반환한다
     @GetMapping("/{contentId}")
-    public ResponseEntity<VideoResponse> getVideo(
+    public ResponseEntity<ApiResponse<VideoResponse>> getVideo(
             @PathVariable Integer contentId,
             @RequestParam(defaultValue = "ko") String lang
     ) {
-        return ResponseEntity.ok(videoService.getVideo(contentId, lang));
+        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideo(contentId, lang)));
     }
 }

@@ -1,5 +1,6 @@
 package com.init.kwave.content.controller;
 
+import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.content.dto.ContentResponse;
 import com.init.kwave.content.service.ContentService;
 import lombok.RequiredArgsConstructor;
@@ -17,11 +18,12 @@ public class ContentController {
 
     private final ContentService contentService;
 
+    // 콘텐츠 단건을 조회해 공통 응답 포맷으로 감싸 반환한다
     @GetMapping("/{contentId}")
-    public ResponseEntity<ContentResponse> getContent(
+    public ResponseEntity<ApiResponse<ContentResponse>> getContent(
             @PathVariable Integer contentId,
             @RequestParam(defaultValue = "ko") String lang
     ) {
-        return ResponseEntity.ok(contentService.getContent(contentId, lang));
+        return ResponseEntity.ok(ApiResponse.ok(contentService.getContent(contentId, lang)));
     }
 }

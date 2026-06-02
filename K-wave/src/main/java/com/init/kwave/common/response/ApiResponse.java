@@ -22,9 +22,4 @@ public record ApiResponse<T>(
     public static <T> ApiResponse<T> ok(T data, String message) {
         return new ApiResponse<>(true, data, message);
     }
-
-    // 메시지만 담아 실패 응답을 생성한다 (예외 처리에서 사용)
-    public static <T> ApiResponse<T> error(String message) {
-        return new ApiResponse<>(false, null, message);
-    }
 }
