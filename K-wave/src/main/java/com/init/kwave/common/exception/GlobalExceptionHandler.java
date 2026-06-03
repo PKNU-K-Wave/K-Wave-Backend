@@ -13,10 +13,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 컨트롤러에서 발생하는 예외를 한 곳에서 잡아 일관된 ErrorResponse로 변환한다.
- * 각 예외 유형을 적절한 HTTP 상태코드에 매핑한다.
- */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
