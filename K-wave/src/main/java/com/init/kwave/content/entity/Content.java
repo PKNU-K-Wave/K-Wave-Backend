@@ -33,7 +33,8 @@ public class Content {
     private Long tmdbId;
 
     @Builder
-    private Content(Subcategory subcategory) {
+    private Content(Subcategory subcategory, Long tmdbId) {
         this.subcategory = subcategory;
+        this.tmdbId = tmdbId;
     }
 }
