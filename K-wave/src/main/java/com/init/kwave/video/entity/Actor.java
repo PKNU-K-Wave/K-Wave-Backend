@@ -22,6 +22,9 @@ public class Actor {
     @Column(name = "actor_id")
     private Integer actorId;
 
+    @Column(name = "tmdb_person_id", unique = true)
+    private Long tmdbPersonId;
+
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
@@ -29,7 +32,8 @@ public class Actor {
     private String profileUrl;
 
     @Builder
-    private Actor(String name, String profileUrl) {
+    private Actor(Long tmdbPersonId, String name, String profileUrl) {
+        this.tmdbPersonId = tmdbPersonId;
         this.name = name;
         this.profileUrl = profileUrl;
     }

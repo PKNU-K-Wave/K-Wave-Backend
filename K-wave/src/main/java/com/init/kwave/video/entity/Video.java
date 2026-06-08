@@ -31,14 +31,8 @@ public class Video {
     @JoinColumn(name = "content_id")
     private Content content;
 
-    @Column(name = "type", nullable = false, length = 10)
-    private String type;
-
     @Column(name = "title", nullable = false, length = 255)
     private String title;
-
-    @Column(name = "genre", length = 100)
-    private String genre;
 
     @Column(name = "release_date")
     private LocalDate releaseDate;
@@ -53,9 +47,7 @@ public class Video {
     private Video(Content content, String type, String title, String genre,
                   LocalDate releaseDate, String director, String posterUrl) {
         this.content = content;
-        this.type = type;
         this.title = title;
-        this.genre = genre;
         this.releaseDate = releaseDate;
         this.director = director;
         this.posterUrl = posterUrl;

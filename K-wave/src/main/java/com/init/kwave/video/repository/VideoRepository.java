@@ -7,5 +7,6 @@ import java.util.List;
 
 public interface VideoRepository extends JpaRepository<Video, Integer> {
 
-    List<Video> findByType(String type);
+    // Video -> Content -> Subcategory -> Code 순서로 필드명을 이어 붙인 메서드
+    List<Video> findByContentSubcategoryCode(String code);
 }

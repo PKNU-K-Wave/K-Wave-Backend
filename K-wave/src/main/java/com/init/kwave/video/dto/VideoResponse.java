@@ -5,9 +5,7 @@ import java.util.List;
 
 public record VideoResponse(
         Integer contentId,
-        String type,
         String title,
-        String genre,
         LocalDate releaseDate,
         String director,
         String posterUrl,

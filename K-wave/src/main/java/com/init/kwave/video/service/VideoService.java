@@ -49,9 +49,7 @@ public class VideoService {
 
         return new VideoResponse(
                 video.getContentId(),
-                video.getType(),
                 video.getTitle(),
-                video.getGenre(),
                 video.getReleaseDate(),
                 video.getDirector(),
                 video.getPosterUrl(),
