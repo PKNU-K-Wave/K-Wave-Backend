@@ -35,3 +35,14 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### Application Configurations & Logs ###
+# 메인 설정 파일 제외
+/src/main/resources/application.yml
+
+# 추후 로컬/배포 환경 분리(application-dev.yml 등)를 대비한 와일드카드 방어막
+/src/main/resources/application-*.yml
+/src/main/resources/application-*.properties
+
+# 시스템 빌드 시 생성될 수 있는 로그 파일 제외
+*.log
