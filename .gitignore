@@ -1,7 +1,17 @@
-# IntelliJ
-.idea/
-*.iml
+# 1. 빌드 결과물 및 의존성 관련 (스프링 부트 필수)
+.gradle/
+build/
+HELP.md
 
-# Local docs (do not push)
-K-wave/CLAUDE.md
-K-wave/docs/
+# 2. 인텔리제이(IntelliJ IDEA) 개인 설정 파일 (필수)
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+# 3. Application Configurations & Logs (보안 및 로그)
+/k-wave/src/main/resources/application.yml
+/k-wave/src/main/resources/application-*.yml
+/k-wave/src/main/resources/application-*.properties
+*.log
