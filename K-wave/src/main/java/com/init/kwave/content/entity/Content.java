@@ -29,8 +29,12 @@ public class Content {
     @JoinColumn(name = "subcategory_id", nullable = false)
     private Subcategory subcategory;
 
+    @Column(name = "tmdb_id", unique = true)
+    private Long tmdbId;
+
     @Builder
-    private Content(Subcategory subcategory) {
+    private Content(Subcategory subcategory, Long tmdbId) {
         this.subcategory = subcategory;
+        this.tmdbId = tmdbId;
     }
 }
