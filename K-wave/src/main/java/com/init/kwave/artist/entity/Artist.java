@@ -43,6 +43,10 @@ public class Artist {
     @OneToMany(mappedBy = "artist")
     private List<Member> members = new ArrayList<>();
 
+    // Song <-> Artist 매핑 컬럼
+    @Column(name = "external_artist_id", nullable = false, unique = true)
+    private String externalArtistId;
+
     @Builder
     public Artist(
             Content content,
@@ -50,7 +54,8 @@ public class Artist {
             Boolean isGroup,
             String repImgUrl,
             String fandomName,
-            String instagramUrl
+            String instagramUrl,
+            String externalArtistId
     ) {
         this.content = content;
         this.name = name;
@@ -58,5 +63,6 @@ public class Artist {
         this.repImgUrl = repImgUrl;
         this.fandomName = fandomName;
         this.instagramUrl = instagramUrl;
+        this.externalArtistId = externalArtistId;
     }
 }
