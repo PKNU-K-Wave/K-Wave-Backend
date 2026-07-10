@@ -4,6 +4,7 @@ import com.init.kwave.artist.entity.Artist;
 
 public record ArtistResponse(
         Integer artistId,
+        Integer contentId,
         String name,
         Boolean isGroup,
         String repImgUrl,
@@ -13,6 +14,7 @@ public record ArtistResponse(
     public static ArtistResponse from(Artist artist) {
         return new ArtistResponse(
                 artist.getArtistId(),
+                artist.getContent().getContentId(),
                 artist.getName(),
                 artist.getIsGroup(),
                 artist.getRepImgUrl(),

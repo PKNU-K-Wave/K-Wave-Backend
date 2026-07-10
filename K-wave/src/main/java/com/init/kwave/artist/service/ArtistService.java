@@ -9,11 +9,13 @@ import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class ArtistService {
 
     private final ArtistRepository artistRepository;

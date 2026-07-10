@@ -1,5 +1,6 @@
 # 1. 빌드 결과물 및 의존성 관련 (스프링 부트 필수)
 .gradle/
+.gradle-user/
 build/
 HELP.md
 

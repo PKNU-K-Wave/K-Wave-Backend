@@ -1,8 +1,13 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.content.entity.ContentRelation;
+import com.init.kwave.content.entity.ContentTranslation;
+import com.init.kwave.content.repository.ContentRelationRepository;
+import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
 import com.init.kwave.video.dto.VideoResponse;
+import com.init.kwave.video.dto.VideoSummaryResponse;
 import com.init.kwave.video.entity.Actor;
 import com.init.kwave.video.entity.FamousLine;
 import com.init.kwave.video.entity.FamousLineTranslation;
@@ -10,6 +15,7 @@ import com.init.kwave.video.entity.Video;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
+import com.init.kwave.video.repository.GenreRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +38,19 @@ public class VideoService {
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
     private final FamousLineTranslationRepository famousLineTranslationRepository;
+    private final GenreRepository genreRepository;
+    private final ContentTranslationRepository contentTranslationRepository;
+    private final ContentRelationRepository contentRelationRepository;
+
+    public List<VideoSummaryResponse> getVideos(String type, String language) {
+        List<Video> videos = type == null || type.isBlank()
+                ? videoRepository.findAll()
+                : videoRepository.findByContentSubcategoryCode(type.trim().toUpperCase());
+
+        return videos.stream()
+                .map(video -> toSummaryResponse(video, language))
+                .toList();
+    }
 
     public VideoResponse getVideo(Integer contentId, String language) {
         log.debug("비디오 조회 요청: contentId={}, language={}", contentId, language);
@@ -46,16 +65,66 @@ public class VideoService {
                 .toList();
 
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
+        ContentTranslation translation = findTranslation(contentId, language);
 
         return new VideoResponse(
                 video.getContentId(),
-                video.getTitle(),
+                video.getContent().getSubcategory().getCode(),
+                translation == null ? video.getTitle() : translation.getTitle(),
+                translation == null ? null : translation.getDescription(),
                 video.getReleaseDate(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                loadGenres(contentId),
                 actors,
-                famousLines
+                famousLines,
+                loadRelatedContentIds(contentId)
         );
+    }
+
+    private VideoSummaryResponse toSummaryResponse(Video video, String language) {
+        Integer contentId = video.getContentId();
+        ContentTranslation translation = findTranslation(contentId, language);
+
+        return new VideoSummaryResponse(
+                contentId,
+                video.getContent().getSubcategory().getCode(),
+                translation == null ? video.getTitle() : translation.getTitle(),
+                translation == null ? null : translation.getDescription(),
+                video.getReleaseDate(),
+                video.getDirector(),
+                video.getPosterUrl(),
+                loadGenres(contentId),
+                loadRelatedContentIds(contentId)
+        );
+    }
+
+    private ContentTranslation findTranslation(Integer contentId, String language) {
+        String requestedLanguage = language == null || language.isBlank() ? "en" : language;
+        return contentTranslationRepository.findByContentIdAndLanguage(contentId, requestedLanguage)
+                .or(() -> contentTranslationRepository.findByContentIdAndLanguage(contentId, "ko"))
+                .orElse(null);
+    }
+
+    private List<String> loadGenres(Integer contentId) {
+        return genreRepository.findAllByContentId(contentId)
+                .stream()
+                .map(genre -> genre.getName())
+                .toList();
+    }
+
+    private List<Integer> loadRelatedContentIds(Integer contentId) {
+        return contentRelationRepository.findAllByContentId(contentId)
+                .stream()
+                .map(relation -> otherContentId(relation, contentId))
+                .distinct()
+                .toList();
+    }
+
+    private Integer otherContentId(ContentRelation relation, Integer contentId) {
+        return contentId.equals(relation.getSourceContentId())
+                ? relation.getTargetContentId()
+                : relation.getSourceContentId();
     }
 
     private List<FamousLineResponse> loadFamousLines(Integer contentId, String language) {

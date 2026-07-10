@@ -5,11 +5,15 @@ import java.util.List;
 
 public record VideoResponse(
         Integer contentId,
+        String type,
         String title,
+        String description,
         LocalDate releaseDate,
         String director,
         String posterUrl,
+        List<String> genres,
         List<ActorResponse> actors,
-        List<FamousLineResponse> famousLines
+        List<FamousLineResponse> famousLines,
+        List<Integer> relatedContentIds
 ) {
 }
