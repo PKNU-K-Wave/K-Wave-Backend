@@ -14,6 +14,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -43,13 +44,22 @@ public class Video {
     @Column(name = "poster_url", columnDefinition = "TEXT")
     private String posterUrl;
 
+    @Column(name = "vote_count")
+    private Integer voteCount;
+
+    @Column(name = "vote_average", precision = 5, scale = 3)
+    private BigDecimal voteAverage;
+
     @Builder
     private Video(Content content, String type, String title, String genre,
-                  LocalDate releaseDate, String director, String posterUrl) {
+                  LocalDate releaseDate, String director, String posterUrl,
+                  Integer voteCount, BigDecimal voteAverage) {
         this.content = content;
         this.title = title;
         this.releaseDate = releaseDate;
         this.director = director;
         this.posterUrl = posterUrl;
+        this.voteCount = voteCount;
+        this.voteAverage = voteAverage;
     }
 }

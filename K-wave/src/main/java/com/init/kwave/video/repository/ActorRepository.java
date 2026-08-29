@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ActorRepository extends JpaRepository<Actor, Integer> {
 
@@ -16,4 +17,6 @@ public interface ActorRepository extends JpaRepository<Actor, Integer> {
             )
             """)
     List<Actor> findAllByContentId(@Param("contentId") Integer contentId);
+
+    Optional<Actor> findByTmdbPersonId(Long tmdbPersonId);
 }

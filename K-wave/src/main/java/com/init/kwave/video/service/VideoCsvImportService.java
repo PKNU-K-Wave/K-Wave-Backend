@@ -6,11 +6,16 @@ import com.init.kwave.content.entity.Subcategory;
 import com.init.kwave.content.repository.ContentRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.content.repository.SubcategoryRepository;
+import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
+import com.init.kwave.video.entity.Actor;
 import com.init.kwave.video.entity.Genre;
 import com.init.kwave.video.entity.Video;
+import com.init.kwave.video.entity.VideoActor;
 import com.init.kwave.video.entity.VideoGenre;
+import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.GenreRepository;
+import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.opencsv.CSVReaderHeaderAware;
@@ -23,12 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.Reader;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
@@ -44,6 +50,8 @@ public class VideoCsvImportService {
     private final ContentTranslationRepository contentTranslationRepository;
     private final GenreRepository genreRepository;
     private final VideoGenreRepository videoGenreRepository;
+    private final ActorRepository actorRepository;
+    private final VideoActorRepository videoActorRepository;
 
     @Transactional
     public VideoCsvImportResult importFirstBaseCsv(Path csvPath) {
@@ -114,6 +122,142 @@ public class VideoCsvImportService {
         );
     }
 
+    // CSV 전체 행을 적재한다 (video + actor + video_actor)
+    @Transactional
+    public VideoBulkImportResult importAllBaseCsv(Path csvPath) {
+        int totalProcessed = 0;
+        int imported = 0;
+        int skipped = 0;
+        int actorsCreated = 0;
+        int videoActorsLinked = 0;
+
+        Map<String, Genre> genreCache = new HashMap<>();
+        genreRepository.findAll().forEach(g -> genreCache.put(g.getName(), g));
+
+        Map<Long, Actor> actorCache = new HashMap<>();
+        Map<String, Subcategory> subcategoryCache = new HashMap<>();
+
+        try (BufferedReader br = Files.newBufferedReader(csvPath, StandardCharsets.UTF_8)) {
+            skipBom(br);
+
+            try (CSVReaderHeaderAware csvReader = new CSVReaderHeaderAware(br)) {
+                Map<String, String> row;
+                while ((row = csvReader.readMap()) != null) {
+                    totalProcessed++;
+
+                    Long tmdbId = parseLong(required(row, "ID"));
+
+                    if (contentRepository.findByTmdbId(tmdbId).isPresent()) {
+                        skipped++;
+                        continue;
+                    }
+
+                    String subcategoryCode = toSubcategoryCode(required(row, "세부유형"));
+                    Subcategory subcategory = subcategoryCache.computeIfAbsent(subcategoryCode,
+                            code -> subcategoryRepository.findByCode(code)
+                                    .orElseThrow(() -> new EntityNotFoundException("Subcategory not found: " + code)));
+
+                    Content content = contentRepository.save(Content.builder()
+                            .subcategory(subcategory)
+                            .tmdbId(tmdbId)
+                            .build());
+
+                    Video video = videoRepository.save(Video.builder()
+                            .content(content)
+                            .title(required(row, "제목"))
+                            .releaseDate(parseDate(row.get("개봉_방영일")))
+                            .director(emptyToNull(row.get("감독_이름")))
+                            .posterUrl(emptyToNull(row.get("포스터")))
+                            .voteCount(parseInteger(emptyToNull(row.get("투표수"))))
+                            .voteAverage(parseBigDecimal(emptyToNull(row.get("점수"))))
+                            .build());
+
+                    contentTranslationRepository.save(ContentTranslation.builder()
+                            .contentId(content.getContentId())
+                            .language(DEFAULT_LANGUAGE)
+                            .title(required(row, "제목"))
+                            .description(emptyToNull(row.get("개요")))
+                            .build());
+
+                    String rawGenre = emptyToNull(row.get("장르"));
+                    if (rawGenre != null) {
+                        for (String name : rawGenre.split(",")) {
+                            String cleanName = name.trim();
+                            if (cleanName.isEmpty()) continue;
+
+                            Genre genre = genreCache.computeIfAbsent(cleanName,
+                                    n -> genreRepository.save(Genre.builder().name(n).build()));
+
+                            videoGenreRepository.save(VideoGenre.builder()
+                                    .contentId(video.getContentId())
+                                    .genreId(genre.getGenreId())
+                                    .build());
+                        }
+                    }
+
+                    for (int i = 1; i <= 5; i++) {
+                        String actorName = emptyToNull(row.get("배우" + i + "_이름"));
+                        if (actorName == null) continue;
+
+                        String actorIdStr = emptyToNull(row.get("배우" + i + "_ID"));
+                        Long tmdbPersonId = actorIdStr != null ? parseLong(actorIdStr) : null;
+                        String profileUrl = emptyToNull(row.get("배우" + i + "_사진"));
+                        String characterName = emptyToNull(row.get("배우" + i + "_배역"));
+
+                        Actor actor;
+                        if (tmdbPersonId != null && actorCache.containsKey(tmdbPersonId)) {
+                            actor = actorCache.get(tmdbPersonId);
+                        } else if (tmdbPersonId != null) {
+                            actor = actorRepository.findByTmdbPersonId(tmdbPersonId).orElse(null);
+                            if (actor == null) {
+                                actor = actorRepository.save(Actor.builder()
+                                        .tmdbPersonId(tmdbPersonId)
+                                        .name(actorName)
+                                        .profileUrl(profileUrl)
+                                        .build());
+                                actorsCreated++;
+                            }
+                            actorCache.put(tmdbPersonId, actor);
+                        } else {
+                            actor = actorRepository.save(Actor.builder()
+                                    .name(actorName)
+                                    .profileUrl(profileUrl)
+                                    .build());
+                            actorsCreated++;
+                        }
+
+                        videoActorRepository.save(VideoActor.builder()
+                                .actorId(actor.getActorId())
+                                .contentId(video.getContentId())
+                                .characterName(characterName)
+                                .build());
+                        videoActorsLinked++;
+                    }
+
+                    imported++;
+                    if (imported % 200 == 0) {
+                        log.info("적재 진행: {}/{}", imported, totalProcessed);
+                    }
+                }
+            }
+        } catch (IOException | CsvValidationException e) {
+            throw new IllegalArgumentException("CSV 읽기 실패: " + csvPath, e);
+        }
+
+        log.info("적재 완료: 총 {}행, 성공 {}, 스킵 {}, 배우 신규 {}, 출연 연결 {}",
+                totalProcessed, imported, skipped, actorsCreated, videoActorsLinked);
+
+        return new VideoBulkImportResult(totalProcessed, imported, skipped, actorsCreated, videoActorsLinked);
+    }
+
+    private static void skipBom(BufferedReader br) throws IOException {
+        br.mark(1);
+        int firstChar = br.read();
+        if (firstChar != 0xFEFF) {
+            br.reset();
+        }
+    }
+
     private VideoBaseCsvRow readFirstRow(Path csvPath) {
         // 1. Files.newBufferedReader로 원본 Reader를 가져옴
         try (BufferedReader br = Files.newBufferedReader(csvPath, StandardCharsets.UTF_8)) {
@@ -168,6 +312,16 @@ public class VideoCsvImportService {
 
     private static Long parseLong(String value) {
         return Long.valueOf(value);
+    }
+
+    private static Integer parseInteger(String value) {
+        if (value == null) return null;
+        return Integer.valueOf(value.trim());
+    }
+
+    private static BigDecimal parseBigDecimal(String value) {
+        if (value == null) return null;
+        return new BigDecimal(value.trim());
     }
 
     // 3. 날짜 파싱 안전장치 보완

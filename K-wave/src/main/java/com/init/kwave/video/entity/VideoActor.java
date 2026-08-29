@@ -37,9 +37,13 @@ public class VideoActor {
     @Column(name = "content_id")
     private Integer contentId;
 
+    @Column(name = "character_name")
+    private String characterName;
+
     @Builder
-    private VideoActor(Integer actorId, Integer contentId) {
+    private VideoActor(Integer actorId, Integer contentId, String characterName) {
         this.actorId = actorId;
         this.contentId = contentId;
+        this.characterName = characterName;
     }
 }
