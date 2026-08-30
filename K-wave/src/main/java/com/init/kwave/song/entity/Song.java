@@ -41,6 +41,10 @@ public class Song {
     @Column(length = 255)
     private String featuring;
 
+    // CSV music_id 매핑 컬럼 (재적재 시 중복 방지용)
+    @Column(name = "external_music_id", nullable = false, unique = true)
+    private String externalMusicId;
+
     @Builder
     public Song(
             Content content,
@@ -48,7 +52,8 @@ public class Song {
             String title,
             String albumImgUrl,
             LocalDate releaseDate,
-            String featuring
+            String featuring,
+            String externalMusicId
     ) {
         this.content = content;
         this.artist = artist;
@@ -56,5 +61,6 @@ public class Song {
         this.albumImgUrl = albumImgUrl;
         this.releaseDate = releaseDate;
         this.featuring = featuring;
+        this.externalMusicId = externalMusicId;
     }
 }
