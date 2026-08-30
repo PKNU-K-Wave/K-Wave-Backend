@@ -17,6 +17,7 @@ import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
 import com.init.kwave.video.repository.GenreRepository;
+import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -49,6 +50,7 @@ public class VideoService {
     private final FamousLineTranslationRepository famousLineTranslationRepository;
     private final GenreRepository genreRepository;
     private final VideoGenreRepository videoGenreRepository;
+    private final VideoActorRepository videoActorRepository;
     private final ContentTranslationRepository contentTranslationRepository;
     private final ContentRelationRepository contentRelationRepository;
 
@@ -135,9 +137,10 @@ public class VideoService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Video not found: " + contentId));
 
+        Map<Integer, String> characterMap = loadCharacterMap(contentId);
         List<ActorResponse> actors = actorRepository.findAllByContentId(contentId)
                 .stream()
-                .map(this::toActorResponse)
+                .map(actor -> toActorResponse(actor, characterMap))
                 .toList();
 
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
@@ -280,7 +283,20 @@ public class VideoService {
                 .toList();
     }
 
-    private ActorResponse toActorResponse(Actor actor) {
-        return new ActorResponse(actor.getActorId(), actor.getName(), actor.getProfileUrl());
+    // 작품의 배우별 배역명을 한 번에 조회한다
+    private Map<Integer, String> loadCharacterMap(Integer contentId) {
+        Map<Integer, String> map = new HashMap<>();
+        videoActorRepository.findByContentId(contentId)
+                .forEach(link -> map.put(link.getActorId(), link.getCharacterName()));
+        return map;
+    }
+
+    private ActorResponse toActorResponse(Actor actor, Map<Integer, String> characterMap) {
+        return new ActorResponse(
+                actor.getActorId(),
+                actor.getName(),
+                actor.getProfileUrl(),
+                characterMap.get(actor.getActorId())
+        );
     }
 }
