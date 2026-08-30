@@ -6,6 +6,7 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
+import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
 import com.init.kwave.video.entity.Actor;
@@ -22,7 +23,9 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +62,49 @@ public class VideoService {
         Map<Integer, List<Integer>> relationMap = loadRelationMap(contentIds);
 
         return page.map(video -> toSummaryResponse(video, translationMap, genreMap, relationMap));
+    }
+
+    // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)
+    public List<VideoRankResponse> getTopVideos(String type, int limit, int minVoteCount, String language) {
+        Pageable pageable = PageRequest.of(0, limit,
+                Sort.by(Sort.Order.desc("voteAverage"), Sort.Order.desc("voteCount")));
+
+        List<Video> videos = type == null || type.isBlank()
+                ? videoRepository.findByVoteCountGreaterThanEqual(minVoteCount, pageable)
+                : videoRepository.findByVoteCountGreaterThanEqualAndContentSubcategoryCode(
+                        minVoteCount, type.trim().toUpperCase(), pageable);
+
+        List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
+        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
+        Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
+
+        List<VideoRankResponse> ranked = new ArrayList<>();
+        int rank = 1;
+        for (Video video : videos) {
+            ranked.add(toRankResponse(video, rank++, translationMap, genreMap));
+        }
+        return ranked;
+    }
+
+    private VideoRankResponse toRankResponse(
+            Video video,
+            int rank,
+            Map<Integer, ContentTranslation> translationMap,
+            Map<Integer, List<String>> genreMap) {
+        Integer contentId = video.getContentId();
+        ContentTranslation translation = translationMap.get(contentId);
+
+        return new VideoRankResponse(
+                rank,
+                contentId,
+                video.getContent().getSubcategory().getCode(),
+                translation == null ? video.getTitle() : translation.getTitle(),
+                video.getPosterUrl(),
+                video.getVoteAverage(),
+                video.getVoteCount(),
+                video.getReleaseDate(),
+                genreMap.getOrDefault(contentId, List.of())
+        );
     }
 
     // 타입/장르 유무에 따라 알맞은 페이지 쿼리를 고른다

@@ -1,6 +1,7 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
 import com.init.kwave.video.service.VideoService;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Set;
 
 @RestController
@@ -40,6 +42,18 @@ public class VideoController {
     ) {
         Pageable pageable = PageRequest.of(page, clampSize(size), sortOf(sort));
         return ResponseEntity.ok(ApiResponse.ok(videoService.getVideos(type, genre, lang, pageable)));
+    }
+
+    // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상)
+    @GetMapping("/top")
+    public ResponseEntity<ApiResponse<List<VideoRankResponse>>> getTopVideos(
+            @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(defaultValue = "100") int minVoteCount,
+            @RequestParam(defaultValue = "en") String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                videoService.getTopVideos(type, clampSize(limit), minVoteCount, lang)));
     }
 
     // 비디오 단건을 조회해 공통 응답 포맷으로 감싸 반환한다

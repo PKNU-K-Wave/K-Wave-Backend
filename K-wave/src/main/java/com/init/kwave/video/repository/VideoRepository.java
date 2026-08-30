@@ -27,4 +27,13 @@ public interface VideoRepository extends JpaRepository<Video, Integer> {
     @EntityGraph(attributePaths = {"content", "content.subcategory"})
     Page<Video> findByContentIdInAndContentSubcategoryCode(
             List<Integer> contentIds, String code, Pageable pageable);
+
+    // 랭킹: 최소 투표수 이상 상위 N건 (정렬·limit 은 Pageable 이 담당)
+    @EntityGraph(attributePaths = {"content", "content.subcategory"})
+    List<Video> findByVoteCountGreaterThanEqual(Integer minVoteCount, Pageable pageable);
+
+    // 랭킹 + 타입 필터
+    @EntityGraph(attributePaths = {"content", "content.subcategory"})
+    List<Video> findByVoteCountGreaterThanEqualAndContentSubcategoryCode(
+            Integer minVoteCount, String code, Pageable pageable);
 }
