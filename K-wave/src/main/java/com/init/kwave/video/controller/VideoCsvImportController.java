@@ -1,6 +1,7 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.service.VideoCsvImportService;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,15 @@ import java.nio.file.Path;
 public class VideoCsvImportController {
 
     private final VideoCsvImportService videoCsvImportService;
+
+    // CSV 전체 적재 (video 2000행 + actor + video_actor)
+    @PostMapping("/base")
+    public ResponseEntity<ApiResponse<VideoBulkImportResult>> importAllBaseCsv(
+            @RequestParam String path
+    ) {
+        VideoBulkImportResult result = videoCsvImportService.importAllBaseCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "Video CSV 전체 적재 완료"));
+    }
 
     @PostMapping("/base/first")
     public ResponseEntity<ApiResponse<VideoCsvImportResult>> importFirstBaseCsv(
