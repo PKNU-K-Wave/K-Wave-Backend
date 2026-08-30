@@ -2,13 +2,17 @@ package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.ActorProfileResponse;
+import com.init.kwave.video.dto.FilmographyItemResponse;
 import com.init.kwave.video.service.ActorService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/actors")
@@ -23,5 +27,14 @@ public class ActorController {
             @PathVariable Integer actorId
     ) {
         return ResponseEntity.ok(ApiResponse.ok(actorService.getActorProfile(actorId)));
+    }
+
+    // 배우의 출연작 목록을 조회한다
+    @GetMapping("/{actorId}/filmography")
+    public ResponseEntity<ApiResponse<List<FilmographyItemResponse>>> getFilmography(
+            @PathVariable Integer actorId,
+            @RequestParam(defaultValue = "en") String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(actorService.getFilmography(actorId, lang)));
     }
 }

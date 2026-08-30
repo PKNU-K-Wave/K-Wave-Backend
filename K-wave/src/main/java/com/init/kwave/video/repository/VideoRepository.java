@@ -36,4 +36,8 @@ public interface VideoRepository extends JpaRepository<Video, Integer> {
     @EntityGraph(attributePaths = {"content", "content.subcategory"})
     List<Video> findByVoteCountGreaterThanEqualAndContentSubcategoryCode(
             Integer minVoteCount, String code, Pageable pageable);
+
+    // 여러 contentId 의 video 를 content·subcategory 와 함께 한 번에 조회한다 (필모그래피용)
+    @EntityGraph(attributePaths = {"content", "content.subcategory"})
+    List<Video> findByContentIdIn(List<Integer> contentIds);
 }

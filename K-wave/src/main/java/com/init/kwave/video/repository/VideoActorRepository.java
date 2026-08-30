@@ -11,4 +11,7 @@ public interface VideoActorRepository extends JpaRepository<VideoActor, VideoAct
 
     // 배우의 출연작 수
     long countByActorId(Integer actorId);
+
+    // 배우의 출연작 목록 (배역명 포함)
+    List<VideoActor> findByActorId(Integer actorId);
 }
