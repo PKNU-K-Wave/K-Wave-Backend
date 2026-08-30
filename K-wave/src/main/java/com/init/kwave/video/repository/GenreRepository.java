@@ -20,4 +20,18 @@ public interface GenreRepository extends JpaRepository<Genre, Integer> {
             ORDER BY g.name
             """)
     List<Genre> findAllByContentId(@Param("contentId") Integer contentId);
+
+    // 여러 contentId 의 (contentId, 장르명) 쌍을 한 번에 조회한다 (배치 조회로 N+1 방지)
+    @Query("""
+            SELECT vg.contentId AS contentId, g.name AS genreName
+            FROM VideoGenre vg, Genre g
+            WHERE vg.genreId = g.genreId AND vg.contentId IN :contentIds
+            ORDER BY g.name
+            """)
+    List<ContentGenre> findAllByContentIdIn(@Param("contentIds") List<Integer> contentIds);
+
+    interface ContentGenre {
+        Integer getContentId();
+        String getGenreName();
+    }
 }
