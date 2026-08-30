@@ -8,4 +8,7 @@ import java.util.List;
 public interface VideoActorRepository extends JpaRepository<VideoActor, VideoActor.PK> {
 
     List<VideoActor> findByContentId(Integer contentId);
+
+    // 배우의 출연작 수
+    long countByActorId(Integer actorId);
 }
