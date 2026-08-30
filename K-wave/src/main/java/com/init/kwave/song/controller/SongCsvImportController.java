@@ -1,5 +1,7 @@
 package com.init.kwave.song.controller;
 
+import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.song.dto.SongBulkImportResult;
 import com.init.kwave.song.service.SongCsvImportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,5 +22,14 @@ public class SongCsvImportController {
     ) {
         songCsvImportService.importSongCsv(Path.of(path));
         return ResponseEntity.ok("Song CSV imported");
+    }
+
+    // CSV 전체 적재 (song)
+    @PostMapping("/base")
+    public ResponseEntity<ApiResponse<SongBulkImportResult>> importAllSongCsv(
+            @RequestParam String path
+    ) {
+        SongBulkImportResult result = songCsvImportService.importAllSongCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "Song CSV 전체 적재 완료"));
     }
 }
