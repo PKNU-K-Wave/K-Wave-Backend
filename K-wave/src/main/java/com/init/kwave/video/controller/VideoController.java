@@ -74,6 +74,6 @@ public class VideoController {
     // 허용된 정렬 필드만 받고, 그 외에는 기본값으로 대체한다 (모두 내림차순)
     private Sort sortOf(String sort) {
         String property = ALLOWED_SORTS.contains(sort) ? sort : DEFAULT_SORT;
-        return Sort.by(Sort.Direction.DESC, property);
+        return Sort.by(Sort.Direction.DESC, property).and(Sort.by("contentId"));
     }
 }

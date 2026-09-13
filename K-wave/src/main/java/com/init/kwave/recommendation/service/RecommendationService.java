@@ -62,11 +62,25 @@ public class RecommendationService {
         int limit = Math.max(1, Math.min(requestedLimit, MAX_LIMIT));
         return candidates.stream()
                 .filter(candidate -> candidate.score() > 0)
+                .filter(candidate -> tags.isEmpty() || candidate.tags().stream()
+                        .anyMatch(tag -> normalizeValues(tags).contains(normalize(tag))))
                 .sorted(Comparator.comparingInt(RecommendationResponse::score)
                         .reversed()
                         .thenComparing(RecommendationResponse::title, String.CASE_INSENSITIVE_ORDER))
                 .limit(limit)
                 .toList();
+    }
+
+    public List<String> availableTags(List<String> categories) {
+        Set<String> selected = normalizeValues(categories);
+        List<RecommendationResponse> candidates = new ArrayList<>();
+        if (includesVideo(selected)) candidates.addAll(videoRecommendations(selected, List.of()));
+        if (includesSongs(selected)) candidates.addAll(songRecommendations(List.of()));
+        if (includesArtists(selected)) candidates.addAll(artistRecommendations(List.of()));
+        Set<String> excluded = Set.of("kvideo", "kpop", "movie", "drama", "song", "idol");
+        return candidates.stream().flatMap(item -> item.tags().stream())
+                .filter(tag -> !normalize(tag).isBlank() && !excluded.contains(normalize(tag)))
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     private List<RecommendationResponse> videoRecommendations(
@@ -284,9 +298,17 @@ public class RecommendationService {
     }
 
     private String normalize(String value) {
-        return nullToEmpty(value)
+        String normalized = nullToEmpty(value)
                 .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]", "");
+                .replaceAll("[^\\p{L}\\p{N}]", "");
+        return switch (normalized) {
+            case "로맨스", "멜로로맨스", "爱情", "恋愛" -> "romance";
+            case "스릴러", "惊悚", "スリラー" -> "thriller";
+            case "코미디", "喜剧", "コメディ" -> "comedy";
+            case "그룹", "组合", "グループ" -> "group";
+            case "솔로", "独唱", "ソロ" -> "solo";
+            default -> normalized;
+        };
     }
 
     private String toDisplayLabel(String value) {

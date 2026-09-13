@@ -19,6 +19,11 @@ public class RecommendationController {
 
     private final RecommendationService recommendationService;
 
+    @GetMapping("/tags")
+    public ResponseEntity<ApiResponse<List<String>>> getTags(@RequestParam(required = false) List<String> categories) {
+        return ResponseEntity.ok(ApiResponse.ok(recommendationService.availableTags(categories)));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<List<RecommendationResponse>>> getRecommendations(
             @RequestParam(required = false) List<String> categories,
