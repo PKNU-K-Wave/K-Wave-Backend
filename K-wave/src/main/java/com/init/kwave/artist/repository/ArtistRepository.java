@@ -1,8 +1,10 @@
 package com.init.kwave.artist.repository;
 
 import com.init.kwave.artist.entity.Artist;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ArtistRepository extends JpaRepository<Artist, Integer> {
@@ -11,4 +13,9 @@ public interface ArtistRepository extends JpaRepository<Artist, Integer> {
     boolean existsByExternalArtistId(String externalArtistId);
 
     Optional<Artist> findByExternalArtistId(String externalArtistId);
+
+    // 전체 조회 시 content 를 함께 로드한다 (목록/추천의 N+1 방지)
+    @Override
+    @EntityGraph(attributePaths = {"content"})
+    List<Artist> findAll();
 }

@@ -1,7 +1,9 @@
 package com.init.kwave.song.repository;
 
 import com.init.kwave.song.entity.Song;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
@@ -10,4 +12,13 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
     List<Song> findByArtistArtistId(Integer artistId);
 
     boolean existsByExternalMusicId(String externalMusicId);
+
+    // 전체 조회 시 artist·content 를 함께 로드한다 (목록/추천의 N+1 방지)
+    @Override
+    @EntityGraph(attributePaths = {"artist", "content"})
+    List<Song> findAll();
+
+    // 곡이 하나라도 있는 아티스트 id 목록 (추천의 연결 여부 판정용)
+    @Query("SELECT DISTINCT s.artist.artistId FROM Song s")
+    List<Integer> findDistinctArtistIds();
 }
