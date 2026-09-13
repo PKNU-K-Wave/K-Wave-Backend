@@ -21,4 +21,7 @@ public interface ContentRelationRepository extends JpaRepository<ContentRelation
             WHERE r.sourceContentId IN :contentIds OR r.targetContentId IN :contentIds
             """)
     List<ContentRelation> findAllByContentIdIn(@Param("contentIds") List<Integer> contentIds);
+
+    // 특정 관계 타입의 전체 연관관계를 조회한다 (재적재 시 기존 쌍 확인용)
+    List<ContentRelation> findByRelationType(String relationType);
 }
