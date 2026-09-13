@@ -73,6 +73,10 @@ class RecommendationServiceTest {
         assertThat(result.get(0).id()).isEqualTo("video-101");
         assertThat(result.get(0).score()).isEqualTo(11);
         assertThat(result.get(0).reasons()).contains("K-Video", "Thriller");
+        assertThat(recommendationService.recommend(List.of("video"), List.of("Romance"), 4)).isEmpty();
+        assertThat(recommendationService.availableTags(List.of("video"))).contains("Thriller").doesNotContain("Movie", "K-Video");
+        when(genreRepository.findAllByContentId(101)).thenReturn(List.of(Genre.builder().name("로맨스").build()));
+        assertThat(recommendationService.recommend(List.of("video"), List.of("Romance"), 4)).hasSize(1);
     }
 
     @Test
