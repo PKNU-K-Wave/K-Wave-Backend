@@ -6,6 +6,7 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
+import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -157,7 +159,7 @@ public class VideoService {
                 loadGenres(contentId),
                 actors,
                 famousLines,
-                loadRelatedContentIds(contentId)
+                loadRelatedContents(contentId, language)
         );
     }
 
@@ -245,12 +247,39 @@ public class VideoService {
                 .toList();
     }
 
-    private List<Integer> loadRelatedContentIds(Integer contentId) {
-        return contentRelationRepository.findAllByContentId(contentId)
-                .stream()
-                .map(relation -> otherContentId(relation, contentId))
-                .distinct()
-                .toList();
+    // 연관 콘텐츠를 카드 렌더링에 필요한 정보까지 담아 반환한다 (배치 조회로 N+1 방지)
+    private List<RelatedContentResponse> loadRelatedContents(Integer contentId, String language) {
+        List<ContentRelation> relations = contentRelationRepository.findAllByContentId(contentId);
+        if (relations.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Integer, String> relationTypeByContentId = new LinkedHashMap<>();
+        for (ContentRelation relation : relations) {
+            relationTypeByContentId.putIfAbsent(otherContentId(relation, contentId), relation.getRelationType());
+        }
+
+        List<Integer> relatedIds = new ArrayList<>(relationTypeByContentId.keySet());
+        Map<Integer, ContentTranslation> translationMap = loadTranslations(relatedIds, language);
+        Map<Integer, Video> videoMap = videoRepository.findByContentIdIn(relatedIds).stream()
+                .collect(Collectors.toMap(Video::getContentId, video -> video));
+
+        List<RelatedContentResponse> result = new ArrayList<>();
+        for (Integer relatedId : relatedIds) {
+            Video video = videoMap.get(relatedId);
+            if (video == null) {
+                continue; // 현재 연관 데이터는 영상뿐 · 그 외 타입은 스킵
+            }
+            ContentTranslation translation = translationMap.get(relatedId);
+            result.add(new RelatedContentResponse(
+                    relatedId,
+                    video.getContent().getSubcategory().getCode(),
+                    translation == null ? video.getTitle() : translation.getTitle(),
+                    video.getPosterUrl(),
+                    relationTypeByContentId.get(relatedId)
+            ));
+        }
+        return result;
     }
 
     private Integer otherContentId(ContentRelation relation, Integer contentId) {
