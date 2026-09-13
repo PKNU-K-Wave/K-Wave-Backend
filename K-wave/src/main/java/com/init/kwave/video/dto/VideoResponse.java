@@ -14,6 +14,6 @@ public record VideoResponse(
         List<String> genres,
         List<ActorResponse> actors,
         List<FamousLineResponse> famousLines,
-        List<Integer> relatedContentIds
+        List<RelatedContentResponse> relatedContents
 ) {
 }
