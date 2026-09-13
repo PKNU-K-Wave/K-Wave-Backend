@@ -17,9 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -87,21 +90,31 @@ public class RecommendationService {
             Set<String> categories,
             List<String> preferredTags
     ) {
-        return videoRepository.findAll().stream()
+        List<Video> videos = videoRepository.findAll().stream()
                 .filter(video -> matchesRequestedVideoType(video, categories))
-                .map(video -> toVideoRecommendation(video, preferredTags))
+                .toList();
+        List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
+        Map<Integer, List<String>> genreMap = loadGenreNames(contentIds);
+        Map<Integer, List<ContentRelation>> relationMap = loadRelationsByContent(contentIds);
+
+        return videos.stream()
+                .map(video -> toVideoRecommendation(video, preferredTags, genreMap, relationMap))
                 .toList();
     }
 
-    private RecommendationResponse toVideoRecommendation(Video video, List<String> preferredTags) {
+    private RecommendationResponse toVideoRecommendation(
+            Video video,
+            List<String> preferredTags,
+            Map<Integer, List<String>> genreMap,
+            Map<Integer, List<ContentRelation>> relationMap
+    ) {
         Integer contentId = video.getContentId();
         String type = video.getContent().getSubcategory().getCode();
-        List<ContentRelation> relations = contentRelationRepository.findAllByContentId(contentId);
+        List<ContentRelation> relations = relationMap.getOrDefault(contentId, List.of());
         List<String> candidateTags = new ArrayList<>();
         candidateTags.add("K-Video");
         candidateTags.add(toDisplayLabel(type));
-        genreRepository.findAllByContentId(contentId)
-                .forEach(genre -> candidateTags.add(genre.getName()));
+        candidateTags.addAll(genreMap.getOrDefault(contentId, List.of()));
         addRelationTags(candidateTags, relations);
 
         Scoring scoring = score(
@@ -134,15 +147,25 @@ public class RecommendationService {
     }
 
     private List<RecommendationResponse> songRecommendations(List<String> preferredTags) {
-        return songRepository.findAll().stream()
-                .map(song -> toSongRecommendation(song, preferredTags))
+        List<Song> songs = songRepository.findAll();
+        List<Integer> contentIds = songs.stream()
+                .map(song -> song.getContent().getContentId())
+                .toList();
+        Map<Integer, List<ContentRelation>> relationMap = loadRelationsByContent(contentIds);
+
+        return songs.stream()
+                .map(song -> toSongRecommendation(song, preferredTags, relationMap))
                 .toList();
     }
 
-    private RecommendationResponse toSongRecommendation(Song song, List<String> preferredTags) {
+    private RecommendationResponse toSongRecommendation(
+            Song song,
+            List<String> preferredTags,
+            Map<Integer, List<ContentRelation>> relationMap
+    ) {
         Artist artist = song.getArtist();
         Integer contentId = song.getContent().getContentId();
-        List<ContentRelation> relations = contentRelationRepository.findAllByContentId(contentId);
+        List<ContentRelation> relations = relationMap.getOrDefault(contentId, List.of());
         List<String> candidateTags = new ArrayList<>(List.of(
                 "K-POP",
                 "Song",
@@ -174,14 +197,19 @@ public class RecommendationService {
     }
 
     private List<RecommendationResponse> artistRecommendations(List<String> preferredTags) {
+        Set<Integer> artistIdsWithSongs = new HashSet<>(songRepository.findDistinctArtistIds());
         return artistRepository.findAll().stream()
-                .map(artist -> toArtistRecommendation(artist, preferredTags))
+                .map(artist -> toArtistRecommendation(artist, preferredTags, artistIdsWithSongs))
                 .toList();
     }
 
-    private RecommendationResponse toArtistRecommendation(Artist artist, List<String> preferredTags) {
+    private RecommendationResponse toArtistRecommendation(
+            Artist artist,
+            List<String> preferredTags,
+            Set<Integer> artistIdsWithSongs
+    ) {
         boolean isGroup = Boolean.TRUE.equals(artist.getIsGroup());
-        List<Song> songs = songRepository.findByArtistArtistId(artist.getArtistId());
+        boolean hasSongs = artistIdsWithSongs.contains(artist.getArtistId());
         List<String> candidateTags = new ArrayList<>(List.of(
                 "K-POP",
                 "Idol",
@@ -193,7 +221,7 @@ public class RecommendationService {
                 artist.getName() + " " + nullToEmpty(artist.getFandomName()),
                 preferredTags,
                 "K-POP",
-                !songs.isEmpty()
+                hasSongs
         );
 
         return new RecommendationResponse(
@@ -269,6 +297,35 @@ public class RecommendationService {
     private boolean includesArtists(Set<String> categories) {
         return categories.stream().anyMatch(value ->
                 value.equals("kpop") || value.equals("idol") || value.equals("artist"));
+    }
+
+    // contentId 별 장르명 목록을 한 번에 조회한다 (항목별 개별 조회 제거)
+    private Map<Integer, List<String>> loadGenreNames(List<Integer> contentIds) {
+        if (contentIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<String>> map = new HashMap<>();
+        genreRepository.findAllByContentIdIn(contentIds).forEach(row ->
+                map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getGenreName()));
+        return map;
+    }
+
+    // contentId 별 연관관계 목록을 한 번에 조회한다 (source/target 양방향 모두 매핑)
+    private Map<Integer, List<ContentRelation>> loadRelationsByContent(List<Integer> contentIds) {
+        if (contentIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Integer> idSet = new HashSet<>(contentIds);
+        Map<Integer, List<ContentRelation>> map = new HashMap<>();
+        for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(contentIds)) {
+            if (idSet.contains(relation.getSourceContentId())) {
+                map.computeIfAbsent(relation.getSourceContentId(), key -> new ArrayList<>()).add(relation);
+            }
+            if (idSet.contains(relation.getTargetContentId())) {
+                map.computeIfAbsent(relation.getTargetContentId(), key -> new ArrayList<>()).add(relation);
+            }
+        }
+        return map;
     }
 
     private void addRelationTags(List<String> candidateTags, List<ContentRelation> relations) {
