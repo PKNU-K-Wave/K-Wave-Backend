@@ -15,6 +15,11 @@ public interface VideoRepository extends JpaRepository<Video, Integer> {
     @EntityGraph(attributePaths = {"content", "content.subcategory"})
     Page<Video> findAll(Pageable pageable);
 
+    // 전체 조회에도 content·subcategory 를 함께 로드한다 (추천 등 비페이지 조회의 N+1 방지)
+    @Override
+    @EntityGraph(attributePaths = {"content", "content.subcategory"})
+    List<Video> findAll();
+
     // 타입(MOVIE/DRAMA) 필터 + 페이지네이션
     @EntityGraph(attributePaths = {"content", "content.subcategory"})
     Page<Video> findByContentSubcategoryCode(String code, Pageable pageable);
