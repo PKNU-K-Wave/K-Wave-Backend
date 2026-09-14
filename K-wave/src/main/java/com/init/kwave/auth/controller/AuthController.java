@@ -61,4 +61,11 @@ public class AuthController {
         LoginResponse response = authService.reissue(request);
         return ResponseEntity.ok(ApiResponse.ok(response, "토큰이 재발급되었습니다"));
     }
+
+    // 로그아웃: DB에서 refresh 토큰을 지운다 (요청 바디 모양이 같아 ReissueRequest 재사용)
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody ReissueRequest request) {
+        authService.logout(request);
+        return ResponseEntity.ok(ApiResponse.ok(null, "로그아웃되었습니다"));
+    }
 }
