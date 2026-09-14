@@ -1,5 +1,6 @@
 package com.init.kwave.auth.service;
 
+import com.init.kwave.auth.dto.ChangePasswordRequest;
 import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.FindUsernameRequest;
 import com.init.kwave.auth.dto.FindUsernameResponse;
@@ -151,6 +152,23 @@ public class AuthService {
         refreshTokenRepository.deleteByUserId(appUser.getUserId());
 
         log.info("비밀번호 재설정 완료: userId={}", appUser.getUserId());
+    }
+
+    // 비밀번호변경(로그인 상태): 현재 비밀번호를 확인한 뒤 새 비밀번호로 교체하고,
+    // 유닛9(비밀번호찾기)와 같은 이유로 다른 기기의 기존 세션을 전부 끊는다
+    @Transactional
+    public void changePassword(Integer userId, ChangePasswordRequest request) {
+        AppUser appUser = appUserRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("계정을 찾을 수 없습니다"));
+
+        if (!passwordEncoder.matches(request.currentPassword(), appUser.getPassword())) {
+            throw new InvalidCredentialsException("현재 비밀번호가 일치하지 않습니다");
+        }
+
+        appUser.changePassword(passwordEncoder.encode(request.newPassword()));
+        refreshTokenRepository.deleteByUserId(userId);
+
+        log.info("비밀번호 변경 완료: userId={}", userId);
     }
 
     // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다
