@@ -1,0 +1,27 @@
+package com.init.kwave.auth.controller;
+
+import com.init.kwave.auth.dto.SendCodeRequest;
+import com.init.kwave.auth.service.EmailService;
+import com.init.kwave.common.response.ApiResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/auth/email")
+@RequiredArgsConstructor
+public class EmailController {
+
+    private final EmailService emailService;
+
+    // 이메일 인증코드 발송: 아이디찾기·비밀번호찾기에서 공용으로 사용한다
+    @PostMapping("/send-code")
+    public ResponseEntity<ApiResponse<Void>> sendCode(@Valid @RequestBody SendCodeRequest request) {
+        emailService.sendCode(request.email(), request.purpose());
+        return ResponseEntity.ok(ApiResponse.ok(null, "인증코드를 발송했습니다"));
+    }
+}
