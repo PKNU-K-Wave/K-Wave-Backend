@@ -1,6 +1,7 @@
 package com.init.kwave.auth.controller;
 
 import com.init.kwave.auth.dto.SendCodeRequest;
+import com.init.kwave.auth.dto.VerifyCodeRequest;
 import com.init.kwave.auth.service.EmailService;
 import com.init.kwave.common.response.ApiResponse;
 import jakarta.validation.Valid;
@@ -23,5 +24,12 @@ public class EmailController {
     public ResponseEntity<ApiResponse<Void>> sendCode(@Valid @RequestBody SendCodeRequest request) {
         emailService.sendCode(request.email(), request.purpose());
         return ResponseEntity.ok(ApiResponse.ok(null, "인증코드를 발송했습니다"));
+    }
+
+    // 이메일 인증코드 확인: 성공하면 1회용으로 소진된다
+    @PostMapping("/verify-code")
+    public ResponseEntity<ApiResponse<Void>> verifyCode(@Valid @RequestBody VerifyCodeRequest request) {
+        emailService.verifyCode(request.email(), request.code(), request.purpose());
+        return ResponseEntity.ok(ApiResponse.ok(null, "인증이 완료되었습니다"));
     }
 }

@@ -44,6 +44,22 @@ public class EmailService {
         log.info("인증코드 발송 완료: email={}, purpose={}", email, purpose);
     }
 
+    // 인증코드를 확인한다. 일치하는(아직 미사용) 코드가 없거나 만료됐으면 400.
+    // 성공하면 verified=true 로 표시해 1회용으로 소진한다 (같은 코드로 재확인 불가)
+    @Transactional
+    public void verifyCode(String email, String code, String purpose) {
+        EmailVerification verification = emailVerificationRepository
+                .findByEmailAndPurposeAndCodeAndVerifiedFalse(email, purpose, code)
+                .orElseThrow(() -> new IllegalArgumentException("코드가 일치하지 않습니다"));
+
+        if (verification.isExpired()) {
+            throw new IllegalArgumentException("코드가 만료됐습니다");
+        }
+
+        verification.markVerified();
+        log.info("이메일 인증 완료: email={}, purpose={}", email, purpose);
+    }
+
     // 000000 ~ 999999 범위의 6자리 코드를 생성한다
     private String generateCode() {
         int number = random.nextInt(1_000_000);

@@ -56,4 +56,13 @@ public class EmailVerification {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
+
+    // 인증코드를 검증됨(1회 사용)으로 표시한다
+    public void markVerified() {
+        this.verified = true;
+    }
+
+    public boolean isExpired() {
+        return LocalDateTime.now().isAfter(expiresAt);
+    }
 }
