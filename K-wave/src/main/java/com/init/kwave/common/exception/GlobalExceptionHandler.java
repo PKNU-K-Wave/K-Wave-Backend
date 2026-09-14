@@ -24,6 +24,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ErrorResponse.of("INVALID_REQUEST", e.getMessage()));
     }
 
+    // 로그인 실패(아이디 없음·비번 불일치)를 401로 응답한다 (계정 존재 여부 비노출)
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException e) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of("INVALID_CREDENTIALS", e.getMessage()));
+    }
+
     // 이미 존재하는 아이디·이메일 등으로 재요청했을 때 409로 응답한다
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateResourceException e) {
