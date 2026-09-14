@@ -1,19 +1,24 @@
 package com.init.kwave.auth.service;
 
 import com.init.kwave.auth.dto.CheckUsernameResponse;
+import com.init.kwave.auth.dto.FindUsernameRequest;
+import com.init.kwave.auth.dto.FindUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
 import com.init.kwave.auth.dto.ReissueRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.entity.AppUser;
+import com.init.kwave.auth.entity.EmailVerification;
 import com.init.kwave.auth.entity.RefreshToken;
 import com.init.kwave.auth.jwt.JwtProvider;
 import com.init.kwave.auth.repository.AppUserRepository;
+import com.init.kwave.auth.repository.EmailVerificationRepository;
 import com.init.kwave.auth.repository.RefreshTokenRepository;
 import com.init.kwave.common.exception.DuplicateResourceException;
 import com.init.kwave.common.exception.InvalidCredentialsException;
 import com.init.kwave.common.exception.InvalidTokenException;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,9 +35,11 @@ import java.time.LocalDateTime;
 public class AuthService {
 
     private static final String INVALID_CREDENTIALS_MESSAGE = "아이디 또는 비밀번호가 틀렸습니다";
+    private static final String FIND_ID_PURPOSE = "FIND_ID";
 
     private final AppUserRepository appUserRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final EmailVerificationRepository emailVerificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
 
@@ -107,6 +114,22 @@ public class AuthService {
     public void logout(ReissueRequest request) {
         refreshTokenRepository.findByToken(request.refreshToken())
                 .ifPresent(refreshTokenRepository::delete);
+    }
+
+    // 아이디찾기: 이메일 인증(FIND_ID 목적)을 통과한 상태여야만 동작한다.
+    // 통과 기록은 확인 즉시 소진(삭제)한다 — 재사용 방지
+    @Transactional
+    public FindUsernameResponse findUsername(FindUsernameRequest request) {
+        EmailVerification verification = emailVerificationRepository
+                .findFirstByEmailAndPurposeAndVerifiedTrue(request.email(), FIND_ID_PURPOSE)
+                .orElseThrow(() -> new IllegalArgumentException("이메일 인증이 필요합니다"));
+
+        emailVerificationRepository.delete(verification);
+
+        AppUser appUser = appUserRepository.findByEmail(request.email())
+                .orElseThrow(() -> new EntityNotFoundException("가입된 계정을 찾을 수 없습니다"));
+
+        return new FindUsernameResponse(appUser.getUsername());
     }
 
     // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다

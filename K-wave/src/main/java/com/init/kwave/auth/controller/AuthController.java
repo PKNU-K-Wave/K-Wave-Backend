@@ -1,6 +1,8 @@
 package com.init.kwave.auth.controller;
 
 import com.init.kwave.auth.dto.CheckUsernameResponse;
+import com.init.kwave.auth.dto.FindUsernameRequest;
+import com.init.kwave.auth.dto.FindUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
 import com.init.kwave.auth.dto.ReissueRequest;
@@ -67,5 +69,14 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody ReissueRequest request) {
         authService.logout(request);
         return ResponseEntity.ok(ApiResponse.ok(null, "로그아웃되었습니다"));
+    }
+
+    // 아이디찾기: 이메일 인증(FIND_ID)을 통과한 상태여야 동작한다
+    @PostMapping("/find-username")
+    public ResponseEntity<ApiResponse<FindUsernameResponse>> findUsername(
+            @Valid @RequestBody FindUsernameRequest request
+    ) {
+        FindUsernameResponse response = authService.findUsername(request);
+        return ResponseEntity.ok(ApiResponse.ok(response, "아이디를 찾았습니다"));
     }
 }
