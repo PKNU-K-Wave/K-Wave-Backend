@@ -1,6 +1,8 @@
 package com.init.kwave.auth.controller;
 
 import com.init.kwave.auth.dto.CheckUsernameResponse;
+import com.init.kwave.auth.dto.LoginRequest;
+import com.init.kwave.auth.dto.LoginResponse;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
@@ -43,5 +45,12 @@ public class AuthController {
             String username
     ) {
         return ResponseEntity.ok(ApiResponse.ok(authService.checkUsername(username)));
+    }
+
+    // 로그인: 성공 시 access+refresh 토큰을 발급한다
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+        LoginResponse response = authService.login(request);
+        return ResponseEntity.ok(ApiResponse.ok(response, "로그인되었습니다"));
     }
 }
