@@ -6,6 +6,7 @@ import com.init.kwave.auth.dto.FindUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
 import com.init.kwave.auth.dto.ReissueRequest;
+import com.init.kwave.auth.dto.ResetPasswordRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.entity.AppUser;
@@ -36,6 +37,7 @@ public class AuthService {
 
     private static final String INVALID_CREDENTIALS_MESSAGE = "아이디 또는 비밀번호가 틀렸습니다";
     private static final String FIND_ID_PURPOSE = "FIND_ID";
+    private static final String RESET_PW_PURPOSE = "RESET_PW";
 
     private final AppUserRepository appUserRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -130,6 +132,25 @@ public class AuthService {
                 .orElseThrow(() -> new EntityNotFoundException("가입된 계정을 찾을 수 없습니다"));
 
         return new FindUsernameResponse(appUser.getUsername());
+    }
+
+    // 비밀번호찾기(재설정): 이메일 인증(RESET_PW 목적)을 통과한 상태여야만 동작한다.
+    // 새 비밀번호로 교체하고, 기존 로그인 세션(다른 기기 포함)을 전부 끊는다
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        EmailVerification verification = emailVerificationRepository
+                .findFirstByEmailAndPurposeAndVerifiedTrue(request.email(), RESET_PW_PURPOSE)
+                .orElseThrow(() -> new IllegalArgumentException("이메일 인증이 필요합니다"));
+
+        emailVerificationRepository.delete(verification);
+
+        AppUser appUser = appUserRepository.findByEmail(request.email())
+                .orElseThrow(() -> new EntityNotFoundException("가입된 계정을 찾을 수 없습니다"));
+
+        appUser.changePassword(passwordEncoder.encode(request.newPassword()));
+        refreshTokenRepository.deleteByUserId(appUser.getUserId());
+
+        log.info("비밀번호 재설정 완료: userId={}", appUser.getUserId());
     }
 
     // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다

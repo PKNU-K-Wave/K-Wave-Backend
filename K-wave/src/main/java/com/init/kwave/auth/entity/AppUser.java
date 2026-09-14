@@ -52,4 +52,9 @@ public class AppUser {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
+
+    // 비밀번호를 새 해시로 교체한다 (호출부에서 이미 인코딩된 값을 넘겨야 한다)
+    public void changePassword(String newHashedPassword) {
+        this.password = newHashedPassword;
+    }
 }
