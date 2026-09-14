@@ -12,7 +12,10 @@ HELP.md
 out/
 
 # 3. Application Configurations & Logs (보안 및 로그)
-/k-wave/src/main/resources/application.yml
-/k-wave/src/main/resources/application-*.yml
-/k-wave/src/main/resources/application-*.properties
+**/src/main/resources/application.yml
+**/src/main/resources/application-*.yml
+**/src/main/resources/application.yaml
+**/src/main/resources/application-*.yaml
+**/src/main/resources/application.properties
+**/src/main/resources/application-*.properties
 *.log
