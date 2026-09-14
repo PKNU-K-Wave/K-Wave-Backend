@@ -1,5 +1,6 @@
 package com.init.kwave.auth.controller;
 
+import com.init.kwave.auth.dto.ChangePasswordRequest;
 import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.FindUsernameRequest;
 import com.init.kwave.auth.dto.FindUsernameResponse;
@@ -16,8 +17,10 @@ import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -86,5 +89,15 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         authService.resetPassword(request);
         return ResponseEntity.ok(ApiResponse.ok(null, "비밀번호가 재설정되었습니다"));
+    }
+
+    // 비밀번호변경(로그인 상태): Bearer 토큰이 필요하다. userId 는 JwtAuthenticationFilter 가 심어둔 인증정보에서 꺼낸다
+    @PatchMapping("/password")
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            @AuthenticationPrincipal Integer userId,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        authService.changePassword(userId, request);
+        return ResponseEntity.ok(ApiResponse.ok(null, "비밀번호가 변경되었습니다"));
     }
 }
