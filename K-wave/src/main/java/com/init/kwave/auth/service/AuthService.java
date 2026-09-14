@@ -102,6 +102,13 @@ public class AuthService {
         return response;
     }
 
+    // 로그아웃: DB에서 refresh 토큰을 지운다. 이미 없어도(만료·중복 로그아웃) 에러 없이 넘어간다
+    @Transactional
+    public void logout(ReissueRequest request) {
+        refreshTokenRepository.findByToken(request.refreshToken())
+                .ifPresent(refreshTokenRepository::delete);
+    }
+
     // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다
     private LoginResponse issueTokens(Integer userId, String username) {
         String accessToken = jwtProvider.createAccessToken(userId, username);
