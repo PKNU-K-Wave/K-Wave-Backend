@@ -21,6 +21,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ErrorResponse.of("INVALID_REQUEST", e.getMessage()));
     }
 
+    // 이미 존재하는 아이디·이메일 등으로 재요청했을 때 409로 응답한다
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateResourceException e) {
+        log.warn("중복 리소스: {}", e.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of("DUPLICATE_RESOURCE", e.getMessage()));
+    }
+
     // 존재하지 않는 리소스를 조회했을 때 404로 응답한다
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(EntityNotFoundException e) {
