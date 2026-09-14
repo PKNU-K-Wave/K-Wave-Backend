@@ -6,6 +6,7 @@ import com.init.kwave.auth.dto.FindUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
 import com.init.kwave.auth.dto.ReissueRequest;
+import com.init.kwave.auth.dto.ResetPasswordRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
@@ -78,5 +79,12 @@ public class AuthController {
     ) {
         FindUsernameResponse response = authService.findUsername(request);
         return ResponseEntity.ok(ApiResponse.ok(response, "아이디를 찾았습니다"));
+    }
+
+    // 비밀번호찾기(재설정): 이메일 인증(RESET_PW)을 통과한 상태여야 동작한다
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok(null, "비밀번호가 재설정되었습니다"));
     }
 }
