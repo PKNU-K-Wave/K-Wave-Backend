@@ -2,11 +2,14 @@ package com.init.kwave.common.exception;
 
 import com.init.kwave.common.response.ErrorResponse;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -45,6 +48,28 @@ public class GlobalExceptionHandler {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         for (FieldError fieldError : e.getBindingResult().getFieldErrors()) {
             fieldErrors.put(fieldError.getField(), fieldError.getDefaultMessage());
+        }
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("VALIDATION_FAILED", "입력값 검증에 실패했습니다", fieldErrors));
+    }
+
+    // 필수 @RequestParam 이 누락됐을 때 400으로 응답한다
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException e) {
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("MISSING_PARAMETER", e.getParameterName() + " 파라미터는 필수입니다"));
+    }
+
+    // @RequestParam/@PathVariable 에 붙은 검증(@Pattern 등)이 실패했을 때 400으로 응답한다
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException e) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : e.getConstraintViolations()) {
+            String path = violation.getPropertyPath().toString();
+            String field = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+            fieldErrors.put(field, violation.getMessage());
         }
         return ResponseEntity
                 .badRequest()

@@ -1,21 +1,27 @@
 package com.init.kwave.auth.controller;
 
+import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
 import com.init.kwave.common.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
+@Validated
 public class AuthController {
 
     private final AuthService authService;
@@ -27,5 +33,15 @@ public class AuthController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(response, "회원가입이 완료되었습니다"));
+    }
+
+    // 아이디 중복 확인: 이미 사용 중이어도 에러가 아니라 available=false 로 응답한다
+    @GetMapping("/check-username")
+    public ResponseEntity<ApiResponse<CheckUsernameResponse>> checkUsername(
+            @RequestParam
+            @Pattern(regexp = "^[a-zA-Z0-9]{4,20}$", message = "아이디는 영문/숫자 4~20자여야 합니다")
+            String username
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.checkUsername(username)));
     }
 }

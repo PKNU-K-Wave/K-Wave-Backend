@@ -1,5 +1,6 @@
 package com.init.kwave.auth.service;
 
+import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.entity.AppUser;
@@ -39,5 +40,11 @@ public class AuthService {
 
         log.info("회원가입 완료: userId={}, username={}", appUser.getUserId(), appUser.getUsername());
         return SignupResponse.from(appUser);
+    }
+
+    // 아이디 사용 가능 여부를 확인한다 (이미 사용 중이어도 에러가 아니라 available=false 로 응답)
+    public CheckUsernameResponse checkUsername(String username) {
+        boolean available = !appUserRepository.existsByUsername(username);
+        return new CheckUsernameResponse(available);
     }
 }
