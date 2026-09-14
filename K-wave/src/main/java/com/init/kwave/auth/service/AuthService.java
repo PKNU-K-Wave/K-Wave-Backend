@@ -3,6 +3,7 @@ package com.init.kwave.auth.service;
 import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
+import com.init.kwave.auth.dto.ReissueRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.entity.AppUser;
@@ -12,6 +13,7 @@ import com.init.kwave.auth.repository.AppUserRepository;
 import com.init.kwave.auth.repository.RefreshTokenRepository;
 import com.init.kwave.common.exception.DuplicateResourceException;
 import com.init.kwave.common.exception.InvalidCredentialsException;
+import com.init.kwave.common.exception.InvalidTokenException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -72,16 +74,45 @@ public class AuthService {
             throw new InvalidCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
 
-        String accessToken = jwtProvider.createAccessToken(appUser.getUserId(), appUser.getUsername());
-        String refreshToken = jwtProvider.createRefreshToken(appUser.getUserId(), appUser.getUsername());
+        LoginResponse response = issueTokens(appUser.getUserId(), appUser.getUsername());
+        log.info("로그인 성공: userId={}, username={}", appUser.getUserId(), appUser.getUsername());
+        return response;
+    }
+
+    // 토큰재발급: refresh 토큰의 서명·만료를 검증하고, DB에 실제 저장돼 있는지 확인한 뒤
+    // access+refresh 를 모두 새로 발급한다(로테이션) — 기존 refresh 는 그 자리에서 폐기한다
+    @Transactional
+    public LoginResponse reissue(ReissueRequest request) {
+        String oldToken = request.refreshToken();
+
+        if (!jwtProvider.isValid(oldToken)) {
+            throw new InvalidTokenException("유효하지 않은 토큰입니다");
+        }
+
+        RefreshToken stored = refreshTokenRepository.findByToken(oldToken)
+                .orElseThrow(() -> new InvalidTokenException("유효하지 않은 토큰입니다"));
+
+        Integer userId = jwtProvider.getUserId(oldToken);
+        String username = jwtProvider.getUsername(oldToken);
+
+        refreshTokenRepository.delete(stored);
+        LoginResponse response = issueTokens(userId, username);
+
+        log.info("토큰 재발급: userId={}", userId);
+        return response;
+    }
+
+    // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다
+    private LoginResponse issueTokens(Integer userId, String username) {
+        String accessToken = jwtProvider.createAccessToken(userId, username);
+        String refreshToken = jwtProvider.createRefreshToken(userId, username);
 
         refreshTokenRepository.save(RefreshToken.builder()
-                .userId(appUser.getUserId())
+                .userId(userId)
                 .token(refreshToken)
                 .expiresAt(LocalDateTime.now().plus(Duration.ofMillis(jwtProvider.getRefreshTokenExpirationMs())))
                 .build());
 
-        log.info("로그인 성공: userId={}, username={}", appUser.getUserId(), appUser.getUsername());
         return new LoginResponse(accessToken, refreshToken);
     }
 }

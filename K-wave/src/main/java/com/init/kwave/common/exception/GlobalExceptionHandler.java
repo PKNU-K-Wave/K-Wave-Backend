@@ -24,6 +24,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ErrorResponse.of("INVALID_REQUEST", e.getMessage()));
     }
 
+    // 위조·만료되었거나 DB에 없는(로그아웃·재사용된) 토큰을 401로 응답한다
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidToken(InvalidTokenException e) {
+        log.warn("유효하지 않은 토큰: {}", e.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of("INVALID_TOKEN", e.getMessage()));
+    }
+
     // 로그인 실패(아이디 없음·비번 불일치)를 401로 응답한다 (계정 존재 여부 비노출)
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException e) {

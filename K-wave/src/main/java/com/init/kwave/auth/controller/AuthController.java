@@ -3,6 +3,7 @@ package com.init.kwave.auth.controller;
 import com.init.kwave.auth.dto.CheckUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
+import com.init.kwave.auth.dto.ReissueRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
@@ -52,5 +53,12 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = authService.login(request);
         return ResponseEntity.ok(ApiResponse.ok(response, "로그인되었습니다"));
+    }
+
+    // 토큰재발급: refresh 토큰을 검증하고 access+refresh 를 모두 새로 발급한다(로테이션)
+    @PostMapping("/reissue")
+    public ResponseEntity<ApiResponse<LoginResponse>> reissue(@Valid @RequestBody ReissueRequest request) {
+        LoginResponse response = authService.reissue(request);
+        return ResponseEntity.ok(ApiResponse.ok(response, "토큰이 재발급되었습니다"));
     }
 }
