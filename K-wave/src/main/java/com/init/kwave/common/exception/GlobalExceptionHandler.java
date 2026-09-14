@@ -7,6 +7,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.MailException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -91,6 +92,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .badRequest()
                 .body(ErrorResponse.of("VALIDATION_FAILED", "입력값 검증에 실패했습니다", fieldErrors));
+    }
+
+    // 메일 발송 실패(SMTP 인증·연결 오류 등)를 500으로 응답하되, 원인을 구분해 로그를 남긴다
+    @ExceptionHandler(MailException.class)
+    public ResponseEntity<ErrorResponse> handleMailException(MailException e) {
+        log.error("메일 발송 실패", e);
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponse.of("EMAIL_SEND_FAILED", "인증코드 발송에 실패했습니다"));
     }
 
     // 예상하지 못한 모든 예외를 500으로 응답한다 (내부 메시지는 노출하지 않음)
