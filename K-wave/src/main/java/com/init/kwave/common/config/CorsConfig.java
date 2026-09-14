@@ -16,6 +16,8 @@ public class CorsConfig implements WebMvcConfigurer {
         String[] allowed = java.util.Arrays.stream(origins.split(",")).map(String::trim).filter(s -> !s.isBlank()).toArray(String[]::new);
         registry.addMapping("/api/v1/chat").allowedOrigins(allowed)
                 .allowedMethods("POST", "OPTIONS").allowedHeaders("Content-Type").maxAge(3600);
+        registry.addMapping("/api/v1/auth/**").allowedOrigins(allowed)
+                .allowedMethods("GET", "POST", "PATCH", "OPTIONS").allowedHeaders("*").maxAge(3600);
         registry.addMapping("/api/**")
                 // 배포 시 운영 프론트 도메인을 여기에 추가
                 .allowedOrigins(allowed)

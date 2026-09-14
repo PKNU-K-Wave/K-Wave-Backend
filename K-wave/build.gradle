@@ -25,6 +25,13 @@ dependencies {
 
 	implementation 'com.opencsv:opencsv:5.10'
 
+	// 인증 (JWT 로그인/회원가입)
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
 	// DB
 	runtimeOnly 'com.mysql:mysql-connector-j'
 
