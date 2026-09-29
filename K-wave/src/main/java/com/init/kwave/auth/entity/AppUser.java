@@ -28,7 +28,8 @@ public class AppUser {
     @Column(nullable = false, unique = true, length = 20)
     private String username;
 
-    @Column(nullable = false, length = 255)
+    // 소셜 전용 계정은 비밀번호가 없다 (NULL)
+    @Column(length = 255)
     private String password;
 
     @Column(nullable = false, length = 100)
@@ -46,6 +47,11 @@ public class AppUser {
         this.password = password;
         this.name = name;
         this.email = email;
+    }
+
+    // 소셜 로그인으로 처음 가입하는 계정을 만든다 (비밀번호 없음)
+    public static AppUser createSocialUser(String username, String name, String email) {
+        return new AppUser(username, null, name, email);
     }
 
     @PrePersist
