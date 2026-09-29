@@ -27,9 +27,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -45,6 +42,7 @@ public class AuthService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final TokenIssuer tokenIssuer;
 
     // 회원가입: 아이디·이메일 중복을 확인하고 비밀번호를 해시해 저장한다
     @Transactional
@@ -84,7 +82,7 @@ public class AuthService {
             throw new InvalidCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
 
-        LoginResponse response = issueTokens(appUser.getUserId(), appUser.getUsername());
+        LoginResponse response = tokenIssuer.issueTokens(appUser.getUserId(), appUser.getUsername());
         log.info("로그인 성공: userId={}, username={}", appUser.getUserId(), appUser.getUsername());
         return response;
     }
@@ -106,7 +104,7 @@ public class AuthService {
         String username = jwtProvider.getUsername(oldToken);
 
         refreshTokenRepository.delete(stored);
-        LoginResponse response = issueTokens(userId, username);
+        LoginResponse response = tokenIssuer.issueTokens(userId, username);
 
         log.info("토큰 재발급: userId={}", userId);
         return response;
@@ -169,19 +167,5 @@ public class AuthService {
         refreshTokenRepository.deleteByUserId(userId);
 
         log.info("비밀번호 변경 완료: userId={}", userId);
-    }
-
-    // access+refresh 를 새로 발급하고 refresh 를 DB에 저장한다
-    private LoginResponse issueTokens(Integer userId, String username) {
-        String accessToken = jwtProvider.createAccessToken(userId, username);
-        String refreshToken = jwtProvider.createRefreshToken(userId, username);
-
-        refreshTokenRepository.save(RefreshToken.builder()
-                .userId(userId)
-                .token(refreshToken)
-                .expiresAt(LocalDateTime.now().plus(Duration.ofMillis(jwtProvider.getRefreshTokenExpirationMs())))
-                .build());
-
-        return new LoginResponse(accessToken, refreshToken);
     }
 }
