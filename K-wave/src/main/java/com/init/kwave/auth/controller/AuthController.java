@@ -6,11 +6,13 @@ import com.init.kwave.auth.dto.FindUsernameRequest;
 import com.init.kwave.auth.dto.FindUsernameResponse;
 import com.init.kwave.auth.dto.LoginRequest;
 import com.init.kwave.auth.dto.LoginResponse;
+import com.init.kwave.auth.dto.OAuthLoginRequest;
 import com.init.kwave.auth.dto.ReissueRequest;
 import com.init.kwave.auth.dto.ResetPasswordRequest;
 import com.init.kwave.auth.dto.SignupRequest;
 import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
+import com.init.kwave.auth.service.OAuthService;
 import com.init.kwave.common.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final OAuthService oAuthService;
 
     // 회원가입: 아이디·이메일 중복 확인 후 계정을 생성한다
     @PostMapping("/signup")
@@ -58,6 +61,13 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = authService.login(request);
+        return ResponseEntity.ok(ApiResponse.ok(response, "로그인되었습니다"));
+    }
+
+    // Google 로그인: 프론트가 받은 인가 코드로 로그인(첫 로그인이면 가입·연결)하고 토큰을 발급한다
+    @PostMapping("/oauth/google")
+    public ResponseEntity<ApiResponse<LoginResponse>> loginWithGoogle(@Valid @RequestBody OAuthLoginRequest request) {
+        LoginResponse response = oAuthService.loginWithGoogle(request);
         return ResponseEntity.ok(ApiResponse.ok(response, "로그인되었습니다"));
     }
 
