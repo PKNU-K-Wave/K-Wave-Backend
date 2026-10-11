@@ -6,12 +6,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface SongRepository extends JpaRepository<Song, Integer> {
 
     List<Song> findByArtistArtistId(Integer artistId);
 
     boolean existsByExternalMusicId(String externalMusicId);
+
+    Optional<Song> findByExternalMusicId(String externalMusicId);
 
     // 전체 조회 시 artist·content 를 함께 로드한다 (목록/추천의 N+1 방지)
     @Override
