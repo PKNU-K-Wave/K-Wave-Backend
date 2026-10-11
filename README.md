@@ -43,7 +43,17 @@ cd K-wave
 
 ### 5. 데이터 넣기
 
-CSV 는 별도 저장소 `PKNU-K-Wave/K-Wave-Data` 에 있다. 받아서 import API 로 적재한다.
+CSV 는 별도 저장소 `PKNU-K-Wave/K-Wave-Data` 에 있다. 받은 뒤 백엔드를 실행한 상태에서 스크립트로 한 번에 적재한다.
+
+```bash
+git clone https://github.com/PKNU-K-Wave/K-Wave-Data.git
+bash scripts/load-data.sh <K-Wave-Data 폴더 경로>
+```
+
+- 아티스트 → OST 아티스트 → 영상 → 곡 → 문화 배경 → OST → CO_STAR 순서로 호출하고, 단계마다 적재 건수를 보여 준다. 곡 단계는 수 분 걸린다.
+- 이미 있는 데이터는 건너뛰므로 다시 실행해도 안전하다.
+- 백엔드를 실행하는 PC 에서 실행해야 한다(CSV 경로를 백엔드가 직접 읽는다). 백엔드 주소가 다르면 두 번째 인자로 준다: `bash scripts/load-data.sh <경로> http://localhost:8080`
+- Windows 는 Git Bash 에서 실행한다.
 
 ## DB 스키마 변경 규칙
 
