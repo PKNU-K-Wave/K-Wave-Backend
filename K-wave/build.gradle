@@ -35,6 +35,8 @@ dependencies {
 
 	// DB
 	runtimeOnly 'com.mysql:mysql-connector-j'
+	implementation 'org.flywaydb:flyway-core'
+	runtimeOnly 'org.flywaydb:flyway-mysql'
 
 	// 개발 도구 및 롬복
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
