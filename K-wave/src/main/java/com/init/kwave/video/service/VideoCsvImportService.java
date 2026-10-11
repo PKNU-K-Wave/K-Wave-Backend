@@ -112,7 +112,6 @@ public class VideoCsvImportService {
             }
         }
         // TODO: Save actor and video_actor rows after cast mapping rules are finalized.
-        // TODO: Save video_cultural_background rows from k_video_background.csv in a later step.
 
         return new VideoCsvImportResult(
                 content.getContentId(),
