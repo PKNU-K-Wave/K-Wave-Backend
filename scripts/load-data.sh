@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# K-Wave-Data CSV 를 백엔드 import API 로 순서대로 적재한다.
+#
+# 사용법: bash scripts/load-data.sh <K-Wave-Data 폴더 경로> [백엔드 주소]
+# 예시:   bash scripts/load-data.sh ~/IdeaProjects/K-Wave-Data
+#         bash scripts/load-data.sh ~/IdeaProjects/K-Wave-Data http://localhost:8080
+#
+# 준비: 백엔드가 떠 있어야 하고(DB 는 docker compose up -d), 이미 있는 데이터는 건너뛰므로 다시 실행해도 안전하다.
+# 주의: 경로는 백엔드를 실행하는 PC 기준이다. 백엔드와 같은 PC 에서 실행한다.
+
+set -euo pipefail
+
+DATA_DIR="${1:-}"
+BASE_URL="${2:-http://localhost:8080}"
+MAX_SECONDS=3600
+
+if [[ -z "$DATA_DIR" ]]; then
+  echo "사용법: bash scripts/load-data.sh <K-Wave-Data 폴더 경로> [백엔드 주소]" >&2
+  exit 1
+fi
+if [[ ! -d "$DATA_DIR" ]]; then
+  echo "폴더가 없습니다: $DATA_DIR" >&2
+  exit 1
+fi
+DATA_DIR="$(cd "$DATA_DIR" && pwd)"
+
+# 백엔드가 응답하는지 확인한다
+check_backend() {
+  if ! curl -s -o /dev/null --max-time 5 "$BASE_URL/api/v1/videos?size=1"; then
+    echo "백엔드에 연결할 수 없습니다: $BASE_URL" >&2
+    echo "  docker compose up -d 후 백엔드를 먼저 실행하세요." >&2
+    exit 1
+  fi
+}
+
+# CSV 한 개를 import API 로 적재하고 결과를 출력한다
+import_csv() {
+  local label="$1" endpoint="$2" csv="$3"
+  local file="$DATA_DIR/$csv"
+  if [[ ! -f "$file" ]]; then
+    echo "[$label] CSV 가 없습니다: $file" >&2
+    exit 1
+  fi
+  echo "[$label] $endpoint  ($csv)"
+  local response
+  response="$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/$endpoint" \
+    --data-urlencode "path=$file")" || { echo "  요청 실패" >&2; exit 1; }
+  report_result "$response"
+}
+
+# 응답이 성공이 아니면 내용을 보여 주고 중단한다
+report_result() {
+  local response="$1"
+  if [[ "$response" != *'"success":true'* ]]; then
+    echo "  실패: $response" >&2
+    exit 1
+  fi
+  echo "  $response" | sed -E 's/.*"data":(\{[^}]*\}).*/  \1/'
+}
+
+check_backend
+echo "데이터 폴더: $DATA_DIR"
+echo "백엔드: $BASE_URL"
+echo
+
+import_csv "1/7 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/7 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/7 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/7 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "5/7 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv "6/7 OST"            osts            K-Pop/k_ost.csv
+
+echo "[7/7 CO_STAR 관계] relations/co-star"
+report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
+
+echo
+echo "적재 완료"
