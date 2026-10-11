@@ -14,11 +14,13 @@ import com.init.kwave.video.entity.Actor;
 import com.init.kwave.video.entity.FamousLine;
 import com.init.kwave.video.entity.FamousLineTranslation;
 import com.init.kwave.video.entity.Video;
+import com.init.kwave.video.entity.VideoCulturalBackground;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
 import com.init.kwave.video.repository.GenreRepository;
 import com.init.kwave.video.repository.VideoActorRepository;
+import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -56,6 +58,7 @@ public class VideoService {
     private final ContentTranslationRepository contentTranslationRepository;
     private final ContentRelationRepository contentRelationRepository;
     private final SeasonInfoParser seasonInfoParser;
+    private final VideoCulturalBackgroundRepository culturalBackgroundRepository;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(String type, String genre, String language, Pageable pageable) {
@@ -154,6 +157,7 @@ public class VideoService {
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
                 translation == null ? null : translation.getDescription(),
+                loadCulturalBackground(contentId, language),
                 video.getReleaseDate(),
                 video.getDirector(),
                 video.getPosterUrl(),
@@ -241,6 +245,15 @@ public class VideoService {
         String requestedLanguage = language == null || language.isBlank() ? "en" : language;
         return contentTranslationRepository.findByContentIdAndLanguage(contentId, requestedLanguage)
                 .or(() -> contentTranslationRepository.findByContentIdAndLanguage(contentId, "ko"))
+                .orElse(null);
+    }
+
+    // 요청 언어의 문화 배경 설명을 찾고, 없으면 한국어로 폴백한다. 없으면 null
+    private String loadCulturalBackground(Integer contentId, String language) {
+        String requestedLanguage = language == null || language.isBlank() ? "en" : language;
+        return culturalBackgroundRepository.findByContentIdAndLanguage(contentId, requestedLanguage)
+                .or(() -> culturalBackgroundRepository.findByContentIdAndLanguage(contentId, "ko"))
+                .map(VideoCulturalBackground::getBackgroundText)
                 .orElse(null);
     }
 

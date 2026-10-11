@@ -8,6 +8,7 @@ public record VideoResponse(
         String type,
         String title,
         String description,
+        String culturalBackground,
         LocalDate releaseDate,
         String director,
         String posterUrl,
