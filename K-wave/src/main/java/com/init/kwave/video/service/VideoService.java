@@ -6,6 +6,7 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
+import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
@@ -22,6 +23,7 @@ import com.init.kwave.video.repository.GenreRepository;
 import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
+import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +50,10 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class VideoService {
 
+    private static final int MAX_OSTS = 50;
+
     private final VideoRepository videoRepository;
+    private final VideoOstRepository videoOstRepository;
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
     private final FamousLineTranslationRepository famousLineTranslationRepository;
@@ -167,8 +172,24 @@ public class VideoService {
                 loadGenres(contentId),
                 actors,
                 famousLines,
+                loadOsts(contentId),
                 loadRelatedContents(contentId, language)
         );
+    }
+
+    // 영상에 연결된 OST 곡을 발매일 오름차순으로 최대 MAX_OSTS 곡까지 조회한다
+    private List<OstResponse> loadOsts(Integer contentId) {
+        return videoOstRepository.findOstsByVideoContentId(contentId, PageRequest.of(0, MAX_OSTS))
+                .stream()
+                .map(song -> new OstResponse(
+                        song.getSongId(),
+                        song.getContent().getContentId(),
+                        song.getTitle(),
+                        song.getArtist().getArtistId(),
+                        song.getArtist().getName(),
+                        song.getAlbumImgUrl(),
+                        song.getReleaseDate()))
+                .toList();
     }
 
     private VideoSummaryResponse toSummaryResponse(
