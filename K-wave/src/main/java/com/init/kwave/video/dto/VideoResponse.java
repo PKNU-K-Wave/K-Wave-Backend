@@ -18,6 +18,7 @@ public record VideoResponse(
         List<String> genres,
         List<ActorResponse> actors,
         List<FamousLineResponse> famousLines,
+        List<OstResponse> osts,
         List<RelatedContentResponse> relatedContents
 ) {
 }

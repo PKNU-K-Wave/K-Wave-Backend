@@ -1,0 +1,142 @@
+package com.init.kwave.video;
+
+import com.init.kwave.artist.entity.Artist;
+import com.init.kwave.content.entity.Content;
+import com.init.kwave.content.entity.Subcategory;
+import com.init.kwave.content.repository.ContentRelationRepository;
+import com.init.kwave.content.repository.ContentTranslationRepository;
+import com.init.kwave.song.entity.Song;
+import com.init.kwave.video.dto.OstResponse;
+import com.init.kwave.video.dto.VideoResponse;
+import com.init.kwave.video.entity.Video;
+import com.init.kwave.video.repository.ActorRepository;
+import com.init.kwave.video.repository.FamousLineRepository;
+import com.init.kwave.video.repository.FamousLineTranslationRepository;
+import com.init.kwave.video.repository.GenreRepository;
+import com.init.kwave.video.repository.VideoActorRepository;
+import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
+import com.init.kwave.video.repository.VideoGenreRepository;
+import com.init.kwave.video.repository.VideoOstRepository;
+import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.SeasonInfoParser;
+import com.init.kwave.video.service.VideoService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class VideoServiceOstTest {
+
+    private static final int VIDEO_ID = 7;
+
+    @Mock
+    private VideoRepository videoRepository;
+
+    @Mock
+    private VideoOstRepository videoOstRepository;
+
+    @Mock
+    private SeasonInfoParser seasonInfoParser;
+
+    // getVideo 가 사용하는 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
+    @Mock
+    private ActorRepository actorRepository;
+    @Mock
+    private FamousLineRepository famousLineRepository;
+    @Mock
+    private FamousLineTranslationRepository famousLineTranslationRepository;
+    @Mock
+    private GenreRepository genreRepository;
+    @Mock
+    private VideoGenreRepository videoGenreRepository;
+    @Mock
+    private VideoActorRepository videoActorRepository;
+    @Mock
+    private ContentTranslationRepository contentTranslationRepository;
+    @Mock
+    private ContentRelationRepository contentRelationRepository;
+    @Mock
+    private VideoCulturalBackgroundRepository culturalBackgroundRepository;
+
+    @InjectMocks
+    private VideoService videoService;
+
+    @BeforeEach
+    void setUp() {
+        Video video = mock(Video.class);
+        Content content = mock(Content.class);
+        Subcategory subcategory = mock(Subcategory.class);
+        when(video.getContentId()).thenReturn(VIDEO_ID);
+        when(video.getContent()).thenReturn(content);
+        when(content.getSubcategory()).thenReturn(subcategory);
+        when(subcategory.getCode()).thenReturn("DRAMA");
+        when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));
+    }
+
+    @Test
+    void 영상에_연결된_OST를_곡_정보와_함께_돌려준다() {
+        Song song = song(1, 70, "지금 만나러 갈게", 5, "god", LocalDate.of(2020, 9, 7));
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(List.of(song));
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.osts()).containsExactly(
+                new OstResponse(1, 70, "지금 만나러 갈게", 5, "god", "img.jpg", LocalDate.of(2020, 9, 7)));
+    }
+
+    @Test
+    void OST가_없으면_빈_목록을_돌려준다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(List.of());
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.osts()).isEmpty();
+    }
+
+    @Test
+    void OST는_최대_50곡까지만_요청한다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(List.of());
+
+        videoService.getVideo(VIDEO_ID, "ko");
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoOstRepository).findOstsByVideoContentId(eq(VIDEO_ID), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(50);
+    }
+
+    private Song song(int songId, int contentId, String title, int artistId, String artistName, LocalDate releaseDate) {
+        Content songContent = mock(Content.class);
+        when(songContent.getContentId()).thenReturn(contentId);
+        Artist artist = mock(Artist.class);
+        when(artist.getArtistId()).thenReturn(artistId);
+        when(artist.getName()).thenReturn(artistName);
+        Song song = mock(Song.class);
+        when(song.getSongId()).thenReturn(songId);
+        when(song.getContent()).thenReturn(songContent);
+        when(song.getTitle()).thenReturn(title);
+        when(song.getArtist()).thenReturn(artist);
+        when(song.getAlbumImgUrl()).thenReturn("img.jpg");
+        when(song.getReleaseDate()).thenReturn(releaseDate);
+        return song;
+    }
+}
