@@ -55,6 +55,7 @@ public class VideoService {
     private final VideoActorRepository videoActorRepository;
     private final ContentTranslationRepository contentTranslationRepository;
     private final ContentRelationRepository contentRelationRepository;
+    private final SeasonInfoParser seasonInfoParser;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(String type, String genre, String language, Pageable pageable) {
@@ -156,6 +157,9 @@ public class VideoService {
                 video.getReleaseDate(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                video.getSeasonCount(),
+                video.getTotalEpisodes(),
+                seasonInfoParser.parse(video.getSeasonInfo()),
                 loadGenres(contentId),
                 actors,
                 famousLines,

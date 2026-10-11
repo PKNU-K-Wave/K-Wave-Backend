@@ -1,0 +1,56 @@
+package com.init.kwave.video;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.video.dto.SeasonResponse;
+import com.init.kwave.video.service.SeasonInfoParser;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SeasonInfoParserTest {
+
+    private final SeasonInfoParser parser = new SeasonInfoParser(new ObjectMapper());
+
+    @Test
+    void 시즌정보_JSON을_시즌_목록으로_변환한다() {
+        String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"2023-06-09\"},"
+                + " {\"no\": 2, \"name\": \"시즌 2\", \"eps\": 7, \"air\": \"2026-04-03\"}]";
+
+        List<SeasonResponse> seasons = parser.parse(json);
+
+        assertThat(seasons).hasSize(2);
+        assertThat(seasons.get(0)).isEqualTo(new SeasonResponse(1, "시즌 1", 8, LocalDate.of(2023, 6, 9)));
+        assertThat(seasons.get(1).episodes()).isEqualTo(7);
+    }
+
+    @Test
+    void 값이_없으면_빈_목록을_돌려준다() {
+        assertThat(parser.parse(null)).isEmpty();
+        assertThat(parser.parse("  ")).isEmpty();
+    }
+
+    @Test
+    void 깨진_JSON이면_빈_목록을_돌려준다() {
+        assertThat(parser.parse("[{\"no\": 1")).isEmpty();
+    }
+
+    @Test
+    void 배열이_아니면_빈_목록을_돌려준다() {
+        assertThat(parser.parse("{\"no\": 1}")).isEmpty();
+    }
+
+    @Test
+    void 방영일이_없거나_형식이_틀리면_방영일만_비운다() {
+        String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"미정\"}, {\"no\": 2, \"eps\": 6}]";
+
+        List<SeasonResponse> seasons = parser.parse(json);
+
+        assertThat(seasons).hasSize(2);
+        assertThat(seasons.get(0).airDate()).isNull();
+        assertThat(seasons.get(1).name()).isNull();
+        assertThat(seasons.get(1).episodes()).isEqualTo(6);
+    }
+}

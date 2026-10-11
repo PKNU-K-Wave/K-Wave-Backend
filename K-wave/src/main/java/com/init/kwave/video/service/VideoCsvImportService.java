@@ -170,6 +170,9 @@ public class VideoCsvImportService {
                             .posterUrl(emptyToNull(row.get("포스터")))
                             .voteCount(parseInteger(emptyToNull(row.get("투표수"))))
                             .voteAverage(parseBigDecimal(emptyToNull(row.get("점수"))))
+                            .seasonCount(parseInteger(emptyToNull(row.get("시즌수"))))
+                            .totalEpisodes(parseInteger(emptyToNull(row.get("총에피소드수"))))
+                            .seasonInfo(emptyToNull(row.get("시즌정보")))
                             .build());
 
                     contentTranslationRepository.save(ContentTranslation.builder()

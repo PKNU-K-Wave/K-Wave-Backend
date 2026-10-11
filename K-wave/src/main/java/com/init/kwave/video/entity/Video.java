@@ -50,10 +50,23 @@ public class Video {
     @Column(name = "vote_average", precision = 5, scale = 3)
     private BigDecimal voteAverage;
 
+    @Column(name = "season_count")
+    private Integer seasonCount;
+
+    @Column(name = "total_episodes")
+    private Integer totalEpisodes;
+
+    @Column(name = "season_info", columnDefinition = "TEXT")
+    private String seasonInfo;
+
     @Builder
     private Video(Content content, String type, String title, String genre,
                   LocalDate releaseDate, String director, String posterUrl,
-                  Integer voteCount, BigDecimal voteAverage) {
+                  Integer voteCount, BigDecimal voteAverage,
+                  Integer seasonCount, Integer totalEpisodes, String seasonInfo) {
+        this.seasonCount = seasonCount;
+        this.totalEpisodes = totalEpisodes;
+        this.seasonInfo = seasonInfo;
         this.content = content;
         this.title = title;
         this.releaseDate = releaseDate;
