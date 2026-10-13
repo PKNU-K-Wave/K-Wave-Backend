@@ -36,6 +36,7 @@ public class ChatService {
                 .skip(Math.max(0, request.history().size() - 6)).limit(6)
                 .map(turn -> new ChatTurnRequest(turn.role(), turn.content().substring(0, Math.min(800, turn.content().length())))).toList();
         String lower = message.toLowerCase(Locale.ROOT);
+        boolean requiresWeb = ChatQueryPolicy.requiresWeb(message, history);
         List<String> categories = new ArrayList<>();
         if (has(lower, "movie", "film", "영화", "映画", "电影")) categories.add("movie");
         if (has(lower, "drama", "드라마", "ドラマ", "电视剧")) categories.add("drama");
@@ -86,8 +87,14 @@ public class ChatService {
             if (detail != null) details.put(item.id(), detail);
         }
         Map<String, Object> evidence = Map.of("message", message, "history", history, "catalogResults", results, "details", details);
-        Optional<String> answer = llm.answer(language, evidence);
-        return new ChatResponse(answer.orElseGet(() -> catalogAnswer(language, results)), results, answer.isPresent() ? "llm" : "catalog");
+        Optional<OpenAiChatClient.Answer> answer = llm.answerWithSources(language, evidence, requiresWeb);
+        if (answer.isPresent()) {
+            var value = answer.get();
+            return new ChatResponse(value.text(), requiresWeb ? List.of() : results,
+                    value.citations().isEmpty() ? "llm" : "web", value.citations());
+        }
+        return new ChatResponse(requiresWeb ? ChatQueryPolicy.unavailable(language) : catalogAnswer(language, results),
+                requiresWeb ? List.of() : results, "catalog");
     }
 
     private void addSearch(String query, String language, Map<String, RecommendationResponse> matches) {
@@ -141,3 +148,4 @@ public class ChatService {
         };
     }
 }
+
