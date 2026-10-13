@@ -3,6 +3,7 @@ package com.init.kwave.chat;
 import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.chat.client.OpenAiChatClient;
 import com.init.kwave.chat.dto.ChatRequest;
+import com.init.kwave.chat.dto.ChatCitation;
 import com.init.kwave.chat.service.ChatService;
 import com.init.kwave.recommendation.service.RecommendationService;
 import com.init.kwave.search.dto.SearchResultResponse;
@@ -53,7 +54,35 @@ class ChatServiceTest {
     }
     @Test void usesLlmAnswerWithDatabaseEvidence() {
         when(searchService.search(anyString(), eq("ja"), isNull(), any())).thenReturn(Page.empty());
-        when(llm.answer(eq("ja"), any())).thenReturn(Optional.of("回答"));
+        when(llm.answerWithSources(eq("ja"), any(), eq(false))).thenReturn(Optional.of(new OpenAiChatClient.Answer("回答", List.of())));
         assertThat(service.chat(new ChatRequest("test", "ja", null, List.of())).responseMode()).isEqualTo("llm");
     }
+
+    @Test void generalKnowledgeWorksWithAnEmptyCatalog() {
+        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
+        when(llm.answerWithSources(eq("en"), any(), eq(false))).thenReturn(Optional.of(new OpenAiChatClient.Answer("Honorifics express respect.", List.of())));
+        var response = service.chat(new ChatRequest("Explain Korean honorifics", "en", null, List.of()));
+        assertThat(response.answer()).contains("respect");
+        assertThat(response.suggestions()).isEmpty();
+        assertThat(response.responseMode()).isEqualTo("llm");
+    }
+
+    @Test void locationAnswerIncludesSourcesAndDoesNotRepeatCatalogCards() {
+        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
+        var source = new ChatCitation("https://example.org/place", "Official tourism", 0, 3);
+        when(llm.answerWithSources(eq("en"), any(), eq(true))).thenReturn(Optional.of(new OpenAiChatClient.Answer("[1] Verified filming location", List.of(source))));
+        var response = service.chat(new ChatRequest("Where was it filmed?", "en", null, List.of()));
+        assertThat(response.responseMode()).isEqualTo("web");
+        assertThat(response.citations()).containsExactly(source);
+        assertThat(response.suggestions()).isEmpty();
+    }
+
+    @Test void failedLocationLookupReportsUnavailableInsteadOfSuggestingUnrelatedTitles() {
+        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
+        var response = service.chat(new ChatRequest("Where was it filmed?", "en", null, List.of()));
+        assertThat(response.answer()).contains("couldn't verify");
+        assertThat(response.suggestions()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+    }
 }
+
