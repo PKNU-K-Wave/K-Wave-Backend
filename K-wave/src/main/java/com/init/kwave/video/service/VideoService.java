@@ -8,6 +8,7 @@ import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
 import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
+import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
@@ -68,8 +69,8 @@ public class VideoService {
     private final VideoCulturalBackgroundRepository culturalBackgroundRepository;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
-    public Page<VideoSummaryResponse> getVideos(String type, String genre, String language, Pageable pageable) {
-        Page<Video> page = queryVideos(type, genre, pageable);
+    public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
+        Page<Video> page = queryVideos(filter, pageable);
 
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
@@ -123,13 +124,19 @@ public class VideoService {
     }
 
     // 타입/장르 유무에 따라 알맞은 페이지 쿼리를 고른다
-    private Page<Video> queryVideos(String type, String genre, Pageable pageable) {
+    private Page<Video> queryVideos(VideoListFilter filter, Pageable pageable) {
         Specification<Video> spec = Specification.where(null);
-        if (type != null && !type.isBlank()) {
-            spec = spec.and(VideoSpecifications.hasType(type.trim().toUpperCase()));
+        if (filter.type() != null && !filter.type().isBlank()) {
+            spec = spec.and(VideoSpecifications.hasType(filter.type().trim().toUpperCase()));
         }
-        if (genre != null && !genre.isBlank()) {
-            List<Integer> genreContentIds = videoGenreRepository.findContentIdsByGenreName(genre.trim());
+        if (filter.yearFrom() != null) {
+            spec = spec.and(VideoSpecifications.releasedFromYear(filter.yearFrom()));
+        }
+        if (filter.yearTo() != null) {
+            spec = spec.and(VideoSpecifications.releasedUntilYear(filter.yearTo()));
+        }
+        if (filter.genre() != null && !filter.genre().isBlank()) {
+            List<Integer> genreContentIds = videoGenreRepository.findContentIdsByGenreName(filter.genre().trim());
             if (genreContentIds.isEmpty()) {
                 return Page.empty(pageable);
             }

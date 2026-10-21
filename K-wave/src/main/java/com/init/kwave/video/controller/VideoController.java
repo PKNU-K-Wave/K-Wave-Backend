@@ -1,6 +1,7 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
@@ -35,13 +36,15 @@ public class VideoController {
     public ResponseEntity<ApiResponse<Page<VideoSummaryResponse>>> getVideos(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String genre,
+            @RequestParam(required = false) Integer yearFrom,
+            @RequestParam(required = false) Integer yearTo,
             @RequestParam(defaultValue = "en") String lang,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = DEFAULT_SORT) String sort
     ) {
         Pageable pageable = PageRequest.of(page, clampSize(size), sortOf(sort));
-        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideos(type, genre, lang, pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideos(new VideoListFilter(type, genre, yearFrom, yearTo), lang, pageable)));
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상)
