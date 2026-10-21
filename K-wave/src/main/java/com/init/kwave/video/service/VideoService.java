@@ -25,6 +25,7 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.repository.VideoSpecifications;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -122,23 +124,18 @@ public class VideoService {
 
     // 타입/장르 유무에 따라 알맞은 페이지 쿼리를 고른다
     private Page<Video> queryVideos(String type, String genre, Pageable pageable) {
-        boolean hasType = type != null && !type.isBlank();
-        boolean hasGenre = genre != null && !genre.isBlank();
-        String code = hasType ? type.trim().toUpperCase() : null;
-
-        if (hasGenre) {
+        Specification<Video> spec = Specification.where(null);
+        if (type != null && !type.isBlank()) {
+            spec = spec.and(VideoSpecifications.hasType(type.trim().toUpperCase()));
+        }
+        if (genre != null && !genre.isBlank()) {
             List<Integer> genreContentIds = videoGenreRepository.findContentIdsByGenreName(genre.trim());
             if (genreContentIds.isEmpty()) {
                 return Page.empty(pageable);
             }
-            return hasType
-                    ? videoRepository.findByContentIdInAndContentSubcategoryCode(genreContentIds, code, pageable)
-                    : videoRepository.findByContentIdIn(genreContentIds, pageable);
+            spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
-
-        return hasType
-                ? videoRepository.findByContentSubcategoryCode(code, pageable)
-                : videoRepository.findAll(pageable);
+        return videoRepository.findAll(spec, pageable);
     }
 
     public VideoResponse getVideo(Integer contentId, String language) {
