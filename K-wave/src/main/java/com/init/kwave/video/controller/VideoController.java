@@ -29,6 +29,8 @@ import java.util.List;
 public class VideoController {
 
     private static final int MAX_PAGE_SIZE = 50;
+    // 랭킹 기본 제외 장르: 콘서트·K-POP 다큐 필름이 영화 랭킹 상위를 차지하지 않게 한다 (excludeGenres= 로 끌 수 있음)
+    private static final List<String> TOP_DEFAULT_EXCLUDED_GENRES = List.of("DOCUMENTARY");
     // 너무 깊은 페이지(offset 오버플로·과도한 스캔)를 막는 상한
     private static final long MAX_OFFSET = 10_000;
 
@@ -43,6 +45,7 @@ public class VideoController {
             @RequestParam(required = false) Integer yearTo,
             @RequestParam(required = false) Integer minVoteCount,
             @RequestParam(required = false) Boolean hasOst,
+            @RequestParam(required = false) List<String> excludeGenres,
             @RequestParam(required = false) String lang,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -52,7 +55,8 @@ public class VideoController {
         int pageSize = clampSize(size, "size");
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, VideoRequestParams.sort(sort, direction));
-        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst);
+        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst,
+                excludeGenres);
         return ResponseEntity.ok(ApiResponse.ok(
                 videoService.getVideos(filter, VideoRequestParams.language(lang), pageable)));
     }
@@ -77,9 +81,12 @@ public class VideoController {
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "100") int minVoteCount,
             @RequestParam(required = false) Boolean hasOst,
+            @RequestParam(required = false) List<String> excludeGenres,
             @RequestParam(required = false) String lang
     ) {
-        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst);
+        List<String> excluded = excludeGenres == null ? TOP_DEFAULT_EXCLUDED_GENRES : excludeGenres;
+        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst,
+                excluded);
         return ResponseEntity.ok(ApiResponse.ok(
                 videoService.getTopVideos(filter, clampSize(limit, "limit"), VideoRequestParams.language(lang))));
     }

@@ -152,6 +152,12 @@ public class VideoService {
             }
             spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
+        if (!filter.excludeGenres().isEmpty()) {
+            List<Integer> excludedIds = findContentIdsByGenres(filter.excludeGenres());
+            if (!excludedIds.isEmpty()) {
+                spec = spec.and(VideoSpecifications.notInContentIds(excludedIds));
+            }
+        }
         if (Boolean.TRUE.equals(filter.hasOst())) {
             spec = spec.and(VideoSpecifications.hasOst());
         }

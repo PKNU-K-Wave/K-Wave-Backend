@@ -31,6 +31,11 @@ public final class VideoSpecifications {
         return (root, query, cb) -> root.get("contentId").in(contentIds);
     }
 
+    // 주어진 contentId 목록에 속하지 않는 영상
+    public static Specification<Video> notInContentIds(Collection<Integer> contentIds) {
+        return (root, query, cb) -> cb.not(root.get("contentId").in(contentIds));
+    }
+
     // 투표 수가 최소값 이상인 영상
     public static Specification<Video> hasMinVoteCount(int minVoteCount) {
         return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("voteCount"), minVoteCount);
