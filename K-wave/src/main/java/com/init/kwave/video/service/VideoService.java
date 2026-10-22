@@ -83,14 +83,10 @@ public class VideoService {
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)
-    public List<VideoRankResponse> getTopVideos(String type, int limit, int minVoteCount, String language) {
+    public List<VideoRankResponse> getTopVideos(VideoListFilter filter, int limit, String language) {
         Pageable pageable = PageRequest.of(0, limit,
-                Sort.by(Sort.Order.desc("voteAverage"), Sort.Order.desc("voteCount")));
-
-        List<Video> videos = type == null || type.isBlank()
-                ? videoRepository.findByVoteCountGreaterThanEqual(minVoteCount, pageable)
-                : videoRepository.findByVoteCountGreaterThanEqualAndContentSubcategoryCode(
-                        minVoteCount, type.trim().toUpperCase(), pageable);
+                Sort.by(Sort.Order.desc("voteAverage"), Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")));
+        List<Video> videos = queryVideos(filter, pageable).getContent();
 
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
