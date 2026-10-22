@@ -12,11 +12,16 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SeasonInfoParser {
+
+    // '시즌 1', 'Season 2', 'season3' 처럼 번호만 있는 기본 시즌 이름
+    private static final Pattern GENERIC_SEASON_NAME =
+            Pattern.compile("^(시즌|season)\\s*\\d+$", Pattern.CASE_INSENSITIVE);
 
     private final ObjectMapper objectMapper;
 
@@ -41,11 +46,19 @@ public class SeasonInfoParser {
         for (JsonNode node : root) {
             seasons.add(new SeasonResponse(
                     readInt(node, "no"),
-                    readText(node, "name"),
+                    specialName(readText(node, "name")),
                     readInt(node, "eps"),
                     readDate(node, "air")));
         }
         return seasons;
+    }
+
+    // '시즌 1'·'Season 1' 같은 번호뿐인 이름은 null 로 바꿔 프론트가 언어에 맞게 번호로 표시하게 한다
+    private String specialName(String name) {
+        if (name == null || GENERIC_SEASON_NAME.matcher(name.trim()).matches()) {
+            return null;
+        }
+        return name;
     }
 
     private Integer readInt(JsonNode node, String field) {

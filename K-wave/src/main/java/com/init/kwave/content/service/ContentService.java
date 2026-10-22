@@ -61,6 +61,7 @@ public class ContentService {
                 content.getContentId(),
                 title,
                 translation.map(ContentTranslation::getDescription).orElse(null),
+                translation.map(ContentTranslation::getLanguage).orElse(null),
                 buildSubcategoryResponse(content.getSubcategory(), language),
                 relations
         );

@@ -9,6 +9,7 @@ public record VideoResponse(
         String type,
         String title,
         String description,
+        String resolvedLanguage,
         String culturalBackground,
         LocalDate releaseDate,
         BigDecimal voteAverage,
