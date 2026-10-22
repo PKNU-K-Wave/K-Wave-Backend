@@ -22,6 +22,7 @@ import com.init.kwave.video.service.VideoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
@@ -37,7 +39,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,12 +86,13 @@ class VideoServiceVoteTest {
         video = mock(Video.class);
         Content content = mock(Content.class);
         Subcategory subcategory = mock(Subcategory.class);
-        when(video.getContentId()).thenReturn(VIDEO_ID);
-        when(video.getContent()).thenReturn(content);
-        when(content.getSubcategory()).thenReturn(subcategory);
-        when(subcategory.getCode()).thenReturn("DRAMA");
-        when(video.getVoteAverage()).thenReturn(new BigDecimal("8.825"));
-        when(video.getVoteCount()).thenReturn(151);
+        // 정렬만 확인하는 테스트는 영상 내용을 쓰지 않으므로 lenient 로 둔다
+        lenient().when(video.getContentId()).thenReturn(VIDEO_ID);
+        lenient().when(video.getContent()).thenReturn(content);
+        lenient().when(content.getSubcategory()).thenReturn(subcategory);
+        lenient().when(subcategory.getCode()).thenReturn("DRAMA");
+        lenient().when(video.getVoteAverage()).thenReturn(new BigDecimal("8.825"));
+        lenient().when(video.getVoteCount()).thenReturn(151);
     }
 
     @Test
@@ -108,10 +113,40 @@ class VideoServiceVoteTest {
                 .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
 
         Page<VideoSummaryResponse> page =
-                videoService.getVideos(new VideoListFilter(null, null, null, null), "ko", pageable);
+                videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", pageable);
 
         VideoSummaryResponse item = page.getContent().get(0);
         assertThat(item.voteAverage()).isEqualByComparingTo("8.825");
         assertThat(item.voteCount()).isEqualTo(151);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 평점_내림차순이면_페이지_정렬을_비우고_투표_하한_정렬로_바꾼다() {
+        Pageable ratingDesc = PageRequest.of(2, 12, Sort.by(Sort.Direction.DESC, "voteAverage").and(Sort.by("contentId")));
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), ratingDesc, 0));
+
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", ratingDesc);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getSort().isUnsorted()).isTrue();
+        assertThat(captor.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(captor.getValue().getPageSize()).isEqualTo(12);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 다른_정렬은_요청한_정렬을_그대로_쓴다() {
+        Pageable byDate = PageRequest.of(0, 12, Sort.by(Sort.Direction.DESC, "releaseDate"));
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), byDate, 0));
+
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", byDate);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "releaseDate"));
     }
 }
