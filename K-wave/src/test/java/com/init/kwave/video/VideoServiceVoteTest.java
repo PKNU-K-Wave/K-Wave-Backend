@@ -93,6 +93,9 @@ class VideoServiceVoteTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(videoOstRepository.findOstsByVideoContentId(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         org.mockito.Mockito.lenient().when(relatedVideoService.getRelated(
                 org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
@@ -126,7 +129,7 @@ class VideoServiceVoteTest {
                 .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
 
         Page<VideoSummaryResponse> page =
-                videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", pageable);
+                videoService.getVideos(new VideoListFilter(null, null, null, null, null, null), "ko", pageable);
 
         VideoSummaryResponse item = page.getContent().get(0);
         assertThat(item.voteAverage()).isEqualByComparingTo("8.825");
@@ -142,7 +145,7 @@ class VideoServiceVoteTest {
         when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), ratingDesc, 0));
 
-        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", ratingDesc);
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null), "ko", ratingDesc);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());
@@ -158,7 +161,7 @@ class VideoServiceVoteTest {
         when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), byDate, 0));
 
-        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", byDate);
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null), "ko", byDate);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());
@@ -177,7 +180,7 @@ class VideoServiceVoteTest {
         when(contentRelationRepository.findAllByContentIdIn(List.of(VIDEO_ID))).thenReturn(List.of(coStar, coStarReverse, ost));
 
         VideoSummaryResponse item = videoService
-                .getVideos(new VideoListFilter(null, null, null, null, null), "ko", pageable).getContent().get(0);
+                .getVideos(new VideoListFilter(null, null, null, null, null, null), "ko", pageable).getContent().get(0);
 
         assertThat(item.relatedCount()).isEqualTo(2);
         assertThat(item.ostCount()).isEqualTo(1);
@@ -191,7 +194,7 @@ class VideoServiceVoteTest {
         when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), ratingAsc, 0));
 
-        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", ratingAsc);
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null), "ko", ratingAsc);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());

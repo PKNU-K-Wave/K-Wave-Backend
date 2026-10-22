@@ -105,7 +105,7 @@ class VideoServiceOstTest {
     void 영상에_연결된_OST를_곡_정보와_함께_돌려준다() {
         Song song = song(1, 70, "지금 만나러 갈게", 5, "god", LocalDate.of(2020, 9, 7));
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of(song));
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(song)));
 
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
@@ -116,7 +116,7 @@ class VideoServiceOstTest {
     @Test
     void OST가_없으면_빈_목록을_돌려준다() {
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of());
+                .thenReturn(org.springframework.data.domain.Page.empty());
 
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
@@ -126,7 +126,7 @@ class VideoServiceOstTest {
     @Test
     void OST는_최대_50곡까지만_요청한다() {
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of());
+                .thenReturn(org.springframework.data.domain.Page.empty());
 
         videoService.getVideo(VIDEO_ID, "ko");
 
