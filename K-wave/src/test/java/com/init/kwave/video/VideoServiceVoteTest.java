@@ -118,6 +118,8 @@ class VideoServiceVoteTest {
         VideoSummaryResponse item = page.getContent().get(0);
         assertThat(item.voteAverage()).isEqualByComparingTo("8.825");
         assertThat(item.voteCount()).isEqualTo(151);
+        assertThat(item.relatedCount()).isZero();
+        assertThat(item.relatedContentIds()).isEmpty();
     }
 
     @Test
