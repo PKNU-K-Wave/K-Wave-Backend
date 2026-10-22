@@ -1,6 +1,7 @@
 package com.init.kwave.video;
 
 import com.init.kwave.content.entity.Content;
+import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.Subcategory;
 import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
@@ -150,5 +151,24 @@ class VideoServiceVoteTest {
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());
         assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "releaseDate"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 목록_연관_수는_영상끼리만_세고_OST_는_따로_센다() {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
+        ContentRelation coStar = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(8).relationType("CO_STAR").build();
+        ContentRelation coStarReverse = ContentRelation.builder().sourceContentId(9).targetContentId(VIDEO_ID).relationType("CO_STAR").build();
+        ContentRelation ost = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(16309).relationType("OST_OF").build();
+        when(contentRelationRepository.findAllByContentIdIn(List.of(VIDEO_ID))).thenReturn(List.of(coStar, coStarReverse, ost));
+
+        VideoSummaryResponse item = videoService
+                .getVideos(new VideoListFilter(null, null, null, null, null), "ko", pageable).getContent().get(0);
+
+        assertThat(item.relatedCount()).isEqualTo(2);
+        assertThat(item.ostCount()).isEqualTo(1);
+        assertThat(item.relatedContentIds()).containsExactlyInAnyOrder(8, 9, 16309);
     }
 }
