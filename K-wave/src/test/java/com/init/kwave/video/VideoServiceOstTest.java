@@ -19,6 +19,7 @@ import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.SeasonInfoParser;
+import com.init.kwave.video.service.VideoBatchLoader;
 import com.init.kwave.video.service.VideoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,8 @@ class VideoServiceOstTest {
 
     @Mock
     private SeasonInfoParser seasonInfoParser;
+    @Mock
+    private VideoBatchLoader videoBatchLoader;
 
     // getVideo 가 사용하는 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
     @Mock

@@ -60,6 +60,7 @@ public class VideoService {
     private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
+    private final VideoBatchLoader videoBatchLoader;
     private final VideoOstRepository videoOstRepository;
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
@@ -77,8 +78,8 @@ public class VideoService {
         Page<Video> page = queryVideos(filter, pageable);
 
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
-        Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
         Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
         return page.map(video -> toSummaryResponse(video, translationMap, genreMap, relationMap));
@@ -91,8 +92,8 @@ public class VideoService {
         List<Video> videos = queryVideos(filter, pageable).getContent();
 
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
-        Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
 
         List<VideoRankResponse> ranked = new ArrayList<>();
         int rank = 1;
@@ -244,34 +245,6 @@ public class VideoService {
         );
     }
 
-    // 요청 언어 우선, 없으면 ko 로 폴백하는 번역을 한 번에 조회한다
-    private Map<Integer, ContentTranslation> loadTranslations(List<Integer> contentIds, String language) {
-        if (contentIds.isEmpty()) {
-            return Map.of();
-        }
-        String requested = language == null || language.isBlank() ? "en" : language;
-
-        Map<Integer, ContentTranslation> map = new HashMap<>();
-        contentTranslationRepository.findByContentIdInAndLanguage(contentIds, "ko")
-                .forEach(t -> map.put(t.getContentId(), t));
-        if (!"ko".equals(requested)) {
-            contentTranslationRepository.findByContentIdInAndLanguage(contentIds, requested)
-                    .forEach(t -> map.put(t.getContentId(), t));
-        }
-        return map;
-    }
-
-    // contentId 별 장르명 목록을 한 번에 조회한다
-    private Map<Integer, List<String>> loadGenreMap(List<Integer> contentIds) {
-        if (contentIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Integer, List<String>> map = new HashMap<>();
-        genreRepository.findAllByContentIdIn(contentIds).forEach(row ->
-                map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getGenreName()));
-        return map;
-    }
-
     // contentId 별 연관 콘텐츠 ID 목록을 한 번에 조회한다
     // 목록 카드의 연관 정보: 프론트 호환용 전체 ID, 상세와 같은 기준의 연관 영상 수, OST 곡 수
     private record RelationSummary(List<Integer> allIds, int relatedCount, int ostCount) {
@@ -345,7 +318,7 @@ public class VideoService {
         }
 
         List<Integer> relatedIds = new ArrayList<>(relationTypeByContentId.keySet());
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(relatedIds, language);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(relatedIds, language);
         Map<Integer, Video> videoMap = videoRepository.findByContentIdIn(relatedIds).stream()
                 .collect(Collectors.toMap(Video::getContentId, video -> video));
 
