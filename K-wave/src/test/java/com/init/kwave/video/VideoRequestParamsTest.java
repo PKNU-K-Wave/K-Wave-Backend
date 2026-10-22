@@ -57,4 +57,10 @@ class VideoRequestParamsTest {
         assertThatThrownBy(() -> VideoRequestParams.sort("releaseDate,asc", null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> VideoRequestParams.sort("voteCount", "up")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void sort_는_대소문자를_가리지_않는다() {
+        assertThat(VideoRequestParams.sort("VOTEAVERAGE", null).getOrderFor("voteAverage")).isNotNull();
+        assertThat(VideoRequestParams.sort("releasedate", "asc").getOrderFor("releaseDate").isAscending()).isTrue();
+    }
 }
