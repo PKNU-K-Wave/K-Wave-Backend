@@ -15,6 +15,7 @@ public record VideoResponse(
         Integer voteCount,
         String director,
         String posterUrl,
+        String posterThumbUrl,
         Integer seasonCount,
         Integer totalEpisodes,
         List<SeasonResponse> seasons,

@@ -14,6 +14,7 @@ public record VideoSummaryResponse(
         Integer voteCount,
         String director,
         String posterUrl,
+        String posterThumbUrl,
         List<String> genres,
         List<Integer> relatedContentIds
 ) {

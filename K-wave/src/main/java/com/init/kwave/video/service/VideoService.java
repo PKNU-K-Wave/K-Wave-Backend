@@ -114,6 +114,7 @@ public class VideoService {
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 video.getReleaseDate(),
@@ -184,6 +185,7 @@ public class VideoService {
                 video.getVoteCount(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getSeasonCount(),
                 video.getTotalEpisodes(),
                 seasonInfoParser.parse(video.getSeasonInfo()),
@@ -228,6 +230,7 @@ public class VideoService {
                 video.getVoteCount(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
                 relationMap.getOrDefault(contentId, List.of())
         );
@@ -334,6 +337,7 @@ public class VideoService {
                     video.getContent().getSubcategory().getCode(),
                     translation == null ? video.getTitle() : translation.getTitle(),
                     video.getPosterUrl(),
+                    ImageUrls.posterThumb(video.getPosterUrl()),
                     relationTypeByContentId.get(relatedId)
             ));
         }
@@ -383,6 +387,7 @@ public class VideoService {
                 actor.getActorId(),
                 actor.getName(),
                 actor.getProfileUrl(),
+                ImageUrls.profileThumb(actor.getProfileUrl()),
                 characterMap.get(actor.getActorId())
         );
     }

@@ -8,6 +8,7 @@ public record FilmographyItemResponse(
         Integer contentId,
         String title,
         String posterUrl,
+        String posterThumbUrl,
         LocalDate releaseDate,
         String type,
         String characterName,

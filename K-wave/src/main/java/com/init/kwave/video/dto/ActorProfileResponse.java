@@ -5,6 +5,7 @@ public record ActorProfileResponse(
         Integer actorId,
         String name,
         String profileUrl,
+        String profileThumbUrl,
         Long tmdbPersonId,
         long filmographyCount
 ) {
