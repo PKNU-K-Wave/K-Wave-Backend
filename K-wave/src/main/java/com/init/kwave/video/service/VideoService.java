@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +55,7 @@ import java.util.stream.Collectors;
 public class VideoService {
 
     private static final int MAX_OSTS = 50;
+    private static final String OST_RELATION = "OST_OF";
     // 평점순 정렬에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
     private static final int RATING_VOTE_FLOOR = 30;
 
@@ -77,7 +79,7 @@ public class VideoService {
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
         Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
-        Map<Integer, List<Integer>> relationMap = loadRelationMap(contentIds);
+        Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
         return page.map(video -> toSummaryResponse(video, translationMap, genreMap, relationMap));
     }
@@ -217,11 +219,11 @@ public class VideoService {
             Video video,
             Map<Integer, ContentTranslation> translationMap,
             Map<Integer, List<String>> genreMap,
-            Map<Integer, List<Integer>> relationMap) {
+            Map<Integer, RelationSummary> relationMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
         String description = translation == null ? null : translation.getDescription();
-        List<Integer> relatedIds = relationMap.getOrDefault(contentId, List.of());
+        RelationSummary relations = relationMap.getOrDefault(contentId, RelationSummary.EMPTY);
 
         return new VideoSummaryResponse(
                 contentId,
@@ -237,8 +239,9 @@ public class VideoService {
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
-                relatedIds,
-                relatedIds.size()
+                relations.allIds(),
+                relations.relatedCount(),
+                relations.ostCount()
         );
     }
 
@@ -271,24 +274,40 @@ public class VideoService {
     }
 
     // contentId 별 연관 콘텐츠 ID 목록을 한 번에 조회한다
-    private Map<Integer, List<Integer>> loadRelationMap(List<Integer> contentIds) {
+    // 목록 카드의 연관 정보: 프론트 호환용 전체 ID, 상세와 같은 기준의 연관 영상 수, OST 곡 수
+    private record RelationSummary(List<Integer> allIds, int relatedCount, int ostCount) {
+        private static final RelationSummary EMPTY = new RelationSummary(List.of(), 0, 0);
+    }
+
+    // contentId 별 연관 정보를 한 번에 조회한다. OST_OF 는 곡이라 연관 영상 수에서 빼고 OST 수로 따로 센다
+    private Map<Integer, RelationSummary> loadRelationMap(List<Integer> contentIds) {
         if (contentIds.isEmpty()) {
             return Map.of();
         }
         Set<Integer> idSet = new HashSet<>(contentIds);
-        Map<Integer, List<Integer>> map = new HashMap<>();
+        Map<Integer, Set<Integer>> allIds = new HashMap<>();
+        Map<Integer, Set<Integer>> videoIds = new HashMap<>();
+        Map<Integer, Set<Integer>> ostIds = new HashMap<>();
         for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(contentIds)) {
-            Integer source = relation.getSourceContentId();
-            Integer target = relation.getTargetContentId();
-            if (idSet.contains(source)) {
-                map.computeIfAbsent(source, key -> new ArrayList<>()).add(target);
-            }
-            if (idSet.contains(target)) {
-                map.computeIfAbsent(target, key -> new ArrayList<>()).add(source);
-            }
+            boolean isOst = OST_RELATION.equals(relation.getRelationType());
+            collectRelation(relation.getSourceContentId(), relation.getTargetContentId(), idSet, isOst, allIds, videoIds, ostIds);
+            collectRelation(relation.getTargetContentId(), relation.getSourceContentId(), idSet, isOst, allIds, videoIds, ostIds);
         }
-        map.replaceAll((key, value) -> value.stream().distinct().toList());
+        Map<Integer, RelationSummary> map = new HashMap<>();
+        allIds.forEach((id, ids) -> map.put(id, new RelationSummary(List.copyOf(ids),
+                videoIds.getOrDefault(id, Set.of()).size(), ostIds.getOrDefault(id, Set.of()).size())));
         return map;
+    }
+
+    // owner 가 이번 목록의 영상이면 other 를 연관 대상으로 모은다
+    private void collectRelation(Integer owner, Integer other, Set<Integer> idSet, boolean isOst,
+                                 Map<Integer, Set<Integer>> allIds, Map<Integer, Set<Integer>> videoIds,
+                                 Map<Integer, Set<Integer>> ostIds) {
+        if (!idSet.contains(owner)) {
+            return;
+        }
+        allIds.computeIfAbsent(owner, key -> new LinkedHashSet<>()).add(other);
+        (isOst ? ostIds : videoIds).computeIfAbsent(owner, key -> new HashSet<>()).add(other);
     }
 
     private ContentTranslation findTranslation(Integer contentId, String language) {
