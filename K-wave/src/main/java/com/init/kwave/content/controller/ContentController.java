@@ -1,6 +1,7 @@
 package com.init.kwave.content.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.content.dto.ContentResponse;
 import com.init.kwave.content.service.ContentService;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +23,8 @@ public class ContentController {
     @GetMapping("/{contentId}")
     public ResponseEntity<ApiResponse<ContentResponse>> getContent(
             @PathVariable Integer contentId,
-            @RequestParam(defaultValue = "ko") String lang
+            @RequestParam(required = false) String lang
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(contentService.getContent(contentId, lang)));
+        return ResponseEntity.ok(ApiResponse.ok(contentService.getContent(contentId, SupportedLanguage.normalize(lang, SupportedLanguage.KOREAN))));
     }
 }
