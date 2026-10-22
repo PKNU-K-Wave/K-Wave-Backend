@@ -3,7 +3,8 @@ package com.init.kwave.video.dto;
 import java.util.List;
 
 // 영상 목록의 필터 조건 (비어 있는 조건은 적용하지 않는다). genres 는 공통 코드나 원본 장르 이름이며 하나라도 맞으면 포함한다
-public record VideoListFilter(String type, List<String> genres, Integer yearFrom, Integer yearTo, Integer minVoteCount) {
+public record VideoListFilter(String type, List<String> genres, Integer yearFrom, Integer yearTo, Integer minVoteCount,
+                              Boolean hasOst) {
 
     private static final int MIN_YEAR = 1900;
     private static final int MAX_YEAR = 2100;

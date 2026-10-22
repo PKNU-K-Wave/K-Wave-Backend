@@ -152,6 +152,9 @@ public class VideoService {
             }
             spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
+        if (Boolean.TRUE.equals(filter.hasOst())) {
+            spec = spec.and(VideoSpecifications.hasOst());
+        }
         if (filter.minVoteCount() != null && filter.minVoteCount() > 0) {
             spec = spec.and(VideoSpecifications.hasMinVoteCount(filter.minVoteCount()));
         }
@@ -190,6 +193,7 @@ public class VideoService {
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
         ContentTranslation translation = findTranslation(contentId, language);
 
+        Page<OstResponse> osts = loadOsts(contentId, PageRequest.of(0, MAX_OSTS));
         Page<RelatedContentResponse> related =
                 relatedVideoService.getRelated(contentId, language, PageRequest.of(0, DETAIL_RELATED_SIZE));
 
@@ -213,7 +217,8 @@ public class VideoService {
                 videoBatchLoader.genreCodes(List.of(contentId)).getOrDefault(contentId, List.of()),
                 actors,
                 famousLines,
-                loadOsts(contentId),
+                osts.getContent(),
+                osts.getTotalElements(),
                 related.getContent(),
                 related.getTotalElements()
         );
@@ -227,10 +232,17 @@ public class VideoService {
         return relatedVideoService.getRelated(contentId, language, pageable);
     }
 
-    // 영상에 연결된 OST 곡을 발매일 오름차순으로 최대 MAX_OSTS 곡까지 조회한다
-    private List<OstResponse> loadOsts(Integer contentId) {
-        return videoOstRepository.findOstsByVideoContentId(contentId, PageRequest.of(0, MAX_OSTS))
-                .stream()
+    // 영상의 OST 곡 전체를 발매일 오름차순으로 페이지 조회한다. 없는 영상이면 404
+    public Page<OstResponse> getVideoOsts(Integer contentId, Pageable pageable) {
+        if (!videoRepository.existsById(contentId)) {
+            throw new EntityNotFoundException("Video not found: " + contentId);
+        }
+        return loadOsts(contentId, pageable);
+    }
+
+    // 영상에 연결된 OST 곡을 발매일 오름차순으로 한 페이지 조회한다 (전체 곡 수는 totalElements)
+    private Page<OstResponse> loadOsts(Integer contentId, Pageable pageable) {
+        return videoOstRepository.findOstsByVideoContentId(contentId, pageable)
                 .map(song -> new OstResponse(
                         song.getSongId(),
                         song.getContent().getContentId(),
@@ -238,8 +250,7 @@ public class VideoService {
                         song.getArtist().getArtistId(),
                         song.getArtist().getName(),
                         song.getAlbumImgUrl(),
-                        song.getReleaseDate()))
-                .toList();
+                        song.getReleaseDate()));
     }
 
     private VideoSummaryResponse toSummaryResponse(

@@ -2,6 +2,7 @@ package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.GenreResponse;
+import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoRankResponse;
@@ -41,6 +42,7 @@ public class VideoController {
             @RequestParam(required = false) Integer yearFrom,
             @RequestParam(required = false) Integer yearTo,
             @RequestParam(required = false) Integer minVoteCount,
+            @RequestParam(required = false) Boolean hasOst,
             @RequestParam(required = false) String lang,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -50,7 +52,7 @@ public class VideoController {
         int pageSize = clampSize(size, "size");
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, VideoRequestParams.sort(sort, direction));
-        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount);
+        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst);
         return ResponseEntity.ok(ApiResponse.ok(
                 videoService.getVideos(filter, VideoRequestParams.language(lang), pageable)));
     }
@@ -74,9 +76,10 @@ public class VideoController {
             @RequestParam(required = false) Integer yearTo,
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "100") int minVoteCount,
+            @RequestParam(required = false) Boolean hasOst,
             @RequestParam(required = false) String lang
     ) {
-        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount);
+        VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount, hasOst);
         return ResponseEntity.ok(ApiResponse.ok(
                 videoService.getTopVideos(filter, clampSize(limit, "limit"), VideoRequestParams.language(lang))));
     }
@@ -102,6 +105,18 @@ public class VideoController {
         validatePage(page, pageSize);
         return ResponseEntity.ok(ApiResponse.ok(videoService.getRelatedVideos(
                 contentId, VideoRequestParams.language(lang), PageRequest.of(page, pageSize))));
+    }
+
+    // 영상의 OST 곡 전체를 발매일 순으로 페이지 조회한다 (상세에는 최대 50곡만 나간다)
+    @GetMapping("/{contentId}/osts")
+    public ResponseEntity<ApiResponse<Page<OstResponse>>> getVideoOsts(
+            @PathVariable Integer contentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        int pageSize = clampSize(size, "size");
+        validatePage(page, pageSize);
+        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideoOsts(contentId, PageRequest.of(page, pageSize))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다

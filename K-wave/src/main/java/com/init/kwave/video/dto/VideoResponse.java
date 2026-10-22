@@ -25,6 +25,7 @@ public record VideoResponse(
         List<ActorResponse> actors,
         List<FamousLineResponse> famousLines,
         List<OstResponse> osts,
+        long ostCount,
         List<RelatedContentResponse> relatedContents,
         long relatedCount
 ) {

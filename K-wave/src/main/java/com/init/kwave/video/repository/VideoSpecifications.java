@@ -1,6 +1,9 @@
 package com.init.kwave.video.repository;
 
+import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.video.entity.Video;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
@@ -44,6 +47,18 @@ public final class VideoSpecifications {
                         cb.asc(root.get("contentId")));
             }
             return cb.conjunction();
+        };
+    }
+
+    // OST 곡이 하나 이상 연결된 영상
+    public static Specification<Video> hasOst() {
+        return (root, query, cb) -> {
+            Subquery<Integer> ost = query.subquery(Integer.class);
+            Root<ContentRelation> relation = ost.from(ContentRelation.class);
+            ost.select(relation.get("relationId")).where(
+                    cb.equal(relation.get("sourceContentId"), root.get("contentId")),
+                    cb.equal(relation.get("relationType"), "OST_OF"));
+            return cb.exists(ost);
         };
     }
 
