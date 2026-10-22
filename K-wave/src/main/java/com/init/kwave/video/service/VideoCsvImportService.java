@@ -232,6 +232,7 @@ public class VideoCsvImportService {
                                 .actorId(actor.getActorId())
                                 .contentId(video.getContentId())
                                 .characterName(characterName)
+                                .castOrder(i)
                                 .build());
                         videoActorsLinked++;
                     }

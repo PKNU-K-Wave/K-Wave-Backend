@@ -1,5 +1,6 @@
 package com.init.kwave.content.service;
 
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.content.dto.CategoryResponse;
 import com.init.kwave.content.dto.ContentRelationResponse;
 import com.init.kwave.content.dto.ContentResponse;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -36,6 +38,7 @@ public class ContentService {
     private final CategoryTranslationRepository categoryTranslationRepository;
     private final SubcategoryTranslationRepository subcategoryTranslationRepository;
 
+    // 콘텐츠 단건을 조회한다. 요청 언어 번역이 없으면 한국어, 그것도 없으면 원래 제목으로 대신한다
     public ContentResponse getContent(Integer contentId, String language) {
         log.debug("콘텐츠 조회 요청: contentId={}, language={}", contentId, language);
 
@@ -43,14 +46,10 @@ public class ContentService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Content not found: " + contentId));
 
-        ContentTranslation translation = contentTranslationRepository
-                .findByContentIdAndLanguage(contentId, language)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Content translation not found: contentId=" + contentId
-                                + ", language=" + language));
-
-        SubcategoryResponse subcategoryResponse = buildSubcategoryResponse(
-                content.getSubcategory(), language);
+        Optional<ContentTranslation> translation = findContentTranslation(contentId, language);
+        String title = translation.map(ContentTranslation::getTitle)
+                .or(() -> contentRepository.findOriginalTitle(contentId))
+                .orElse(null);
 
         List<ContentRelationResponse> relations = contentRelationRepository
                 .findAllByContentId(contentId)
@@ -60,39 +59,48 @@ public class ContentService {
 
         return new ContentResponse(
                 content.getContentId(),
-                translation.getTitle(),
-                translation.getDescription(),
-                subcategoryResponse,
+                title,
+                translation.map(ContentTranslation::getDescription).orElse(null),
+                translation.map(ContentTranslation::getLanguage).orElse(null),
+                buildSubcategoryResponse(content.getSubcategory(), language),
                 relations
         );
     }
 
+    // 요청 언어 번역을 찾고, 없으면 한국어 번역을 찾는다
+    private Optional<ContentTranslation> findContentTranslation(Integer contentId, String language) {
+        return contentTranslationRepository.findByContentIdAndLanguage(contentId, language)
+                .or(() -> contentTranslationRepository.findByContentIdAndLanguage(contentId, SupportedLanguage.KOREAN));
+    }
+
     private SubcategoryResponse buildSubcategoryResponse(Subcategory subcategory, String language) {
-        SubcategoryTranslation subTranslation = subcategoryTranslationRepository
+        String name = subcategoryTranslationRepository
                 .findBySubcategoryIdAndLanguage(subcategory.getSubcategoryId(), language)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Subcategory translation not found: subcategoryId="
-                                + subcategory.getSubcategoryId() + ", language=" + language));
+                .or(() -> subcategoryTranslationRepository
+                        .findBySubcategoryIdAndLanguage(subcategory.getSubcategoryId(), SupportedLanguage.KOREAN))
+                .map(SubcategoryTranslation::getName)
+                .orElse(subcategory.getCode());
 
         return new SubcategoryResponse(
                 subcategory.getSubcategoryId(),
                 subcategory.getCode(),
-                subTranslation.getName(),
+                name,
                 buildCategoryResponse(subcategory.getCategory(), language)
         );
     }
 
     private CategoryResponse buildCategoryResponse(Category category, String language) {
-        CategoryTranslation catTranslation = categoryTranslationRepository
+        String name = categoryTranslationRepository
                 .findByCategoryIdAndLanguage(category.getCategoryId(), language)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Category translation not found: categoryId="
-                                + category.getCategoryId() + ", language=" + language));
+                .or(() -> categoryTranslationRepository
+                        .findByCategoryIdAndLanguage(category.getCategoryId(), SupportedLanguage.KOREAN))
+                .map(CategoryTranslation::getName)
+                .orElse(category.getCode());
 
         return new CategoryResponse(
                 category.getCategoryId(),
                 category.getCode(),
-                catTranslation.getName()
+                name
         );
     }
 

@@ -6,6 +6,7 @@ public record RelatedContentResponse(
         String type,
         String title,
         String posterUrl,
+        String posterThumbUrl,
         String relationType
 ) {
 }

@@ -39,6 +39,7 @@ public class ActorService {
                 actor.getActorId(),
                 actor.getName(),
                 actor.getProfileUrl(),
+                ImageUrls.profileThumb(actor.getProfileUrl()),
                 actor.getTmdbPersonId(),
                 filmographyCount
         );
@@ -78,6 +79,7 @@ public class ActorService {
                 contentId,
                 translation == null ? video.getTitle() : translation.getTitle(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getReleaseDate(),
                 video.getContent().getSubcategory().getCode(),
                 characterMap.get(contentId),

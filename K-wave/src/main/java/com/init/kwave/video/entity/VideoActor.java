@@ -40,10 +40,15 @@ public class VideoActor {
     @Column(name = "character_name")
     private String characterName;
 
+    // 출연 순서 (1 이 주연). 순서를 모르는 예전 데이터는 null
+    @Column(name = "cast_order")
+    private Integer castOrder;
+
     @Builder
-    private VideoActor(Integer actorId, Integer contentId, String characterName) {
+    private VideoActor(Integer actorId, Integer contentId, String characterName, Integer castOrder) {
         this.actorId = actorId;
         this.contentId = contentId;
         this.characterName = characterName;
+        this.castOrder = castOrder;
     }
 }

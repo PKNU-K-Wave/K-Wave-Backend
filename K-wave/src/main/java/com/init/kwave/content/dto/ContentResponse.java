@@ -6,6 +6,7 @@ public record ContentResponse(
         Integer contentId,
         String title,
         String description,
+        String resolvedLanguage,
         SubcategoryResponse subcategory,
         List<ContentRelationResponse> relations
 ) {

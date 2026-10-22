@@ -33,8 +33,8 @@ public class ActorController {
     @GetMapping("/{actorId}/filmography")
     public ResponseEntity<ApiResponse<List<FilmographyItemResponse>>> getFilmography(
             @PathVariable Integer actorId,
-            @RequestParam(defaultValue = "en") String lang
+            @RequestParam(required = false) String lang
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(actorService.getFilmography(actorId, lang)));
+        return ResponseEntity.ok(ApiResponse.ok(actorService.getFilmography(actorId, VideoRequestParams.language(lang))));
     }
 }

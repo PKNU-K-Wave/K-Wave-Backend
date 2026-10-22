@@ -22,7 +22,7 @@ class SeasonInfoParserTest {
         List<SeasonResponse> seasons = parser.parse(json);
 
         assertThat(seasons).hasSize(2);
-        assertThat(seasons.get(0)).isEqualTo(new SeasonResponse(1, "시즌 1", 8, LocalDate.of(2023, 6, 9)));
+        assertThat(seasons.get(0)).isEqualTo(new SeasonResponse(1, null, 8, LocalDate.of(2023, 6, 9)));
         assertThat(seasons.get(1).episodes()).isEqualTo(7);
     }
 
@@ -52,5 +52,18 @@ class SeasonInfoParserTest {
         assertThat(seasons.get(0).airDate()).isNull();
         assertThat(seasons.get(1).name()).isNull();
         assertThat(seasons.get(1).episodes()).isEqualTo(6);
+    }
+
+    @Test
+    void 번호뿐인_시즌_이름은_비우고_특별한_이름은_남긴다() {
+        String json = "[{\"no\": 1, \"name\": \"Season 1\", \"eps\": 8},"
+                + " {\"no\": 2, \"name\": \"시즌2\", \"eps\": 8},"
+                + " {\"no\": 3, \"name\": \"Class 1\", \"eps\": 8},"
+                + " {\"no\": 4, \"name\": \"리미티드 시리즈\", \"eps\": 8}]";
+
+        List<SeasonResponse> seasons = parser.parse(json);
+
+        assertThat(seasons).extracting(SeasonResponse::name)
+                .containsExactly(null, null, "Class 1", "리미티드 시리즈");
     }
 }

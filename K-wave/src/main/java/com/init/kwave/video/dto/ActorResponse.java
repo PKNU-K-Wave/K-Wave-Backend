@@ -4,6 +4,7 @@ public record ActorResponse(
         Integer actorId,
         String name,
         String profileUrl,
+        String profileThumbUrl,
         String characterName
 ) {
 }

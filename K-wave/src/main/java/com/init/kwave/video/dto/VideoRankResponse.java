@@ -11,6 +11,7 @@ public record VideoRankResponse(
         String type,
         String title,
         String posterUrl,
+        String posterThumbUrl,
         BigDecimal voteAverage,
         Integer voteCount,
         LocalDate releaseDate,

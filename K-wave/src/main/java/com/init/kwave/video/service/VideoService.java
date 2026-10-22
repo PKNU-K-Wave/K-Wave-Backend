@@ -54,6 +54,8 @@ import java.util.stream.Collectors;
 public class VideoService {
 
     private static final int MAX_OSTS = 50;
+    // 평점순 정렬에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
+    private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
     private final VideoOstRepository videoOstRepository;
@@ -81,14 +83,10 @@ public class VideoService {
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)
-    public List<VideoRankResponse> getTopVideos(String type, int limit, int minVoteCount, String language) {
+    public List<VideoRankResponse> getTopVideos(VideoListFilter filter, int limit, String language) {
         Pageable pageable = PageRequest.of(0, limit,
-                Sort.by(Sort.Order.desc("voteAverage"), Sort.Order.desc("voteCount")));
-
-        List<Video> videos = type == null || type.isBlank()
-                ? videoRepository.findByVoteCountGreaterThanEqual(minVoteCount, pageable)
-                : videoRepository.findByVoteCountGreaterThanEqualAndContentSubcategoryCode(
-                        minVoteCount, type.trim().toUpperCase(), pageable);
+                Sort.by(Sort.Order.desc("voteAverage"), Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")));
+        List<Video> videos = queryVideos(filter, pageable).getContent();
 
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
@@ -116,6 +114,7 @@ public class VideoService {
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 video.getReleaseDate(),
@@ -125,7 +124,7 @@ public class VideoService {
 
     // 타입/장르 유무에 따라 알맞은 페이지 쿼리를 고른다
     private Page<Video> queryVideos(VideoListFilter filter, Pageable pageable) {
-        Specification<Video> spec = Specification.where(null);
+        Specification<Video> spec = VideoSpecifications.all();
         if (filter.type() != null && !filter.type().isBlank()) {
             spec = spec.and(VideoSpecifications.hasType(filter.type().trim().toUpperCase()));
         }
@@ -142,7 +141,21 @@ public class VideoService {
             }
             spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
+        if (filter.minVoteCount() != null && filter.minVoteCount() > 0) {
+            spec = spec.and(VideoSpecifications.hasMinVoteCount(filter.minVoteCount()));
+        }
+        if (isRatingDescending(pageable.getSort())) {
+            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR));
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        }
         return videoRepository.findAll(spec, pageable);
+    }
+
+    // 정렬의 첫 기준이 평점 내림차순인지 확인한다
+    private boolean isRatingDescending(Sort sort) {
+        return sort.stream().findFirst()
+                .map(order -> "voteAverage".equals(order.getProperty()) && order.isDescending())
+                .orElse(false);
     }
 
     public VideoResponse getVideo(Integer contentId, String language) {
@@ -166,10 +179,14 @@ public class VideoService {
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
                 translation == null ? null : translation.getDescription(),
+                translation == null ? null : translation.getLanguage(),
                 loadCulturalBackground(contentId, language),
                 video.getReleaseDate(),
+                video.getVoteAverage(),
+                video.getVoteCount(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getSeasonCount(),
                 video.getTotalEpisodes(),
                 seasonInfoParser.parse(video.getSeasonInfo()),
@@ -203,17 +220,25 @@ public class VideoService {
             Map<Integer, List<Integer>> relationMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
+        String description = translation == null ? null : translation.getDescription();
+        List<Integer> relatedIds = relationMap.getOrDefault(contentId, List.of());
 
         return new VideoSummaryResponse(
                 contentId,
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
-                translation == null ? null : translation.getDescription(),
+                description,
+                TextSummary.shorten(description, TextSummary.CARD_LENGTH),
+                translation == null ? null : translation.getLanguage(),
                 video.getReleaseDate(),
+                video.getVoteAverage(),
+                video.getVoteCount(),
                 video.getDirector(),
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
-                relationMap.getOrDefault(contentId, List.of())
+                relatedIds,
+                relatedIds.size()
         );
     }
 
@@ -318,6 +343,7 @@ public class VideoService {
                     video.getContent().getSubcategory().getCode(),
                     translation == null ? video.getTitle() : translation.getTitle(),
                     video.getPosterUrl(),
+                    ImageUrls.posterThumb(video.getPosterUrl()),
                     relationTypeByContentId.get(relatedId)
             ));
         }
@@ -367,6 +393,7 @@ public class VideoService {
                 actor.getActorId(),
                 actor.getName(),
                 actor.getProfileUrl(),
+                ImageUrls.profileThumb(actor.getProfileUrl()),
                 characterMap.get(actor.getActorId())
         );
     }

@@ -2,9 +2,11 @@ package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.BackgroundImportResult;
+import com.init.kwave.video.dto.CastOrderFillResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.service.VideoBackgroundCsvImportService;
+import com.init.kwave.video.service.VideoCastOrderFillService;
 import com.init.kwave.video.service.VideoCsvImportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,16 @@ public class VideoCsvImportController {
 
     private final VideoCsvImportService videoCsvImportService;
     private final VideoBackgroundCsvImportService videoBackgroundCsvImportService;
+    private final VideoCastOrderFillService videoCastOrderFillService;
+
+    // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
+    @PostMapping("/cast-order")
+    public ResponseEntity<ApiResponse<CastOrderFillResult>> fillCastOrder(
+            @RequestParam String path
+    ) {
+        CastOrderFillResult result = videoCastOrderFillService.fillCastOrder(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "출연 순서 보정 완료"));
+    }
 
     // 문화 배경 CSV 적재 (영상별 한국어 배경 설명)
     @PostMapping("/background")

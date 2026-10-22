@@ -12,6 +12,11 @@ public final class VideoSpecifications {
     private VideoSpecifications() {
     }
 
+    // 조건 없음(전체). 다른 조건을 and 로 이어 붙이는 시작점
+    public static Specification<Video> all() {
+        return (root, query, cb) -> cb.conjunction();
+    }
+
     // 세부유형(MOVIE/DRAMA) 코드가 같은 영상
     public static Specification<Video> hasType(String subcategoryCode) {
         return (root, query, cb) ->
@@ -21,6 +26,25 @@ public final class VideoSpecifications {
     // 주어진 contentId 목록에 속하는 영상
     public static Specification<Video> inContentIds(Collection<Integer> contentIds) {
         return (root, query, cb) -> root.get("contentId").in(contentIds);
+    }
+
+    // 투표 수가 최소값 이상인 영상
+    public static Specification<Video> hasMinVoteCount(int minVoteCount) {
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("voteCount"), minVoteCount);
+    }
+
+    // 평점 내림차순 정렬. 투표 수가 하한 미만인 작품은 숨기지 않고 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
+    public static Specification<Video> orderByRatingWithVoteFloor(int voteFloor) {
+        return (root, query, cb) -> {
+            if (query != null && !Long.class.equals(query.getResultType())) {
+                query.orderBy(
+                        cb.desc(cb.selectCase().when(cb.ge(root.get("voteCount"), voteFloor), 1).otherwise(0)),
+                        cb.desc(root.get("voteAverage")),
+                        cb.desc(root.get("voteCount")),
+                        cb.asc(root.get("contentId")));
+            }
+            return cb.conjunction();
+        };
     }
 
     // 개봉일이 해당 연도 1월 1일 이후인 영상
