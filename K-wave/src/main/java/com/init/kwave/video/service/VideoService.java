@@ -124,7 +124,7 @@ public class VideoService {
 
     // 타입/장르 유무에 따라 알맞은 페이지 쿼리를 고른다
     private Page<Video> queryVideos(VideoListFilter filter, Pageable pageable) {
-        Specification<Video> spec = Specification.where(null);
+        Specification<Video> spec = VideoSpecifications.all();
         if (filter.type() != null && !filter.type().isBlank()) {
             spec = spec.and(VideoSpecifications.hasType(filter.type().trim().toUpperCase()));
         }

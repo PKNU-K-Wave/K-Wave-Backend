@@ -12,6 +12,11 @@ public final class VideoSpecifications {
     private VideoSpecifications() {
     }
 
+    // 조건 없음(전체). 다른 조건을 and 로 이어 붙이는 시작점
+    public static Specification<Video> all() {
+        return (root, query, cb) -> cb.conjunction();
+    }
+
     // 세부유형(MOVIE/DRAMA) 코드가 같은 영상
     public static Specification<Video> hasType(String subcategoryCode) {
         return (root, query, cb) ->
