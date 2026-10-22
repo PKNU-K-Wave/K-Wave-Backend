@@ -43,7 +43,7 @@ public class VideoController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction
     ) {
-        int pageSize = clampSize(size);
+        int pageSize = clampSize(size, "size");
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, VideoRequestParams.sort(sort, direction));
         VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount);
@@ -64,7 +64,7 @@ public class VideoController {
     ) {
         VideoListFilter filter = new VideoListFilter(VideoRequestParams.type(type), genre, yearFrom, yearTo, minVoteCount);
         return ResponseEntity.ok(ApiResponse.ok(
-                videoService.getTopVideos(filter, clampSize(limit), VideoRequestParams.language(lang))));
+                videoService.getTopVideos(filter, clampSize(limit, "limit"), VideoRequestParams.language(lang))));
     }
 
     // 비디오 단건을 조회해 공통 응답 포맷으로 감싸 반환한다
@@ -86,9 +86,11 @@ public class VideoController {
         }
     }
 
-    // size 를 1~50 범위로 제한한다
-    private int clampSize(int size) {
-        if (size < 1) return 1;
+    // size·limit 이 1 미만이면 400, 50 을 넘으면 50 으로 맞춘다 (page 음수와 같은 규칙)
+    private int clampSize(int size, String name) {
+        if (size < 1) {
+            throw new IllegalArgumentException(name + " 는 1 이상이어야 합니다");
+        }
         return Math.min(size, MAX_PAGE_SIZE);
     }
 

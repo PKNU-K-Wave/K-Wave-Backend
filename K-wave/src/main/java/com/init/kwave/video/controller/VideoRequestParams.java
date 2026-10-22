@@ -4,6 +4,7 @@ import com.init.kwave.common.util.SupportedLanguage;
 import org.springframework.data.domain.Sort;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 // 영상·배우 API 가 받는 type·lang·sort·direction 값을 허용 목록으로 검증하고 정규화한다 (허용 밖이면 400)
@@ -13,7 +14,11 @@ public final class VideoRequestParams {
     public static final String DEFAULT_SORT = "voteAverage";
 
     private static final Set<String> TYPES = Set.of("MOVIE", "DRAMA");
-    private static final Set<String> SORTS = Set.of("voteAverage", "voteCount", "releaseDate");
+    // 대소문자를 무시하고 받은 정렬 이름을 실제 필드 이름으로 바꾼다
+    private static final Map<String, String> SORTS = Map.of(
+            "voteaverage", "voteAverage",
+            "votecount", "voteCount",
+            "releasedate", "releaseDate");
 
     private VideoRequestParams() {
     }
@@ -37,8 +42,9 @@ public final class VideoRequestParams {
 
     // sort·direction 으로 정렬을 만든다. 같은 값끼리는 contentId 로 순서를 고정한다
     public static Sort sort(String sort, String direction) {
-        String property = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
-        if (!SORTS.contains(property)) {
+        String key = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
+        String property = SORTS.get(key.toLowerCase(Locale.ROOT));
+        if (property == null) {
             throw new IllegalArgumentException("sort 는 voteAverage, voteCount, releaseDate 중 하나여야 합니다: " + sort);
         }
         return Sort.by(direction(direction), property).and(Sort.by("contentId"));
