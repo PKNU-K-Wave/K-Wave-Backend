@@ -42,6 +42,6 @@ class VideoControllerPageTest {
     }
 
     private void list(int page, int size) {
-        videoController.getVideos(null, null, null, null, null, "en", page, size, "voteAverage");
+        videoController.getVideos(null, null, null, null, null, "en", page, size, "voteAverage", null);
     }
 }
