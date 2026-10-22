@@ -28,10 +28,11 @@ public class RecommendationController {
     public ResponseEntity<ApiResponse<List<RecommendationResponse>>> getRecommendations(
             @RequestParam(required = false) List<String> categories,
             @RequestParam(required = false) List<String> tags,
-            @RequestParam(defaultValue = "12") int limit
+            @RequestParam(defaultValue = "12") int limit,
+            @RequestParam(required = false) Integer contentId
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
-                recommendationService.recommend(categories, tags, limit)
+                recommendationService.recommend(categories, tags, limit, contentId)
         ));
     }
 }

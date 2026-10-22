@@ -1,5 +1,6 @@
 package com.init.kwave.search.service;
 
+import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.search.dto.SearchResultResponse;
 import com.init.kwave.search.repository.SearchQueryRepository;
 import jakarta.persistence.Tuple;
@@ -57,7 +58,8 @@ public class SearchService {
                 asInteger(tuple.get("content_id")),
                 tuple.get("title", String.class),
                 tuple.get("subtitle", String.class),
-                tuple.get("image_url", String.class)
+                tuple.get("image_url", String.class),
+                ImageUrls.posterThumb(tuple.get("image_url", String.class))
         );
     }
 
