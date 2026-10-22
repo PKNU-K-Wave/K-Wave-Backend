@@ -1,5 +1,6 @@
 package com.init.kwave.video.controller;
 
+import com.init.kwave.common.util.SupportedLanguage;
 import org.springframework.data.domain.Sort;
 
 import java.util.Locale;
@@ -12,7 +13,6 @@ public final class VideoRequestParams {
     public static final String DEFAULT_SORT = "voteAverage";
 
     private static final Set<String> TYPES = Set.of("MOVIE", "DRAMA");
-    private static final Set<String> LANGUAGES = Set.of("ko", "en", "zh", "ja");
     private static final Set<String> SORTS = Set.of("voteAverage", "voteCount", "releaseDate");
 
     private VideoRequestParams() {
@@ -32,14 +32,7 @@ public final class VideoRequestParams {
 
     // lang 을 소문자로 바꿔 돌려준다. 비어 있으면 기본 언어, 허용 밖이면 400
     public static String language(String lang) {
-        if (lang == null || lang.isBlank()) {
-            return DEFAULT_LANGUAGE;
-        }
-        String normalized = lang.trim().toLowerCase(Locale.ROOT);
-        if (!LANGUAGES.contains(normalized)) {
-            throw new IllegalArgumentException("lang 은 ko, en, zh, ja 중 하나여야 합니다: " + lang);
-        }
-        return normalized;
+        return SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE);
     }
 
     // sort·direction 으로 정렬을 만든다. 같은 값끼리는 contentId 로 순서를 고정한다
