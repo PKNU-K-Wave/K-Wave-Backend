@@ -28,6 +28,9 @@ public class SecurityConfig {
 
     // 세션 없는 stateless API. 비밀번호변경(PATCH /api/v1/auth/password)만 로그인(Bearer 토큰)이 필요하고,
     // 그 외 기존 공개 API는 전부 permitAll 로 유지한다.
+    // API 문서 경로는 이후 다른 경로를 잠가도 열려 있도록 따로 명시한다.
+    private static final String[] API_DOCS_PATHS = {"/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**"};
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -37,6 +40,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(jwtAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(API_DOCS_PATHS).permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/auth/password").authenticated()
                         .anyRequest().permitAll())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
