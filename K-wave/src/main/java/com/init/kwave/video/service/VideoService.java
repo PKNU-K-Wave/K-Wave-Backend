@@ -41,7 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,12 +54,15 @@ import java.util.stream.Collectors;
 public class VideoService {
 
     private static final int MAX_OSTS = 50;
+    // 상세 화면에 바로 보여 줄 연관 작품 수 (전체는 /videos/{id}/related 로 페이지 조회)
+    private static final int DETAIL_RELATED_SIZE = 12;
     private static final String OST_RELATION = "OST_OF";
     // 평점순 정렬(오름·내림 모두)에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
     private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
+    private final RelatedVideoService relatedVideoService;
     private final VideoOstRepository videoOstRepository;
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
@@ -177,6 +179,9 @@ public class VideoService {
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
         ContentTranslation translation = findTranslation(contentId, language);
 
+        Page<RelatedContentResponse> related =
+                relatedVideoService.getRelated(contentId, language, PageRequest.of(0, DETAIL_RELATED_SIZE));
+
         return new VideoResponse(
                 video.getContentId(),
                 video.getContent().getSubcategory().getCode(),
@@ -197,8 +202,17 @@ public class VideoService {
                 actors,
                 famousLines,
                 loadOsts(contentId),
-                loadRelatedContents(contentId, language)
+                related.getContent(),
+                related.getTotalElements()
         );
+    }
+
+    // 영상의 연관 작품 전체를 페이지로 조회한다. 없는 영상이면 404
+    public Page<RelatedContentResponse> getRelatedVideos(Integer contentId, String language, Pageable pageable) {
+        if (!videoRepository.existsById(contentId)) {
+            throw new EntityNotFoundException("Video not found: " + contentId);
+        }
+        return relatedVideoService.getRelated(contentId, language, pageable);
     }
 
     // 영상에 연결된 OST 곡을 발매일 오름차순으로 최대 MAX_OSTS 곡까지 조회한다
@@ -304,48 +318,6 @@ public class VideoService {
                 .stream()
                 .map(genre -> genre.getName())
                 .toList();
-    }
-
-    // 연관 콘텐츠를 카드 렌더링에 필요한 정보까지 담아 반환한다 (배치 조회로 N+1 방지)
-    private List<RelatedContentResponse> loadRelatedContents(Integer contentId, String language) {
-        List<ContentRelation> relations = contentRelationRepository.findAllByContentId(contentId);
-        if (relations.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Integer, String> relationTypeByContentId = new LinkedHashMap<>();
-        for (ContentRelation relation : relations) {
-            relationTypeByContentId.putIfAbsent(otherContentId(relation, contentId), relation.getRelationType());
-        }
-
-        List<Integer> relatedIds = new ArrayList<>(relationTypeByContentId.keySet());
-        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(relatedIds, language);
-        Map<Integer, Video> videoMap = videoRepository.findByContentIdIn(relatedIds).stream()
-                .collect(Collectors.toMap(Video::getContentId, video -> video));
-
-        List<RelatedContentResponse> result = new ArrayList<>();
-        for (Integer relatedId : relatedIds) {
-            Video video = videoMap.get(relatedId);
-            if (video == null) {
-                continue; // 현재 연관 데이터는 영상뿐 · 그 외 타입은 스킵
-            }
-            ContentTranslation translation = translationMap.get(relatedId);
-            result.add(new RelatedContentResponse(
-                    relatedId,
-                    video.getContent().getSubcategory().getCode(),
-                    translation == null ? video.getTitle() : translation.getTitle(),
-                    video.getPosterUrl(),
-                    ImageUrls.posterThumb(video.getPosterUrl()),
-                    relationTypeByContentId.get(relatedId)
-            ));
-        }
-        return result;
-    }
-
-    private Integer otherContentId(ContentRelation relation, Integer contentId) {
-        return contentId.equals(relation.getSourceContentId())
-                ? relation.getTargetContentId()
-                : relation.getSourceContentId();
     }
 
     private List<FamousLineResponse> loadFamousLines(Integer contentId, String language) {

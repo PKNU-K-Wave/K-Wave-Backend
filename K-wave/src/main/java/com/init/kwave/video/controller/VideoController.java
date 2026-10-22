@@ -1,6 +1,7 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
@@ -74,6 +75,20 @@ public class VideoController {
             @RequestParam(required = false) String lang
     ) {
         return ResponseEntity.ok(ApiResponse.ok(videoService.getVideo(contentId, VideoRequestParams.language(lang))));
+    }
+
+    // 연관 작품 전체를 관련도 순으로 페이지 조회한다 (상세에는 상위 12개만 나간다)
+    @GetMapping("/{contentId}/related")
+    public ResponseEntity<ApiResponse<Page<RelatedContentResponse>>> getRelatedVideos(
+            @PathVariable Integer contentId,
+            @RequestParam(required = false) String lang,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        int pageSize = clampSize(size, "size");
+        validatePage(page, pageSize);
+        return ResponseEntity.ok(ApiResponse.ok(videoService.getRelatedVideos(
+                contentId, VideoRequestParams.language(lang), PageRequest.of(page, pageSize))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다
