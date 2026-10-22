@@ -35,4 +35,9 @@ class TextSummaryTest {
     void 값이_없으면_null() {
         assertThat(TextSummary.shorten(null, 120)).isNull();
     }
+
+    @Test
+    void 줄바꿈과_연속_공백을_공백_하나로_합친다() {
+        assertThat(TextSummary.shorten("첫 줄\n\n둘째 줄\t  끝", 120)).isEqualTo("첫 줄 둘째 줄 끝");
+    }
 }
