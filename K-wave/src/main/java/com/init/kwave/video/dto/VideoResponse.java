@@ -1,5 +1,6 @@
 package com.init.kwave.video.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -10,6 +11,8 @@ public record VideoResponse(
         String description,
         String culturalBackground,
         LocalDate releaseDate,
+        BigDecimal voteAverage,
+        Integer voteCount,
         String director,
         String posterUrl,
         Integer seasonCount,
