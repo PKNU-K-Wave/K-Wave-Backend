@@ -171,4 +171,18 @@ class VideoServiceVoteTest {
         assertThat(item.ostCount()).isEqualTo(1);
         assertThat(item.relatedContentIds()).containsExactlyInAnyOrder(8, 9, 16309);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 평점_오름차순도_페이지_정렬을_비우고_투표_하한_정렬로_바꾼다() {
+        Pageable ratingAsc = PageRequest.of(0, 12, Sort.by(Sort.Direction.ASC, "voteAverage").and(Sort.by("contentId")));
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), ratingAsc, 0));
+
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", ratingAsc);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getSort().isUnsorted()).isTrue();
+    }
 }
