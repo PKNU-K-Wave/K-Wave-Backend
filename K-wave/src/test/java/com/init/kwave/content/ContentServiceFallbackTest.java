@@ -76,6 +76,7 @@ class ContentServiceFallbackTest {
 
         assertThat(response.title()).isEqualTo("Squid Game");
         assertThat(response.description()).isEqualTo("Survival");
+        assertThat(response.resolvedLanguage()).isEqualTo("en");
     }
 
     @Test
@@ -86,6 +87,7 @@ class ContentServiceFallbackTest {
 
         assertThat(response.title()).isEqualTo("오징어 게임");
         assertThat(response.description()).isEqualTo("서바이벌");
+        assertThat(response.resolvedLanguage()).isEqualTo("ko");
     }
 
     @Test
@@ -96,6 +98,7 @@ class ContentServiceFallbackTest {
 
         assertThat(response.title()).isEqualTo("Way Back Then");
         assertThat(response.description()).isNull();
+        assertThat(response.resolvedLanguage()).isNull();
     }
 
     @Test
@@ -122,6 +125,7 @@ class ContentServiceFallbackTest {
         ContentTranslation translation = mock(ContentTranslation.class);
         when(translation.getTitle()).thenReturn(title);
         when(translation.getDescription()).thenReturn(description);
+        when(translation.getLanguage()).thenReturn(language);
         when(contentTranslationRepository.findByContentIdAndLanguage(CONTENT_ID, language)).thenReturn(Optional.of(translation));
     }
 }
