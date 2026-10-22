@@ -9,6 +9,7 @@ public record VideoSummaryResponse(
         String type,
         String title,
         String description,
+        String summary,
         String resolvedLanguage,
         LocalDate releaseDate,
         BigDecimal voteAverage,
@@ -17,6 +18,7 @@ public record VideoSummaryResponse(
         String posterUrl,
         String posterThumbUrl,
         List<String> genres,
-        List<Integer> relatedContentIds
+        List<Integer> relatedContentIds,
+        int relatedCount
 ) {
 }

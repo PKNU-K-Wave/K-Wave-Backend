@@ -220,12 +220,15 @@ public class VideoService {
             Map<Integer, List<Integer>> relationMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
+        String description = translation == null ? null : translation.getDescription();
+        List<Integer> relatedIds = relationMap.getOrDefault(contentId, List.of());
 
         return new VideoSummaryResponse(
                 contentId,
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
-                translation == null ? null : translation.getDescription(),
+                description,
+                TextSummary.shorten(description, TextSummary.CARD_LENGTH),
                 translation == null ? null : translation.getLanguage(),
                 video.getReleaseDate(),
                 video.getVoteAverage(),
@@ -234,7 +237,8 @@ public class VideoService {
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
-                relationMap.getOrDefault(contentId, List.of())
+                relatedIds,
+                relatedIds.size()
         );
     }
 
