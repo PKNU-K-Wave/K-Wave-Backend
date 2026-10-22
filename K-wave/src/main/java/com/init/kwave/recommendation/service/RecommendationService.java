@@ -1,16 +1,22 @@
 package com.init.kwave.recommendation.service;
 
 import com.init.kwave.artist.entity.Artist;
+import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.artist.repository.ArtistRepository;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
+import com.init.kwave.video.dto.RelatedContentResponse;
+import com.init.kwave.video.dto.SharedActorResponse;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.video.repository.GenreRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.RelatedVideoService;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,22 +37,45 @@ import java.util.Set;
 public class RecommendationService {
 
     private static final int MAX_LIMIT = 20;
+    private static final String DEFAULT_LANGUAGE = "en";
+    // 점수가 같으면 투표가 충분한 작품 → 평점 → 제목 순 (투표 몇 표로 평점이 튀는 작품이 위로 오지 않게)
+    private static final int VOTE_FLOOR = 30;
+    private static final Comparator<RecommendationResponse> RANKING =
+            Comparator.comparingInt(RecommendationResponse::score).reversed()
+                    .thenComparing(r -> r.voteCount() != null && r.voteCount() >= VOTE_FLOOR, Comparator.reverseOrder())
+                    .thenComparing(RecommendationResponse::voteAverage, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(RecommendationResponse::title, String.CASE_INSENSITIVE_ORDER);
 
     private final VideoRepository videoRepository;
     private final GenreRepository genreRepository;
     private final SongRepository songRepository;
     private final ArtistRepository artistRepository;
     private final ContentRelationRepository contentRelationRepository;
+    private final RelatedVideoService relatedVideoService;
 
     public List<RecommendationResponse> recommend(
             List<String> categories,
             List<String> preferredTags,
             int requestedLimit
     ) {
+        return recommend(categories, preferredTags, requestedLimit, null);
+    }
+
+    // contentId 를 주면 그 영상과 같은 배우가 나온 작품을, 아무 조건도 없으면 영상 인기작을 추천한다
+    public List<RecommendationResponse> recommend(
+            List<String> categories,
+            List<String> preferredTags,
+            int requestedLimit,
+            Integer contentId
+    ) {
+        int limit = Math.max(1, Math.min(requestedLimit, MAX_LIMIT));
+        if (contentId != null) {
+            return relatedRecommendations(contentId, limit);
+        }
         Set<String> normalizedCategories = normalizeValues(categories);
         List<String> tags = splitValues(preferredTags);
         if (normalizedCategories.isEmpty() && tags.isEmpty()) {
-            return List.of();
+            normalizedCategories = Set.of("video");
         }
 
         boolean includeAllForTagSearch = normalizedCategories.isEmpty();
@@ -62,16 +91,47 @@ public class RecommendationService {
             candidates.addAll(artistRecommendations(tags));
         }
 
-        int limit = Math.max(1, Math.min(requestedLimit, MAX_LIMIT));
         return candidates.stream()
                 .filter(candidate -> candidate.score() > 0)
                 .filter(candidate -> tags.isEmpty() || candidate.tags().stream()
                         .anyMatch(tag -> normalizeValues(tags).contains(normalize(tag))))
-                .sorted(Comparator.comparingInt(RecommendationResponse::score)
-                        .reversed()
-                        .thenComparing(RecommendationResponse::title, String.CASE_INSENSITIVE_ORDER))
+                .sorted(RANKING)
                 .limit(limit)
                 .toList();
+    }
+
+    // 영상과 같은 배우가 나온 작품을 관련도 순으로 추천한다. 영상이 아니면 404
+    private List<RecommendationResponse> relatedRecommendations(Integer contentId, int limit) {
+        if (!videoRepository.existsById(contentId)) {
+            throw new EntityNotFoundException("Video not found: " + contentId);
+        }
+        List<RelatedContentResponse> related = relatedVideoService
+                .getRelated(contentId, DEFAULT_LANGUAGE, PageRequest.of(0, limit)).getContent();
+        List<RecommendationResponse> result = new ArrayList<>();
+        for (RelatedContentResponse item : related) {
+            result.add(toRelatedRecommendation(item));
+        }
+        return result;
+    }
+
+    private RecommendationResponse toRelatedRecommendation(RelatedContentResponse item) {
+        List<String> actorNames = item.sharedActors().stream().map(SharedActorResponse::name).toList();
+        return new RecommendationResponse(
+                "video-" + item.contentId(),
+                item.type().toLowerCase(Locale.ROOT),
+                item.contentId(),
+                item.contentId(),
+                item.title(),
+                toDisplayLabel(item.type()),
+                item.posterUrl(),
+                item.posterThumbUrl(),
+                List.of("K-Video", toDisplayLabel(item.type())),
+                "Shares actors: " + String.join(", ", actorNames),
+                7 + actorNames.size() * 4,
+                actorNames.stream().limit(3).toList(),
+                null,
+                null
+        );
     }
 
     public List<String> availableTags(List<String> categories) {
@@ -115,7 +175,6 @@ public class RecommendationService {
         candidateTags.add("K-Video");
         candidateTags.add(toDisplayLabel(type));
         candidateTags.addAll(genreMap.getOrDefault(contentId, List.of()));
-        addRelationTags(candidateTags, relations);
 
         Scoring scoring = score(
                 candidateTags,
@@ -139,10 +198,13 @@ public class RecommendationService {
                 video.getTitle(),
                 subtitle,
                 video.getPosterUrl(),
+                ImageUrls.posterThumb(video.getPosterUrl()),
                 distinct(candidateTags),
                 video.getTitle() + " is selected from the K-Video catalog based on your preferences.",
                 scoring.score(),
-                scoring.reasons()
+                scoring.reasons(),
+                video.getVoteAverage(),
+                video.getVoteCount()
         );
     }
 
@@ -171,7 +233,6 @@ public class RecommendationService {
                 "Song",
                 Boolean.TRUE.equals(artist.getIsGroup()) ? "Group" : "Solo"
         ));
-        addRelationTags(candidateTags, relations);
 
         Scoring scoring = score(
                 candidateTags,
@@ -189,10 +250,13 @@ public class RecommendationService {
                 song.getTitle(),
                 artist.getName(),
                 song.getAlbumImgUrl(),
+                ImageUrls.posterThumb(song.getAlbumImgUrl()),
                 distinct(candidateTags),
                 song.getTitle() + " connects you with " + artist.getName() + " and the K-POP catalog.",
                 scoring.score(),
-                scoring.reasons()
+                scoring.reasons(),
+                null,
+                null
         );
     }
 
@@ -232,10 +296,13 @@ public class RecommendationService {
                 artist.getName(),
                 isGroup ? "K-POP group" : "K-POP artist",
                 artist.getRepImgUrl(),
+                ImageUrls.posterThumb(artist.getRepImgUrl()),
                 distinct(candidateTags),
                 artist.getName() + " is selected from the K-POP artist catalog based on your preferences.",
                 scoring.score(),
-                scoring.reasons()
+                scoring.reasons(),
+                null,
+                null
         );
     }
 
@@ -326,13 +393,6 @@ public class RecommendationService {
             }
         }
         return map;
-    }
-
-    private void addRelationTags(List<String> candidateTags, List<ContentRelation> relations) {
-        relations.stream()
-                .map(ContentRelation::getRelationType)
-                .filter(type -> type != null && !type.isBlank())
-                .forEach(type -> candidateTags.add(toDisplayLabel(type)));
     }
 
     private Set<String> normalizeValues(List<String> values) {

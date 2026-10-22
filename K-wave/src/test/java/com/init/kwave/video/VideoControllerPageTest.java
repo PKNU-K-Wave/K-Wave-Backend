@@ -42,6 +42,22 @@ class VideoControllerPageTest {
     }
 
     private void list(int page, int size) {
-        videoController.getVideos(null, null, null, null, null, "en", page, size, "voteAverage", null);
+        videoController.getVideos(null, null, null, null, null, null, null, "en", page, size, "voteAverage", null);
+    }
+
+    @Test
+    void size_가_1_미만이면_거절하고_50_을_넘으면_50_으로_맞춘다() {
+        assertThatThrownBy(() -> list(0, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("size");
+        assertThatThrownBy(() -> list(0, -3)).isInstanceOf(IllegalArgumentException.class);
+        assertThatCode(() -> list(0, 1000)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 랭킹_limit_이_1_미만이면_거절한다() {
+        assertThatThrownBy(() -> videoController.getTopVideos(null, null, null, null, 0, 100, null, null, "en"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("limit");
     }
 }

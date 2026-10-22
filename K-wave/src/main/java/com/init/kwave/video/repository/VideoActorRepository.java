@@ -1,6 +1,8 @@
 package com.init.kwave.video.repository;
 
 import com.init.kwave.video.entity.VideoActor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -26,4 +28,36 @@ public interface VideoActorRepository extends JpaRepository<VideoActor, VideoAct
             """)
     int fillCastOrder(@Param("actorId") Integer actorId, @Param("contentId") Integer contentId,
                       @Param("castOrder") Integer castOrder);
+
+    // 같은 배우가 나온 다른 영상을 함께 나온 배우 수 → 평점(투표 하한 이상 먼저) 순으로 조회한다
+    @Query(value = """
+            SELECT va2.content_id AS contentId, COUNT(*) AS sharedCount
+            FROM video_actor va1
+            JOIN video_actor va2 ON va2.actor_id = va1.actor_id AND va2.content_id <> va1.content_id
+            JOIN video v ON v.content_id = va2.content_id
+            WHERE va1.content_id = :contentId
+            GROUP BY va2.content_id, v.vote_count, v.vote_average
+            ORDER BY sharedCount DESC, (v.vote_count >= :voteFloor) DESC, v.vote_average DESC, v.vote_count DESC, va2.content_id
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT va2.content_id)
+            FROM video_actor va1
+            JOIN video_actor va2 ON va2.actor_id = va1.actor_id AND va2.content_id <> va1.content_id
+            WHERE va1.content_id = :contentId
+            """,
+            nativeQuery = true)
+    Page<RelatedVideoRow> findRelatedVideos(@Param("contentId") Integer contentId,
+                                            @Param("voteFloor") int voteFloor, Pageable pageable);
+
+    // 기준 작품과 주어진 연관 작품들에 함께 나온 배우를 기준 작품의 출연 순서대로 조회한다
+    @Query(value = """
+            SELECT va2.content_id AS contentId, a.actor_id AS actorId, a.name AS name
+            FROM video_actor va1
+            JOIN video_actor va2 ON va2.actor_id = va1.actor_id AND va2.content_id <> va1.content_id
+            JOIN actor a ON a.actor_id = va1.actor_id
+            WHERE va1.content_id = :contentId AND va2.content_id IN (:relatedIds)
+            ORDER BY va1.cast_order IS NULL, va1.cast_order, a.actor_id
+            """, nativeQuery = true)
+    List<SharedActorRow> findSharedActors(@Param("contentId") Integer contentId,
+                                          @Param("relatedIds") List<Integer> relatedIds);
 }

@@ -1,6 +1,7 @@
 package com.init.kwave.video;
 
 import com.init.kwave.content.entity.Content;
+import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.Subcategory;
 import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
@@ -17,7 +18,10 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.GenreService;
+import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.SeasonInfoParser;
+import com.init.kwave.video.service.VideoBatchLoader;
 import com.init.kwave.video.service.VideoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +59,12 @@ class VideoServiceVoteTest {
     private VideoOstRepository videoOstRepository;
     @Mock
     private SeasonInfoParser seasonInfoParser;
+    @Mock
+    private VideoBatchLoader videoBatchLoader;
+    @Mock
+    private RelatedVideoService relatedVideoService;
+    @Mock
+    private GenreService genreService;
 
     // 평점과 무관한 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
     @Mock
@@ -83,6 +93,12 @@ class VideoServiceVoteTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(videoOstRepository.findOstsByVideoContentId(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        org.mockito.Mockito.lenient().when(relatedVideoService.getRelated(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         video = mock(Video.class);
         Content content = mock(Content.class);
         Subcategory subcategory = mock(Subcategory.class);
@@ -113,7 +129,7 @@ class VideoServiceVoteTest {
                 .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
 
         Page<VideoSummaryResponse> page =
-                videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", pageable);
+                videoService.getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", pageable);
 
         VideoSummaryResponse item = page.getContent().get(0);
         assertThat(item.voteAverage()).isEqualByComparingTo("8.825");
@@ -129,7 +145,7 @@ class VideoServiceVoteTest {
         when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), ratingDesc, 0));
 
-        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", ratingDesc);
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", ratingDesc);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());
@@ -145,10 +161,43 @@ class VideoServiceVoteTest {
         when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), byDate, 0));
 
-        videoService.getVideos(new VideoListFilter(null, null, null, null, null), "ko", byDate);
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", byDate);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(videoRepository).findAll(any(Specification.class), captor.capture());
         assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "releaseDate"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 목록_연관_수는_영상끼리만_세고_OST_는_따로_센다() {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
+        ContentRelation coStar = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(8).relationType("CO_STAR").build();
+        ContentRelation coStarReverse = ContentRelation.builder().sourceContentId(9).targetContentId(VIDEO_ID).relationType("CO_STAR").build();
+        ContentRelation ost = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(16309).relationType("OST_OF").build();
+        when(contentRelationRepository.findAllByContentIdIn(List.of(VIDEO_ID))).thenReturn(List.of(coStar, coStarReverse, ost));
+
+        VideoSummaryResponse item = videoService
+                .getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", pageable).getContent().get(0);
+
+        assertThat(item.relatedCount()).isEqualTo(2);
+        assertThat(item.ostCount()).isEqualTo(1);
+        assertThat(item.relatedContentIds()).containsExactlyInAnyOrder(8, 9, 16309);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 평점_오름차순도_페이지_정렬을_비우고_투표_하한_정렬로_바꾼다() {
+        Pageable ratingAsc = PageRequest.of(0, 12, Sort.by(Sort.Direction.ASC, "voteAverage").and(Sort.by("contentId")));
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), ratingAsc, 0));
+
+        videoService.getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", ratingAsc);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getSort().isUnsorted()).isTrue();
     }
 }

@@ -1,4 +1,4 @@
-package com.init.kwave.video.service;
+package com.init.kwave.common.util;
 
 import org.junit.jupiter.api.Test;
 

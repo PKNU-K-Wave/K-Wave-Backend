@@ -98,7 +98,7 @@ class ContentServiceFallbackTest {
 
         assertThat(response.title()).isEqualTo("Way Back Then");
         assertThat(response.description()).isNull();
-        assertThat(response.resolvedLanguage()).isNull();
+        assertThat(response.resolvedLanguage()).isEqualTo(ContentService.ORIGINAL_LANGUAGE);
     }
 
     @Test

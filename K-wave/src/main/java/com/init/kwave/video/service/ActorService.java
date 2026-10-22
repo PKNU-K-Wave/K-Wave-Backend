@@ -1,7 +1,7 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentTranslation;
-import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorProfileResponse;
 import com.init.kwave.video.dto.FilmographyItemResponse;
 import com.init.kwave.video.entity.Actor;
@@ -28,7 +28,7 @@ public class ActorService {
     private final ActorRepository actorRepository;
     private final VideoActorRepository videoActorRepository;
     private final VideoRepository videoRepository;
-    private final ContentTranslationRepository contentTranslationRepository;
+    private final VideoBatchLoader videoBatchLoader;
 
     // 배우 프로필과 출연작 수를 조회한다
     public ActorProfileResponse getActorProfile(Integer actorId) {
@@ -58,10 +58,12 @@ public class ActorService {
         links.forEach(link -> characterMap.put(link.getContentId(), link.getCharacterName()));
 
         List<Integer> contentIds = links.stream().map(VideoActor::getContentId).toList();
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         return videoRepository.findByContentIdIn(contentIds).stream()
-                .map(video -> toFilmographyItem(video, characterMap, translationMap))
+                .map(video -> toFilmographyItem(video, characterMap, translationMap, genreMap, genreCodeMap))
                 .sorted(Comparator.comparing(
                         FilmographyItemResponse::releaseDate,
                         Comparator.nullsLast(Comparator.reverseOrder())))
@@ -71,7 +73,9 @@ public class ActorService {
     private FilmographyItemResponse toFilmographyItem(
             Video video,
             Map<Integer, String> characterMap,
-            Map<Integer, ContentTranslation> translationMap) {
+            Map<Integer, ContentTranslation> translationMap,
+            Map<Integer, List<String>> genreMap,
+            Map<Integer, List<String>> genreCodeMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
 
@@ -83,22 +87,12 @@ public class ActorService {
                 video.getReleaseDate(),
                 video.getContent().getSubcategory().getCode(),
                 characterMap.get(contentId),
-                video.getVoteAverage()
+                video.getVoteAverage(),
+                video.getVoteCount(),
+                genreMap.getOrDefault(contentId, List.of()),
+                genreCodeMap.getOrDefault(contentId, List.of()),
+                translation == null ? null : translation.getLanguage()
         );
-    }
-
-    // 요청 언어 우선, 없으면 ko 로 폴백하는 번역을 한 번에 조회한다
-    private Map<Integer, ContentTranslation> loadTranslations(List<Integer> contentIds, String language) {
-        String requested = language == null || language.isBlank() ? "en" : language;
-
-        Map<Integer, ContentTranslation> map = new HashMap<>();
-        contentTranslationRepository.findByContentIdInAndLanguage(contentIds, "ko")
-                .forEach(t -> map.put(t.getContentId(), t));
-        if (!"ko".equals(requested)) {
-            contentTranslationRepository.findByContentIdInAndLanguage(contentIds, requested)
-                    .forEach(t -> map.put(t.getContentId(), t));
-        }
-        return map;
     }
 
     private Actor findActorOrThrow(Integer actorId) {

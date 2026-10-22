@@ -1,5 +1,6 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.repository.ContentRelationRepository;
@@ -41,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,10 +55,16 @@ import java.util.stream.Collectors;
 public class VideoService {
 
     private static final int MAX_OSTS = 50;
-    // 평점순 정렬에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
+    // 상세 화면에 바로 보여 줄 연관 작품 수 (전체는 /videos/{id}/related 로 페이지 조회)
+    private static final int DETAIL_RELATED_SIZE = 12;
+    private static final String OST_RELATION = "OST_OF";
+    // 평점순 정렬(오름·내림 모두)에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
     private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
+    private final VideoBatchLoader videoBatchLoader;
+    private final RelatedVideoService relatedVideoService;
+    private final GenreService genreService;
     private final VideoOstRepository videoOstRepository;
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
@@ -75,11 +82,12 @@ public class VideoService {
         Page<Video> page = queryVideos(filter, pageable);
 
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
-        Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
-        Map<Integer, List<Integer>> relationMap = loadRelationMap(contentIds);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
+        Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
-        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, relationMap));
+        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, genreCodeMap, relationMap));
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)
@@ -89,13 +97,14 @@ public class VideoService {
         List<Video> videos = queryVideos(filter, pageable).getContent();
 
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(contentIds, language);
-        Map<Integer, List<String>> genreMap = loadGenreMap(contentIds);
+        Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         List<VideoRankResponse> ranked = new ArrayList<>();
         int rank = 1;
         for (Video video : videos) {
-            ranked.add(toRankResponse(video, rank++, translationMap, genreMap));
+            ranked.add(toRankResponse(video, rank++, translationMap, genreMap, genreCodeMap));
         }
         return ranked;
     }
@@ -104,7 +113,8 @@ public class VideoService {
             Video video,
             int rank,
             Map<Integer, ContentTranslation> translationMap,
-            Map<Integer, List<String>> genreMap) {
+            Map<Integer, List<String>> genreMap,
+            Map<Integer, List<String>> genreCodeMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
 
@@ -113,12 +123,14 @@ public class VideoService {
                 contentId,
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
+                translation == null ? null : translation.getLanguage(),
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 video.getReleaseDate(),
-                genreMap.getOrDefault(contentId, List.of())
+                genreMap.getOrDefault(contentId, List.of()),
+                genreCodeMap.getOrDefault(contentId, List.of())
         );
     }
 
@@ -134,28 +146,42 @@ public class VideoService {
         if (filter.yearTo() != null) {
             spec = spec.and(VideoSpecifications.releasedUntilYear(filter.yearTo()));
         }
-        if (filter.genre() != null && !filter.genre().isBlank()) {
-            List<Integer> genreContentIds = videoGenreRepository.findContentIdsByGenreName(filter.genre().trim());
+        if (!filter.genres().isEmpty()) {
+            List<Integer> genreContentIds = findContentIdsByGenres(filter.genres());
             if (genreContentIds.isEmpty()) {
                 return Page.empty(pageable);
             }
             spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
+        if (!filter.excludeGenres().isEmpty()) {
+            List<Integer> excludedIds = findContentIdsByGenres(filter.excludeGenres());
+            if (!excludedIds.isEmpty()) {
+                spec = spec.and(VideoSpecifications.notInContentIds(excludedIds));
+            }
+        }
+        if (Boolean.TRUE.equals(filter.hasOst())) {
+            spec = spec.and(VideoSpecifications.hasOst());
+        }
         if (filter.minVoteCount() != null && filter.minVoteCount() > 0) {
             spec = spec.and(VideoSpecifications.hasMinVoteCount(filter.minVoteCount()));
         }
-        if (isRatingDescending(pageable.getSort())) {
-            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR));
+        Sort.Order ratingOrder = pageable.getSort().getOrderFor("voteAverage");
+        if (ratingOrder != null && isFirstOrder(pageable.getSort(), ratingOrder)) {
+            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR, ratingOrder.isAscending()));
             pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         }
         return videoRepository.findAll(spec, pageable);
     }
 
-    // 정렬의 첫 기준이 평점 내림차순인지 확인한다
-    private boolean isRatingDescending(Sort sort) {
-        return sort.stream().findFirst()
-                .map(order -> "voteAverage".equals(order.getProperty()) && order.isDescending())
-                .orElse(false);
+    // 요청한 장르(공통 코드 또는 원본 이름) 중 하나라도 가진 영상 contentId
+    private List<Integer> findContentIdsByGenres(List<String> genres) {
+        Set<String> genreNames = genreService.resolveGenreNames(genres);
+        return genreNames.isEmpty() ? List.of() : videoGenreRepository.findContentIdsByGenreNames(genreNames);
+    }
+
+    // 주어진 정렬 기준이 정렬의 첫 번째 기준인지 확인한다
+    private boolean isFirstOrder(Sort sort, Sort.Order order) {
+        return sort.stream().findFirst().map(order::equals).orElse(false);
     }
 
     public VideoResponse getVideo(Integer contentId, String language) {
@@ -174,6 +200,10 @@ public class VideoService {
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
         ContentTranslation translation = findTranslation(contentId, language);
 
+        Page<OstResponse> osts = loadOsts(contentId, PageRequest.of(0, MAX_OSTS));
+        Page<RelatedContentResponse> related =
+                relatedVideoService.getRelated(contentId, language, PageRequest.of(0, DETAIL_RELATED_SIZE));
+
         return new VideoResponse(
                 video.getContentId(),
                 video.getContent().getSubcategory().getCode(),
@@ -191,17 +221,35 @@ public class VideoService {
                 video.getTotalEpisodes(),
                 seasonInfoParser.parse(video.getSeasonInfo()),
                 loadGenres(contentId),
+                videoBatchLoader.genreCodes(List.of(contentId)).getOrDefault(contentId, List.of()),
                 actors,
                 famousLines,
-                loadOsts(contentId),
-                loadRelatedContents(contentId, language)
+                osts.getContent(),
+                osts.getTotalElements(),
+                related.getContent(),
+                related.getTotalElements()
         );
     }
 
-    // 영상에 연결된 OST 곡을 발매일 오름차순으로 최대 MAX_OSTS 곡까지 조회한다
-    private List<OstResponse> loadOsts(Integer contentId) {
-        return videoOstRepository.findOstsByVideoContentId(contentId, PageRequest.of(0, MAX_OSTS))
-                .stream()
+    // 영상의 연관 작품 전체를 페이지로 조회한다. 없는 영상이면 404
+    public Page<RelatedContentResponse> getRelatedVideos(Integer contentId, String language, Pageable pageable) {
+        if (!videoRepository.existsById(contentId)) {
+            throw new EntityNotFoundException("Video not found: " + contentId);
+        }
+        return relatedVideoService.getRelated(contentId, language, pageable);
+    }
+
+    // 영상의 OST 곡 전체를 발매일 오름차순으로 페이지 조회한다. 없는 영상이면 404
+    public Page<OstResponse> getVideoOsts(Integer contentId, Pageable pageable) {
+        if (!videoRepository.existsById(contentId)) {
+            throw new EntityNotFoundException("Video not found: " + contentId);
+        }
+        return loadOsts(contentId, pageable);
+    }
+
+    // 영상에 연결된 OST 곡을 발매일 오름차순으로 한 페이지 조회한다 (전체 곡 수는 totalElements)
+    private Page<OstResponse> loadOsts(Integer contentId, Pageable pageable) {
+        return videoOstRepository.findOstsByVideoContentId(contentId, pageable)
                 .map(song -> new OstResponse(
                         song.getSongId(),
                         song.getContent().getContentId(),
@@ -209,19 +257,19 @@ public class VideoService {
                         song.getArtist().getArtistId(),
                         song.getArtist().getName(),
                         song.getAlbumImgUrl(),
-                        song.getReleaseDate()))
-                .toList();
+                        song.getReleaseDate()));
     }
 
     private VideoSummaryResponse toSummaryResponse(
             Video video,
             Map<Integer, ContentTranslation> translationMap,
             Map<Integer, List<String>> genreMap,
-            Map<Integer, List<Integer>> relationMap) {
+            Map<Integer, List<String>> genreCodeMap,
+            Map<Integer, RelationSummary> relationMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
         String description = translation == null ? null : translation.getDescription();
-        List<Integer> relatedIds = relationMap.getOrDefault(contentId, List.of());
+        RelationSummary relations = relationMap.getOrDefault(contentId, RelationSummary.EMPTY);
 
         return new VideoSummaryResponse(
                 contentId,
@@ -237,58 +285,48 @@ public class VideoService {
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
-                relatedIds,
-                relatedIds.size()
+                genreCodeMap.getOrDefault(contentId, List.of()),
+                relations.allIds(),
+                relations.relatedCount(),
+                relations.ostCount()
         );
     }
 
-    // 요청 언어 우선, 없으면 ko 로 폴백하는 번역을 한 번에 조회한다
-    private Map<Integer, ContentTranslation> loadTranslations(List<Integer> contentIds, String language) {
-        if (contentIds.isEmpty()) {
-            return Map.of();
-        }
-        String requested = language == null || language.isBlank() ? "en" : language;
-
-        Map<Integer, ContentTranslation> map = new HashMap<>();
-        contentTranslationRepository.findByContentIdInAndLanguage(contentIds, "ko")
-                .forEach(t -> map.put(t.getContentId(), t));
-        if (!"ko".equals(requested)) {
-            contentTranslationRepository.findByContentIdInAndLanguage(contentIds, requested)
-                    .forEach(t -> map.put(t.getContentId(), t));
-        }
-        return map;
-    }
-
-    // contentId 별 장르명 목록을 한 번에 조회한다
-    private Map<Integer, List<String>> loadGenreMap(List<Integer> contentIds) {
-        if (contentIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Integer, List<String>> map = new HashMap<>();
-        genreRepository.findAllByContentIdIn(contentIds).forEach(row ->
-                map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getGenreName()));
-        return map;
-    }
-
     // contentId 별 연관 콘텐츠 ID 목록을 한 번에 조회한다
-    private Map<Integer, List<Integer>> loadRelationMap(List<Integer> contentIds) {
+    // 목록 카드의 연관 정보: 프론트 호환용 전체 ID, 상세와 같은 기준의 연관 영상 수, OST 곡 수
+    private record RelationSummary(List<Integer> allIds, int relatedCount, int ostCount) {
+        private static final RelationSummary EMPTY = new RelationSummary(List.of(), 0, 0);
+    }
+
+    // contentId 별 연관 정보를 한 번에 조회한다. OST_OF 는 곡이라 연관 영상 수에서 빼고 OST 수로 따로 센다
+    private Map<Integer, RelationSummary> loadRelationMap(List<Integer> contentIds) {
         if (contentIds.isEmpty()) {
             return Map.of();
         }
         Set<Integer> idSet = new HashSet<>(contentIds);
-        Map<Integer, List<Integer>> map = new HashMap<>();
+        Map<Integer, Set<Integer>> allIds = new HashMap<>();
+        Map<Integer, Set<Integer>> videoIds = new HashMap<>();
+        Map<Integer, Set<Integer>> ostIds = new HashMap<>();
         for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(contentIds)) {
-            Integer source = relation.getSourceContentId();
-            Integer target = relation.getTargetContentId();
-            if (idSet.contains(source)) {
-                map.computeIfAbsent(source, key -> new ArrayList<>()).add(target);
-            }
-            if (idSet.contains(target)) {
-                map.computeIfAbsent(target, key -> new ArrayList<>()).add(source);
-            }
+            boolean isOst = OST_RELATION.equals(relation.getRelationType());
+            collectRelation(relation.getSourceContentId(), relation.getTargetContentId(), idSet, isOst, allIds, videoIds, ostIds);
+            collectRelation(relation.getTargetContentId(), relation.getSourceContentId(), idSet, isOst, allIds, videoIds, ostIds);
         }
-        map.replaceAll((key, value) -> value.stream().distinct().toList());
+        Map<Integer, RelationSummary> map = new HashMap<>();
+        allIds.forEach((id, ids) -> map.put(id, new RelationSummary(List.copyOf(ids),
+                videoIds.getOrDefault(id, Set.of()).size(), ostIds.getOrDefault(id, Set.of()).size())));
         return map;
+    }
+
+    // owner 가 이번 목록의 영상이면 other 를 연관 대상으로 모은다
+    private void collectRelation(Integer owner, Integer other, Set<Integer> idSet, boolean isOst,
+                                 Map<Integer, Set<Integer>> allIds, Map<Integer, Set<Integer>> videoIds,
+                                 Map<Integer, Set<Integer>> ostIds) {
+        if (!idSet.contains(owner)) {
+            return;
+        }
+        allIds.computeIfAbsent(owner, key -> new LinkedHashSet<>()).add(other);
+        (isOst ? ostIds : videoIds).computeIfAbsent(owner, key -> new HashSet<>()).add(other);
     }
 
     private ContentTranslation findTranslation(Integer contentId, String language) {
@@ -312,48 +350,6 @@ public class VideoService {
                 .stream()
                 .map(genre -> genre.getName())
                 .toList();
-    }
-
-    // 연관 콘텐츠를 카드 렌더링에 필요한 정보까지 담아 반환한다 (배치 조회로 N+1 방지)
-    private List<RelatedContentResponse> loadRelatedContents(Integer contentId, String language) {
-        List<ContentRelation> relations = contentRelationRepository.findAllByContentId(contentId);
-        if (relations.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Integer, String> relationTypeByContentId = new LinkedHashMap<>();
-        for (ContentRelation relation : relations) {
-            relationTypeByContentId.putIfAbsent(otherContentId(relation, contentId), relation.getRelationType());
-        }
-
-        List<Integer> relatedIds = new ArrayList<>(relationTypeByContentId.keySet());
-        Map<Integer, ContentTranslation> translationMap = loadTranslations(relatedIds, language);
-        Map<Integer, Video> videoMap = videoRepository.findByContentIdIn(relatedIds).stream()
-                .collect(Collectors.toMap(Video::getContentId, video -> video));
-
-        List<RelatedContentResponse> result = new ArrayList<>();
-        for (Integer relatedId : relatedIds) {
-            Video video = videoMap.get(relatedId);
-            if (video == null) {
-                continue; // 현재 연관 데이터는 영상뿐 · 그 외 타입은 스킵
-            }
-            ContentTranslation translation = translationMap.get(relatedId);
-            result.add(new RelatedContentResponse(
-                    relatedId,
-                    video.getContent().getSubcategory().getCode(),
-                    translation == null ? video.getTitle() : translation.getTitle(),
-                    video.getPosterUrl(),
-                    ImageUrls.posterThumb(video.getPosterUrl()),
-                    relationTypeByContentId.get(relatedId)
-            ));
-        }
-        return result;
-    }
-
-    private Integer otherContentId(ContentRelation relation, Integer contentId) {
-        return contentId.equals(relation.getSourceContentId())
-                ? relation.getTargetContentId()
-                : relation.getSourceContentId();
     }
 
     private List<FamousLineResponse> loadFamousLines(Integer contentId, String language) {

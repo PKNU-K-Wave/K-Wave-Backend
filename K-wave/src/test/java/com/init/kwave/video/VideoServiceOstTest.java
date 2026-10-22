@@ -18,7 +18,10 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.GenreService;
+import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.SeasonInfoParser;
+import com.init.kwave.video.service.VideoBatchLoader;
 import com.init.kwave.video.service.VideoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +56,12 @@ class VideoServiceOstTest {
 
     @Mock
     private SeasonInfoParser seasonInfoParser;
+    @Mock
+    private VideoBatchLoader videoBatchLoader;
+    @Mock
+    private RelatedVideoService relatedVideoService;
+    @Mock
+    private GenreService genreService;
 
     // getVideo 가 사용하는 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
     @Mock
@@ -79,6 +88,9 @@ class VideoServiceOstTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(relatedVideoService.getRelated(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         Video video = mock(Video.class);
         Content content = mock(Content.class);
         Subcategory subcategory = mock(Subcategory.class);
@@ -93,7 +105,7 @@ class VideoServiceOstTest {
     void 영상에_연결된_OST를_곡_정보와_함께_돌려준다() {
         Song song = song(1, 70, "지금 만나러 갈게", 5, "god", LocalDate.of(2020, 9, 7));
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of(song));
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(song)));
 
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
@@ -104,7 +116,7 @@ class VideoServiceOstTest {
     @Test
     void OST가_없으면_빈_목록을_돌려준다() {
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of());
+                .thenReturn(org.springframework.data.domain.Page.empty());
 
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
@@ -114,7 +126,7 @@ class VideoServiceOstTest {
     @Test
     void OST는_최대_50곡까지만_요청한다() {
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
-                .thenReturn(List.of());
+                .thenReturn(org.springframework.data.domain.Page.empty());
 
         videoService.getVideo(VIDEO_ID, "ko");
 

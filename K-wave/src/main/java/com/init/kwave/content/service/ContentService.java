@@ -32,6 +32,9 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class ContentService {
 
+    // 번역이 없어 도메인 원래 제목(곡·아티스트명 등)을 그대로 보여 줬다는 표시
+    public static final String ORIGINAL_LANGUAGE = "original";
+
     private final ContentRepository contentRepository;
     private final ContentTranslationRepository contentTranslationRepository;
     private final ContentRelationRepository contentRelationRepository;
@@ -47,9 +50,11 @@ public class ContentService {
                         "Content not found: " + contentId));
 
         Optional<ContentTranslation> translation = findContentTranslation(contentId, language);
-        String title = translation.map(ContentTranslation::getTitle)
-                .or(() -> contentRepository.findOriginalTitle(contentId))
-                .orElse(null);
+        Optional<String> originalTitle = translation.isPresent()
+                ? Optional.empty() : contentRepository.findOriginalTitle(contentId);
+        String title = translation.map(ContentTranslation::getTitle).or(() -> originalTitle).orElse(null);
+        String resolvedLanguage = translation.map(ContentTranslation::getLanguage)
+                .orElse(originalTitle.isPresent() ? ORIGINAL_LANGUAGE : null);
 
         List<ContentRelationResponse> relations = contentRelationRepository
                 .findAllByContentId(contentId)
@@ -61,7 +66,7 @@ public class ContentService {
                 content.getContentId(),
                 title,
                 translation.map(ContentTranslation::getDescription).orElse(null),
-                translation.map(ContentTranslation::getLanguage).orElse(null),
+                resolvedLanguage,
                 buildSubcategoryResponse(content.getSubcategory(), language),
                 relations
         );

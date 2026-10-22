@@ -1,6 +1,9 @@
 package com.init.kwave.video.repository;
 
+import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.video.entity.Video;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
@@ -28,22 +31,39 @@ public final class VideoSpecifications {
         return (root, query, cb) -> root.get("contentId").in(contentIds);
     }
 
+    // 주어진 contentId 목록에 속하지 않는 영상
+    public static Specification<Video> notInContentIds(Collection<Integer> contentIds) {
+        return (root, query, cb) -> cb.not(root.get("contentId").in(contentIds));
+    }
+
     // 투표 수가 최소값 이상인 영상
     public static Specification<Video> hasMinVoteCount(int minVoteCount) {
         return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("voteCount"), minVoteCount);
     }
 
-    // 평점 내림차순 정렬. 투표 수가 하한 미만인 작품은 숨기지 않고 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
-    public static Specification<Video> orderByRatingWithVoteFloor(int voteFloor) {
+    // 평점순 정렬. 방향과 관계없이 투표 수가 하한 미만인 작품은 숨기지 않고 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
+    public static Specification<Video> orderByRatingWithVoteFloor(int voteFloor, boolean ascending) {
         return (root, query, cb) -> {
             if (query != null && !Long.class.equals(query.getResultType())) {
                 query.orderBy(
                         cb.desc(cb.selectCase().when(cb.ge(root.get("voteCount"), voteFloor), 1).otherwise(0)),
-                        cb.desc(root.get("voteAverage")),
+                        ascending ? cb.asc(root.get("voteAverage")) : cb.desc(root.get("voteAverage")),
                         cb.desc(root.get("voteCount")),
                         cb.asc(root.get("contentId")));
             }
             return cb.conjunction();
+        };
+    }
+
+    // OST 곡이 하나 이상 연결된 영상
+    public static Specification<Video> hasOst() {
+        return (root, query, cb) -> {
+            Subquery<Integer> ost = query.subquery(Integer.class);
+            Root<ContentRelation> relation = ost.from(ContentRelation.class);
+            ost.select(relation.get("relationId")).where(
+                    cb.equal(relation.get("sourceContentId"), root.get("contentId")),
+                    cb.equal(relation.get("relationType"), "OST_OF"));
+            return cb.exists(ost);
         };
     }
 
