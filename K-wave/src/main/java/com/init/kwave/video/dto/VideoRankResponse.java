@@ -16,6 +16,7 @@ public record VideoRankResponse(
         BigDecimal voteAverage,
         Integer voteCount,
         LocalDate releaseDate,
-        List<String> genres
+        List<String> genres,
+        List<String> genreCodes
 ) {
 }

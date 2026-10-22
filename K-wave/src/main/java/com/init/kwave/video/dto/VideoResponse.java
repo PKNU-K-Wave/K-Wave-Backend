@@ -21,6 +21,7 @@ public record VideoResponse(
         Integer totalEpisodes,
         List<SeasonResponse> seasons,
         List<String> genres,
+        List<String> genreCodes,
         List<ActorResponse> actors,
         List<FamousLineResponse> famousLines,
         List<OstResponse> osts,

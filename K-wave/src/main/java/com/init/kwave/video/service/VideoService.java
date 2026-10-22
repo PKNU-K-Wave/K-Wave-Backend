@@ -63,6 +63,7 @@ public class VideoService {
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
     private final RelatedVideoService relatedVideoService;
+    private final GenreService genreService;
     private final VideoOstRepository videoOstRepository;
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
@@ -82,9 +83,10 @@ public class VideoService {
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
         Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
-        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, relationMap));
+        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, genreCodeMap, relationMap));
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)
@@ -96,11 +98,12 @@ public class VideoService {
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         List<VideoRankResponse> ranked = new ArrayList<>();
         int rank = 1;
         for (Video video : videos) {
-            ranked.add(toRankResponse(video, rank++, translationMap, genreMap));
+            ranked.add(toRankResponse(video, rank++, translationMap, genreMap, genreCodeMap));
         }
         return ranked;
     }
@@ -109,7 +112,8 @@ public class VideoService {
             Video video,
             int rank,
             Map<Integer, ContentTranslation> translationMap,
-            Map<Integer, List<String>> genreMap) {
+            Map<Integer, List<String>> genreMap,
+            Map<Integer, List<String>> genreCodeMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
 
@@ -124,7 +128,8 @@ public class VideoService {
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 video.getReleaseDate(),
-                genreMap.getOrDefault(contentId, List.of())
+                genreMap.getOrDefault(contentId, List.of()),
+                genreCodeMap.getOrDefault(contentId, List.of())
         );
     }
 
@@ -140,8 +145,8 @@ public class VideoService {
         if (filter.yearTo() != null) {
             spec = spec.and(VideoSpecifications.releasedUntilYear(filter.yearTo()));
         }
-        if (filter.genre() != null && !filter.genre().isBlank()) {
-            List<Integer> genreContentIds = videoGenreRepository.findContentIdsByGenreName(filter.genre().trim());
+        if (!filter.genres().isEmpty()) {
+            List<Integer> genreContentIds = findContentIdsByGenres(filter.genres());
             if (genreContentIds.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -156,6 +161,12 @@ public class VideoService {
             pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         }
         return videoRepository.findAll(spec, pageable);
+    }
+
+    // 요청한 장르(공통 코드 또는 원본 이름) 중 하나라도 가진 영상 contentId
+    private List<Integer> findContentIdsByGenres(List<String> genres) {
+        Set<String> genreNames = genreService.resolveGenreNames(genres);
+        return genreNames.isEmpty() ? List.of() : videoGenreRepository.findContentIdsByGenreNames(genreNames);
     }
 
     // 주어진 정렬 기준이 정렬의 첫 번째 기준인지 확인한다
@@ -199,6 +210,7 @@ public class VideoService {
                 video.getTotalEpisodes(),
                 seasonInfoParser.parse(video.getSeasonInfo()),
                 loadGenres(contentId),
+                videoBatchLoader.genreCodes(List.of(contentId)).getOrDefault(contentId, List.of()),
                 actors,
                 famousLines,
                 loadOsts(contentId),
@@ -234,6 +246,7 @@ public class VideoService {
             Video video,
             Map<Integer, ContentTranslation> translationMap,
             Map<Integer, List<String>> genreMap,
+            Map<Integer, List<String>> genreCodeMap,
             Map<Integer, RelationSummary> relationMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
@@ -254,6 +267,7 @@ public class VideoService {
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 genreMap.getOrDefault(contentId, List.of()),
+                genreCodeMap.getOrDefault(contentId, List.of()),
                 relations.allIds(),
                 relations.relatedCount(),
                 relations.ostCount()

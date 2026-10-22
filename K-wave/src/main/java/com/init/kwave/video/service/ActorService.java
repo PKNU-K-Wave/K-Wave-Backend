@@ -59,9 +59,10 @@ public class ActorService {
         List<Integer> contentIds = links.stream().map(VideoActor::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         return videoRepository.findByContentIdIn(contentIds).stream()
-                .map(video -> toFilmographyItem(video, characterMap, translationMap, genreMap))
+                .map(video -> toFilmographyItem(video, characterMap, translationMap, genreMap, genreCodeMap))
                 .sorted(Comparator.comparing(
                         FilmographyItemResponse::releaseDate,
                         Comparator.nullsLast(Comparator.reverseOrder())))
@@ -72,7 +73,8 @@ public class ActorService {
             Video video,
             Map<Integer, String> characterMap,
             Map<Integer, ContentTranslation> translationMap,
-            Map<Integer, List<String>> genreMap) {
+            Map<Integer, List<String>> genreMap,
+            Map<Integer, List<String>> genreCodeMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
 
@@ -87,6 +89,7 @@ public class ActorService {
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 genreMap.getOrDefault(contentId, List.of()),
+                genreCodeMap.getOrDefault(contentId, List.of()),
                 translation == null ? null : translation.getLanguage()
         );
     }

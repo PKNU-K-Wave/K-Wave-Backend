@@ -2,6 +2,7 @@ package com.init.kwave.video.service;
 
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.repository.ContentTranslationRepository;
+import com.init.kwave.video.repository.GenreCodeRepository;
 import com.init.kwave.video.repository.GenreRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,7 @@ public class VideoBatchLoader {
 
     private final ContentTranslationRepository contentTranslationRepository;
     private final GenreRepository genreRepository;
+    private final GenreCodeRepository genreCodeRepository;
 
     // contentId 별 번역을 요청 언어 우선, 없으면 한국어로 채운다
     public Map<Integer, ContentTranslation> translations(List<Integer> contentIds, String language) {
@@ -47,6 +49,17 @@ public class VideoBatchLoader {
         Map<Integer, List<String>> map = new HashMap<>();
         genreRepository.findAllByContentIdIn(contentIds).forEach(row ->
                 map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getGenreName()));
+        return map;
+    }
+
+    // contentId 별 공통 장르 코드 목록 (프론트가 /videos/genres 의 이름과 맞춰 언어별로 표시)
+    public Map<Integer, List<String>> genreCodes(List<Integer> contentIds) {
+        if (contentIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<String>> map = new HashMap<>();
+        genreCodeRepository.findCodesByContentIds(contentIds).forEach(row ->
+                map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getCode()));
         return map;
     }
 }

@@ -1,11 +1,13 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.video.dto.GenreResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoRankResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
+import com.init.kwave.video.service.GenreService;
 import com.init.kwave.video.service.VideoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -30,11 +32,12 @@ public class VideoController {
     private static final long MAX_OFFSET = 10_000;
 
     private final VideoService videoService;
+    private final GenreService genreService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<Page<VideoSummaryResponse>>> getVideos(
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String genre,
+            @RequestParam(required = false) List<String> genre,
             @RequestParam(required = false) Integer yearFrom,
             @RequestParam(required = false) Integer yearTo,
             @RequestParam(required = false) Integer minVoteCount,
@@ -52,11 +55,21 @@ public class VideoController {
                 videoService.getVideos(filter, VideoRequestParams.language(lang), pageable)));
     }
 
+    // 장르 필터 칩 목록 (공통 코드, 요청 언어 이름, 영상 수). type 을 주면 그 유형에 있는 장르만
+    @GetMapping("/genres")
+    public ResponseEntity<ApiResponse<List<GenreResponse>>> getGenres(
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                genreService.listGenres(VideoRequestParams.type(type), VideoRequestParams.language(lang))));
+    }
+
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상)
     @GetMapping("/top")
     public ResponseEntity<ApiResponse<List<VideoRankResponse>>> getTopVideos(
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String genre,
+            @RequestParam(required = false) List<String> genre,
             @RequestParam(required = false) Integer yearFrom,
             @RequestParam(required = false) Integer yearTo,
             @RequestParam(defaultValue = "20") int limit,

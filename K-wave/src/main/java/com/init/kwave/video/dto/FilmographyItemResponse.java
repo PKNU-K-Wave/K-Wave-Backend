@@ -16,6 +16,7 @@ public record FilmographyItemResponse(
         BigDecimal voteAverage,
         Integer voteCount,
         List<String> genres,
+        List<String> genreCodes,
         String resolvedLanguage
 ) {
 }
