@@ -3,6 +3,8 @@ package com.init.kwave.video;
 import com.init.kwave.video.dto.VideoListFilter;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -24,7 +26,7 @@ class VideoListFilterTest {
 
     @Test
     void 시작_연도와_끝_연도가_같으면_허용한다() {
-        assertThat(new VideoListFilter("MOVIE", "스릴러", 2020, 2020, null).yearFrom()).isEqualTo(2020);
+        assertThat(new VideoListFilter("MOVIE", List.of("스릴러"), 2020, 2020, null).yearFrom()).isEqualTo(2020);
     }
 
     @Test
@@ -47,5 +49,13 @@ class VideoListFilterTest {
         assertThatThrownBy(() -> new VideoListFilter(null, null, null, null, -1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("minVoteCount");
+    }
+
+    @Test
+    void 장르는_빈_값을_빼고_앞뒤_공백을_지운다() {
+        VideoListFilter filter = new VideoListFilter(null, java.util.Arrays.asList(" ROMANCE ", "", null, "코미디"), null, null, null);
+
+        assertThat(filter.genres()).containsExactly("ROMANCE", "코미디");
+        assertThat(new VideoListFilter(null, null, null, null, null).genres()).isEmpty();
     }
 }
