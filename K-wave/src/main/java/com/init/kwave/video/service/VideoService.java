@@ -54,6 +54,8 @@ import java.util.stream.Collectors;
 public class VideoService {
 
     private static final int MAX_OSTS = 50;
+    // 평점순 정렬에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
+    private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
     private final VideoOstRepository videoOstRepository;
@@ -142,7 +144,21 @@ public class VideoService {
             }
             spec = spec.and(VideoSpecifications.inContentIds(genreContentIds));
         }
+        if (filter.minVoteCount() != null && filter.minVoteCount() > 0) {
+            spec = spec.and(VideoSpecifications.hasMinVoteCount(filter.minVoteCount()));
+        }
+        if (isRatingDescending(pageable.getSort())) {
+            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR));
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        }
         return videoRepository.findAll(spec, pageable);
+    }
+
+    // 정렬의 첫 기준이 평점 내림차순인지 확인한다
+    private boolean isRatingDescending(Sort sort) {
+        return sort.stream().findFirst()
+                .map(order -> "voteAverage".equals(order.getProperty()) && order.isDescending())
+                .orElse(false);
     }
 
     public VideoResponse getVideo(Integer contentId, String language) {
