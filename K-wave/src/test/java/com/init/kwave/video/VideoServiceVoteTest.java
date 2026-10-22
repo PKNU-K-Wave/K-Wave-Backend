@@ -18,6 +18,7 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.SeasonInfoParser;
 import com.init.kwave.video.service.VideoBatchLoader;
 import com.init.kwave.video.service.VideoService;
@@ -59,6 +60,8 @@ class VideoServiceVoteTest {
     private SeasonInfoParser seasonInfoParser;
     @Mock
     private VideoBatchLoader videoBatchLoader;
+    @Mock
+    private RelatedVideoService relatedVideoService;
 
     // 평점과 무관한 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
     @Mock
@@ -87,6 +90,9 @@ class VideoServiceVoteTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(relatedVideoService.getRelated(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         video = mock(Video.class);
         Content content = mock(Content.class);
         Subcategory subcategory = mock(Subcategory.class);

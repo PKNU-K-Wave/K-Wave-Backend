@@ -18,6 +18,7 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
+import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.SeasonInfoParser;
 import com.init.kwave.video.service.VideoBatchLoader;
 import com.init.kwave.video.service.VideoService;
@@ -56,6 +57,8 @@ class VideoServiceOstTest {
     private SeasonInfoParser seasonInfoParser;
     @Mock
     private VideoBatchLoader videoBatchLoader;
+    @Mock
+    private RelatedVideoService relatedVideoService;
 
     // getVideo 가 사용하는 나머지 의존성은 빈 결과를 돌려주는 기본 목으로 둔다
     @Mock
@@ -82,6 +85,9 @@ class VideoServiceOstTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(relatedVideoService.getRelated(
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         Video video = mock(Video.class);
         Content content = mock(Content.class);
         Subcategory subcategory = mock(Subcategory.class);
