@@ -56,7 +56,7 @@ public class VideoService {
 
     private static final int MAX_OSTS = 50;
     private static final String OST_RELATION = "OST_OF";
-    // 평점순 정렬에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
+    // 평점순 정렬(오름·내림 모두)에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
     private static final int RATING_VOTE_FLOOR = 30;
 
     private final VideoRepository videoRepository;
@@ -146,18 +146,17 @@ public class VideoService {
         if (filter.minVoteCount() != null && filter.minVoteCount() > 0) {
             spec = spec.and(VideoSpecifications.hasMinVoteCount(filter.minVoteCount()));
         }
-        if (isRatingDescending(pageable.getSort())) {
-            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR));
+        Sort.Order ratingOrder = pageable.getSort().getOrderFor("voteAverage");
+        if (ratingOrder != null && isFirstOrder(pageable.getSort(), ratingOrder)) {
+            spec = spec.and(VideoSpecifications.orderByRatingWithVoteFloor(RATING_VOTE_FLOOR, ratingOrder.isAscending()));
             pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         }
         return videoRepository.findAll(spec, pageable);
     }
 
-    // 정렬의 첫 기준이 평점 내림차순인지 확인한다
-    private boolean isRatingDescending(Sort sort) {
-        return sort.stream().findFirst()
-                .map(order -> "voteAverage".equals(order.getProperty()) && order.isDescending())
-                .orElse(false);
+    // 주어진 정렬 기준이 정렬의 첫 번째 기준인지 확인한다
+    private boolean isFirstOrder(Sort sort, Sort.Order order) {
+        return sort.stream().findFirst().map(order::equals).orElse(false);
     }
 
     public VideoResponse getVideo(Integer contentId, String language) {
