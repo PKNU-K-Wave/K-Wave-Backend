@@ -4,6 +4,7 @@ import com.init.kwave.auth.dto.SendCodeRequest;
 import com.init.kwave.auth.dto.VerifyCodeRequest;
 import com.init.kwave.auth.service.EmailService;
 import com.init.kwave.common.response.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "이메일 인증", description = "인증 메일 발송과 코드 확인")
 @RequestMapping("/api/v1/auth/email")
 @RequiredArgsConstructor
 public class EmailController {

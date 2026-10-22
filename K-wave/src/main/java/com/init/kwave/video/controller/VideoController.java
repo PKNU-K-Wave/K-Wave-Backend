@@ -10,6 +10,7 @@ import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.dto.VideoSummaryResponse;
 import com.init.kwave.video.service.GenreService;
 import com.init.kwave.video.service.VideoService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
+@Tag(name = "영상", description = "K-Drama · K-Movie 목록·상세·랭킹·연관 작품·OST")
 @RequestMapping("/api/v1/videos")
 @RequiredArgsConstructor
 public class VideoController {

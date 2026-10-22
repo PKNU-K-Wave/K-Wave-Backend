@@ -14,6 +14,8 @@ import com.init.kwave.auth.dto.SignupResponse;
 import com.init.kwave.auth.service.AuthService;
 import com.init.kwave.auth.service.OAuthService;
 import com.init.kwave.common.response.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "인증", description = "회원가입·로그인·토큰·비밀번호")
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 @Validated
@@ -102,6 +105,7 @@ public class AuthController {
     }
 
     // 비밀번호변경(로그인 상태): Bearer 토큰이 필요하다. userId 는 JwtAuthenticationFilter 가 심어둔 인증정보에서 꺼낸다
+    @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/password")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             @AuthenticationPrincipal Integer userId,

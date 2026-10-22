@@ -4,6 +4,7 @@ import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.ActorProfileResponse;
 import com.init.kwave.video.dto.FilmographyItemResponse;
 import com.init.kwave.video.service.ActorService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
+@Tag(name = "배우", description = "배우 정보와 필모그래피")
 @RequestMapping("/api/v1/actors")
 @RequiredArgsConstructor
 public class ActorController {

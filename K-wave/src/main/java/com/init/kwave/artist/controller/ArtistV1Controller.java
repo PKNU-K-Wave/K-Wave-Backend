@@ -5,6 +5,7 @@ import com.init.kwave.artist.dto.MemberResponse;
 import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.song.dto.SongResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
+@Tag(name = "아티스트", description = "아티스트와 멤버")
 @RequestMapping("/api/v1/artists")
 @RequiredArgsConstructor
 public class ArtistV1Controller {
