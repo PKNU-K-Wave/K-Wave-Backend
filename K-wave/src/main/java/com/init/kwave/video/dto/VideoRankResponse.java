@@ -10,6 +10,7 @@ public record VideoRankResponse(
         Integer contentId,
         String type,
         String title,
+        String resolvedLanguage,
         String posterUrl,
         String posterThumbUrl,
         BigDecimal voteAverage,

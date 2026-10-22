@@ -116,6 +116,7 @@ public class VideoService {
                 contentId,
                 video.getContent().getSubcategory().getCode(),
                 translation == null ? video.getTitle() : translation.getTitle(),
+                translation == null ? null : translation.getLanguage(),
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getVoteAverage(),
