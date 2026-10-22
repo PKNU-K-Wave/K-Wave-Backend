@@ -42,7 +42,7 @@ class VideoControllerPageTest {
     }
 
     private void list(int page, int size) {
-        videoController.getVideos(null, null, null, null, null, null, "en", page, size, "voteAverage", null);
+        videoController.getVideos(null, null, null, null, null, null, null, "en", page, size, "voteAverage", null);
     }
 
     @Test
@@ -56,7 +56,7 @@ class VideoControllerPageTest {
 
     @Test
     void 랭킹_limit_이_1_미만이면_거절한다() {
-        assertThatThrownBy(() -> videoController.getTopVideos(null, null, null, null, 0, 100, null, "en"))
+        assertThatThrownBy(() -> videoController.getTopVideos(null, null, null, null, 0, 100, null, null, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("limit");
     }
