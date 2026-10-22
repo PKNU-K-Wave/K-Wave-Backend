@@ -3,6 +3,7 @@ package com.init.kwave.recommendation.controller;
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.recommendation.service.RecommendationService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
+@Tag(name = "추천", description = "카테고리·태그·작품 기반 추천")
 @RequestMapping("/api/v1/recommendations")
 @RequiredArgsConstructor
 public class RecommendationController {

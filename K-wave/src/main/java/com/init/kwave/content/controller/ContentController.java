@@ -4,6 +4,7 @@ import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.content.dto.ContentResponse;
 import com.init.kwave.content.service.ContentService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "콘텐츠", description = "콘텐츠 공통 조회 (언어 대체 포함)")
 @RequestMapping("/api/v1/contents")
 @RequiredArgsConstructor
 public class ContentController {

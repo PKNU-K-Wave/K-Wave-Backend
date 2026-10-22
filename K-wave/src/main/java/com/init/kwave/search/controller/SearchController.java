@@ -3,6 +3,7 @@ package com.init.kwave.search.controller;
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.search.dto.SearchResultResponse;
 import com.init.kwave.search.service.SearchService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "검색", description = "아티스트·곡·영상 통합 검색")
 @RequestMapping("/api/v1/search")
 @RequiredArgsConstructor
 public class SearchController {
