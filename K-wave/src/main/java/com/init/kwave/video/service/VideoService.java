@@ -1,5 +1,6 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.repository.ContentRelationRepository;
