@@ -4,10 +4,10 @@ import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -16,11 +16,10 @@ public class SongService {
 
     private final SongRepository songRepository;
 
-    public List<SongResponse> getSongs() {
-        return songRepository.findAll()
-                .stream()
-                .map(SongResponse::from)
-                .toList();
+    /** 곡 목록을 페이지 단위로 조회한다 **/
+    public Page<SongResponse> getSongs(Pageable pageable) {
+        return songRepository.findAll(pageable)
+                .map(SongResponse::from);
     }
 
     /** 노래 상세 조회 **/

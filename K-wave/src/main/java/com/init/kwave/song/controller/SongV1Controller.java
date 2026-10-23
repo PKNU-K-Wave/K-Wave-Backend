@@ -5,13 +5,19 @@ import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.service.SongService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @RestController
 @Tag(name = "곡", description = "K-Pop · OST 곡")
@@ -19,15 +25,71 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SongV1Controller {
 
+    private static final int MAX_PAGE_SIZE = 50;
+    private static final long MAX_OFFSET = 10_000;
+    private static final String DEFAULT_SORT = "releaseDate";
+    // 대소문자를 무시하고 받은 정렬 이름을 실제 필드 이름으로 바꾼다
+    private static final Map<String, String> SORTS = Map.of(
+            "releasedate", "releaseDate",
+            "trackposition", "trackPosition",
+            "title", "title");
+
     private final SongService songService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<SongResponse>>> getSongs() {
-        return ResponseEntity.ok(ApiResponse.ok(songService.getSongs()));
+    public ResponseEntity<ApiResponse<Page<SongResponse>>> getSongs(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction
+    ) {
+        int pageSize = clampSize(size);
+        validatePage(page, pageSize);
+        Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
+        return ResponseEntity.ok(ApiResponse.ok(songService.getSongs(pageable)));
     }
 
     @GetMapping("/{songId}")
     public ResponseEntity<ApiResponse<SongResponse>> getSong(@PathVariable Integer songId) {
         return ResponseEntity.ok(ApiResponse.ok(songService.getSong(songId)));
+    }
+
+    // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다
+    private void validatePage(int page, int pageSize) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page 는 0 이상이어야 합니다");
+        }
+        if ((long) page * pageSize > MAX_OFFSET) {
+            throw new IllegalArgumentException("page × size 는 " + MAX_OFFSET + " 이하여야 합니다");
+        }
+    }
+
+    // size 가 1 미만이면 400, 50 을 넘으면 50 으로 맞춘다
+    private int clampSize(int size) {
+        if (size < 1) {
+            throw new IllegalArgumentException("size 는 1 이상이어야 합니다");
+        }
+        return Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    // sort·direction 으로 정렬을 만든다. 같은 값끼리는 songId 로 순서를 고정한다
+    private static Sort sort(String sort, String direction) {
+        String key = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
+        String property = SORTS.get(key.toLowerCase(Locale.ROOT));
+        if (property == null) {
+            throw new IllegalArgumentException("sort 는 releaseDate, trackPosition, title 중 하나여야 합니다: " + sort);
+        }
+        return Sort.by(direction(direction), property).and(Sort.by("songId"));
+    }
+
+    private static Sort.Direction direction(String direction) {
+        if (direction == null || direction.isBlank()) {
+            return Sort.Direction.DESC;
+        }
+        return switch (direction.trim().toLowerCase(Locale.ROOT)) {
+            case "asc" -> Sort.Direction.ASC;
+            case "desc" -> Sort.Direction.DESC;
+            default -> throw new IllegalArgumentException("direction 은 asc 또는 desc 여야 합니다: " + direction);
+        };
     }
 }
