@@ -33,6 +33,21 @@ check_backend() {
   fi
 }
 
+# UTF-8 바이트 그대로 퍼센트 인코딩한다 (curl --data-urlencode 는 Windows 에서 콘솔 코드페이지로
+# 재인코딩해버려 한글 등 비 ASCII 경로가 깨진다 - https://github.com 이슈 다수, 여기서는 직접 구현해 우회한다)
+urlencode() {
+  local string="$1" strlen=${#1} encoded="" pos c o
+  for (( pos=0; pos<strlen; pos++ )); do
+    c=${string:$pos:1}
+    case "$c" in
+      [-_.~a-zA-Z0-9] ) o="${c}" ;;
+      * ) printf -v o '%%%02X' "'$c" ;;
+    esac
+    encoded+="${o}"
+  done
+  printf '%s' "${encoded}"
+}
+
 # CSV 한 개를 import API 로 적재하고 결과를 출력한다
 import_csv() {
   local label="$1" endpoint="$2" csv="$3"
@@ -42,9 +57,14 @@ import_csv() {
     exit 1
   fi
   echo "[$label] $endpoint  ($csv)"
+  # Git Bash 의 /c/... 경로는 백엔드(Java) 가 못 읽으므로 Windows 경로(C:\...)로 바꾼다
+  local winfile="$file"
+  if command -v cygpath >/dev/null 2>&1; then
+    winfile="$(cygpath -w "$file")"
+  fi
   local response
   response="$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/$endpoint" \
-    --data-urlencode "path=$file")" || { echo "  요청 실패" >&2; exit 1; }
+    --data "path=$(urlencode "$winfile")")" || { echo "  요청 실패" >&2; exit 1; }
   report_result "$response"
 }
 
