@@ -47,6 +47,31 @@ public class Artist {
     @Column(name = "external_artist_id", nullable = false, unique = true)
     private String externalArtistId;
 
+    @Column(name = "itunes_id", length = 50)
+    private String itunesId;
+
+    @Column(name = "generation", length = 10)
+    private String generation;
+
+    @Column(name = "debut_year")
+    private Integer debutYear;
+
+    @Column(name = "agency", length = 100)
+    private String agency;
+
+    // CSV genres, 쉼표로 구분된 원본 텍스트 그대로 저장 (정규화·필터링은 추후 과제)
+    @Column(name = "genres", length = 255)
+    private String genres;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "fandom_culture", columnDefinition = "TEXT")
+    private String fandomCulture;
+
+    @Column(name = "track_total")
+    private Integer trackTotal;
+
     @Builder
     public Artist(
             Content content,
@@ -55,7 +80,15 @@ public class Artist {
             String repImgUrl,
             String fandomName,
             String instagramUrl,
-            String externalArtistId
+            String externalArtistId,
+            String itunesId,
+            String generation,
+            Integer debutYear,
+            String agency,
+            String genres,
+            String description,
+            String fandomCulture,
+            Integer trackTotal
     ) {
         this.content = content;
         this.name = name;
@@ -64,5 +97,13 @@ public class Artist {
         this.fandomName = fandomName;
         this.instagramUrl = instagramUrl;
         this.externalArtistId = externalArtistId;
+        this.itunesId = itunesId;
+        this.generation = generation;
+        this.debutYear = debutYear;
+        this.agency = agency;
+        this.genres = genres;
+        this.description = description;
+        this.fandomCulture = fandomCulture;
+        this.trackTotal = trackTotal;
     }
 }
