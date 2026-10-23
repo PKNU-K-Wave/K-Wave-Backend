@@ -1,6 +1,8 @@
 package com.init.kwave.song.repository;
 
 import com.init.kwave.song.entity.Song;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +22,11 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
     @Override
     @EntityGraph(attributePaths = {"artist", "content"})
     List<Song> findAll();
+
+    // 목록 페이지 조회 (N+1 방지)
+    @Override
+    @EntityGraph(attributePaths = {"artist", "content"})
+    Page<Song> findAll(Pageable pageable);
 
     // 곡이 하나라도 있는 아티스트 id 목록 (추천의 연결 여부 판정용)
     @Query("SELECT DISTINCT s.artist.artistId FROM Song s")

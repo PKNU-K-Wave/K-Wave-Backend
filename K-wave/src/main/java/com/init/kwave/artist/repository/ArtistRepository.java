@@ -1,6 +1,8 @@
 package com.init.kwave.artist.repository;
 
 import com.init.kwave.artist.entity.Artist;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -18,4 +20,9 @@ public interface ArtistRepository extends JpaRepository<Artist, Integer> {
     @Override
     @EntityGraph(attributePaths = {"content"})
     List<Artist> findAll();
+
+    // 목록 페이지 조회 (N+1 방지)
+    @Override
+    @EntityGraph(attributePaths = {"content"})
+    Page<Artist> findAll(Pageable pageable);
 }

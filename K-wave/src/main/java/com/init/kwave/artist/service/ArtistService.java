@@ -8,6 +8,8 @@ import com.init.kwave.artist.repository.MemberRepository;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,12 +24,10 @@ public class ArtistService {
     private final MemberRepository memberRepository;
     private final SongRepository songRepository;
 
-    /** 전체 아티스트 조회 **/
-    public List<ArtistResponse> getArtists() {
-        return artistRepository.findAll()
-                .stream()
-                .map(ArtistResponse::from)
-                .toList();
+    /** 아티스트 목록을 페이지 단위로 조회한다 **/
+    public Page<ArtistResponse> getArtists(Pageable pageable) {
+        return artistRepository.findAll(pageable)
+                .map(ArtistResponse::from);
     }
 
     /** 아티스트 상세 조회 **/

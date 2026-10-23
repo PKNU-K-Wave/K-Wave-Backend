@@ -45,6 +45,32 @@ public class Song {
     @Column(name = "external_music_id", nullable = false, unique = true)
     private String externalMusicId;
 
+    @Column(name = "itunes_track_id", length = 50)
+    private String itunesTrackId;
+
+    // CSV genre, 원본 텍스트 그대로 저장 (정규화·필터링은 추후 과제)
+    @Column(name = "genre", length = 50)
+    private String genre;
+
+    // CSV track_time("3:37")을 초 단위로 변환해서 저장
+    @Column(name = "track_seconds")
+    private Integer trackSeconds;
+
+    @Column(name = "record_type", length = 20)
+    private String recordType;
+
+    @Column(name = "track_position")
+    private Integer trackPosition;
+
+    @Column(name = "track_count")
+    private Integer trackCount;
+
+    @Column(name = "is_title_track", nullable = false)
+    private Boolean isTitleTrack = false;
+
+    @Column(name = "preview_url", length = 500)
+    private String previewUrl;
+
     @Builder
     public Song(
             Content content,
@@ -53,7 +79,15 @@ public class Song {
             String albumImgUrl,
             LocalDate releaseDate,
             String featuring,
-            String externalMusicId
+            String externalMusicId,
+            String itunesTrackId,
+            String genre,
+            Integer trackSeconds,
+            String recordType,
+            Integer trackPosition,
+            Integer trackCount,
+            Boolean isTitleTrack,
+            String previewUrl
     ) {
         this.content = content;
         this.artist = artist;
@@ -62,5 +96,13 @@ public class Song {
         this.releaseDate = releaseDate;
         this.featuring = featuring;
         this.externalMusicId = externalMusicId;
+        this.itunesTrackId = itunesTrackId;
+        this.genre = genre;
+        this.trackSeconds = trackSeconds;
+        this.recordType = recordType;
+        this.trackPosition = trackPosition;
+        this.trackCount = trackCount;
+        this.isTitleTrack = isTitleTrack == null ? false : isTitleTrack;
+        this.previewUrl = previewUrl;
     }
 }
