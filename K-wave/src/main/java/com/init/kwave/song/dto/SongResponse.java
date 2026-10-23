@@ -12,7 +12,15 @@ public record SongResponse(
         LocalDate releaseDate,
         String featuring,
         Integer artistId,
-        String artistName
+        String artistName,
+        String itunesTrackId,
+        String genre,
+        Integer trackSeconds,
+        String recordType,
+        Integer trackPosition,
+        Integer trackCount,
+        Boolean isTitleTrack,
+        String previewUrl
 ) {
     public static SongResponse from(Song song) {
         return new SongResponse(
@@ -23,7 +31,15 @@ public record SongResponse(
                 song.getReleaseDate(),
                 song.getFeaturing(),
                 song.getArtist().getArtistId(),
-                song.getArtist().getName()
+                song.getArtist().getName(),
+                song.getItunesTrackId(),
+                song.getGenre(),
+                song.getTrackSeconds(),
+                song.getRecordType(),
+                song.getTrackPosition(),
+                song.getTrackCount(),
+                song.getIsTitleTrack(),
+                song.getPreviewUrl()
         );
     }
 }
