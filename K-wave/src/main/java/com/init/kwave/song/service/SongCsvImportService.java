@@ -156,6 +156,14 @@ public class SongCsvImportService {
                             .albumImgUrl(emptyToNull(row.get("album_image")))
                             .releaseDate(parseDate(row.get("release_date")))
                             .externalMusicId(externalMusicId)
+                            .itunesTrackId(emptyToNull(row.get("itunes_track_id")))
+                            .genre(emptyToNull(row.get("genre")))
+                            .trackSeconds(parseTrackSeconds(row.get("track_time")))
+                            .recordType(emptyToNull(row.get("record_type")))
+                            .trackPosition(parseInteger(emptyToNull(row.get("track_position"))))
+                            .trackCount(parseInteger(emptyToNull(row.get("track_count"))))
+                            .isTitleTrack("Y".equals(row.get("is_title")))
+                            .previewUrl(emptyToNull(row.get("preview_url")))
                             .build();
 
                     songRepository.save(song);
@@ -189,5 +197,29 @@ public class SongCsvImportService {
             return null;
         }
         return value.trim();
+    }
+
+    private static Integer parseInteger(String value) {
+        if (value == null) return null;
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // CSV track_time("3:37")을 초 단위로 변환한다. 형식이 다르면 null
+    private static Integer parseTrackSeconds(String value) {
+        String trimmed = emptyToNull(value);
+        if (trimmed == null) return null;
+        String[] parts = trimmed.split(":");
+        if (parts.length != 2) return null;
+        try {
+            int minutes = Integer.parseInt(parts[0].trim());
+            int seconds = Integer.parseInt(parts[1].trim());
+            return minutes * 60 + seconds;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

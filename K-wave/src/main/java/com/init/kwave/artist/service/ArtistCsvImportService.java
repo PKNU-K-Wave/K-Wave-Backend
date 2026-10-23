@@ -144,6 +144,14 @@ public class ArtistCsvImportService {
                             .instagramUrl(emptyToNull(row.get("instagram_official")))
                             .repImgUrl(emptyToNull(row.get("profile_image")))
                             .isGroup("그룹".equals(row.get("group_or_solo")))
+                            .itunesId(emptyToNull(row.get("itunes_id")))
+                            .generation(emptyToNull(row.get("generation")))
+                            .debutYear(parseInteger(emptyToNull(row.get("debut_year"))))
+                            .agency(emptyToNull(row.get("agency")))
+                            .genres(emptyToNull(row.get("genres")))
+                            .description(emptyToNull(row.get("description")))
+                            .fandomCulture(emptyToNull(row.get("fandom_culture")))
+                            .trackTotal(parseInteger(emptyToNull(row.get("track_total"))))
                             .build());
 
                     String rawMembers = emptyToNull(row.get("members"));
@@ -189,5 +197,14 @@ public class ArtistCsvImportService {
             return null;
         }
         return value.trim();
+    }
+
+    private static Integer parseInteger(String value) {
+        if (value == null) return null;
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

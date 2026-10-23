@@ -134,6 +134,10 @@ public class OstCsvImportService {
                 .albumImgUrl(trimToNull(row.get("album_image")))
                 .releaseDate(parseDate(row.get("release_date")))
                 .externalMusicId(musicId)
+                .itunesTrackId(trimToNull(row.get("itunes_track_id")))
+                .genre(trimToNull(row.get("genre")))
+                .trackSeconds(parseTrackSeconds(row.get("track_time")))
+                .previewUrl(trimToNull(row.get("preview_url")))
                 .build());
     }
 
@@ -193,6 +197,21 @@ public class OstCsvImportService {
             return null;
         }
         return value.trim();
+    }
+
+    // CSV track_time("3:37")을 초 단위로 변환한다. 형식이 다르면 null
+    private static Integer parseTrackSeconds(String value) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) return null;
+        String[] parts = trimmed.split(":");
+        if (parts.length != 2) return null;
+        try {
+            int minutes = Integer.parseInt(parts[0].trim());
+            int seconds = Integer.parseInt(parts[1].trim());
+            return minutes * 60 + seconds;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static void skipBom(BufferedReader br) throws IOException {
