@@ -16,6 +16,9 @@ public interface ArtistRepository extends JpaRepository<Artist, Integer> {
 
     Optional<Artist> findByExternalArtistId(String externalArtistId);
 
+    // content_id -> artist 역조회 (찜처럼 content_id 만 들고 있는 쪽에서 아티스트 상세를 찾을 때 사용)
+    Optional<Artist> findByContent_ContentId(Integer contentId);
+
     // 전체 조회 시 content 를 함께 로드한다 (목록/추천의 N+1 방지)
     @Override
     @EntityGraph(attributePaths = {"content"})

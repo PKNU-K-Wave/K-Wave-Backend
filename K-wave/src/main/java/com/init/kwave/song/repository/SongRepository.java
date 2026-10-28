@@ -18,6 +18,9 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
 
     Optional<Song> findByExternalMusicId(String externalMusicId);
 
+    // content_id -> song 역조회 (찜처럼 content_id 만 들고 있는 쪽에서 곡 상세를 찾을 때 사용)
+    Optional<Song> findByContent_ContentId(Integer contentId);
+
     // 전체 조회 시 artist·content 를 함께 로드한다 (목록/추천의 N+1 방지)
     @Override
     @EntityGraph(attributePaths = {"artist", "content"})
