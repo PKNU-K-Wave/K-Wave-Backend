@@ -18,6 +18,9 @@ public class CorsConfig implements WebMvcConfigurer {
                 .allowedMethods("POST", "OPTIONS").allowedHeaders("Content-Type").maxAge(3600);
         registry.addMapping("/api/v1/auth/**").allowedOrigins(allowed)
                 .allowedMethods("GET", "POST", "PATCH", "OPTIONS").allowedHeaders("*").maxAge(3600);
+        // 찜은 Bearer 토큰(Authorization 헤더)이 필요하고 POST/DELETE 를 써서 공용 /api/** (GET 전용) 과 별도로 둔다
+        registry.addMapping("/api/v1/favorites/**").allowedOrigins(allowed)
+                .allowedMethods("GET", "POST", "DELETE", "OPTIONS").allowedHeaders("*").maxAge(3600);
         registry.addMapping("/api/**")
                 // 배포 시 운영 프론트 도메인을 여기에 추가
                 .allowedOrigins(allowed)
