@@ -16,3 +16,6 @@ out/
 /k-wave/src/main/resources/application-*.yml
 /k-wave/src/main/resources/application-*.properties
 *.log
+
+# 4. 개인 작업 규칙 메모 (팀 공용 저장소에 안 올림)
+CLAUDE.md
