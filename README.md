@@ -50,7 +50,8 @@ git clone https://github.com/PKNU-K-Wave/K-Wave-Data.git
 bash scripts/load-data.sh <K-Wave-Data 폴더 경로>
 ```
 
-- 아티스트 → OST 아티스트 → 영상 → 출연 순서 → 곡 → 문화 배경 → OST → CO_STAR 순서로 호출하고, 단계마다 적재 건수를 보여 준다. 곡 단계는 수 분 걸린다.
+- 아티스트 → OST 아티스트 → 영상 → 출연 순서 → 곡 → 문화 배경 → OST → 곡 장르·분위기 → 작품 번역 → CO_STAR 순서로 호출하고, 단계마다 적재 건수를 보여 준다. 곡 단계는 수 분 걸린다.
+- 작품 번역 CSV(`K-Video/k_video_translation.csv`)는 없으면 그 단계만 건너뛴다. 번역 CSV 를 새로 만들려면 TMDB 토큰을 환경변수 `TMDB_READ_TOKEN` 에 넣고 `python scripts/fetch_tmdb_translations.py <k_video_base.csv> <출력 CSV>` 를 실행한다.
 - 이미 있는 데이터는 건너뛰므로 다시 실행해도 안전하다. 이미 적재된 DB 에 다시 실행하면 새로 생긴 단계(예: 출연 순서)만 채워진다.
 - 백엔드를 실행하는 PC 에서 실행해야 한다(CSV 경로를 백엔드가 직접 읽는다). 백엔드 주소가 다르면 두 번째 인자로 준다: `bash scripts/load-data.sh <경로> http://localhost:8080`
 - Windows 는 Git Bash 에서 실행한다.
