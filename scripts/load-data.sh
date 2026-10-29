@@ -68,6 +68,16 @@ import_csv() {
   report_result "$response"
 }
 
+# 아직 모든 사람에게 있지 않은 CSV(번역 등)는 없으면 건너뛰고, 있으면 적재한다
+import_csv_if_exists() {
+  local label="$1" endpoint="$2" csv="$3"
+  if [[ ! -f "$DATA_DIR/$csv" ]]; then
+    echo "[$label] CSV 가 없어 건너뜁니다: $csv"
+    return 0
+  fi
+  import_csv "$label" "$endpoint" "$csv"
+}
+
 # 응답이 성공이 아니면 내용을 보여 주고 중단한다
 report_result() {
   local response="$1"
@@ -83,16 +93,17 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/9 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/9 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/9 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/9 출연 순서"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/9 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/9 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv "7/9 OST"            osts            K-Pop/k_ost.csv
-import_csv "8/9 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv "1/10 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/10 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/10 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/10 출연 순서"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/10 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/10 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv "7/10 OST"            osts            K-Pop/k_ost.csv
+import_csv "8/10 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv_if_exists "9/10 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
 
-echo "[9/9 CO_STAR 관계] relations/co-star"
+echo "[10/10 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 echo
