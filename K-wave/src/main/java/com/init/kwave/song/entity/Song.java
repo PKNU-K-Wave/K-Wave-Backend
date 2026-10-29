@@ -7,8 +7,11 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 @Entity
 @Table(name = "song")
@@ -51,6 +54,24 @@ public class Song {
     // CSV genre, 원본 텍스트 그대로 저장 (정규화·필터링은 추후 과제)
     @Column(name = "genre", length = 50)
     private String genre;
+
+    // 아래 장르·분위기는 k_music_genre.csv 로 따로 채운다 (곡 적재 시점엔 비어 있음)
+    @Column(name = "genre_main", length = 20)
+    private String genreMain;
+
+    @Column(name = "genre_sub", length = 100)
+    private String genreSub;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "genre_scores")
+    private Map<String, Double> genreScores;
+
+    @Column(name = "mood_main", length = 20)
+    private String moodMain;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "mood_scores")
+    private Map<String, Double> moodScores;
 
     // CSV track_time("3:37")을 초 단위로 변환해서 저장
     @Column(name = "track_seconds")
@@ -104,5 +125,20 @@ public class Song {
         this.trackCount = trackCount;
         this.isTitleTrack = isTitleTrack == null ? false : isTitleTrack;
         this.previewUrl = previewUrl;
+    }
+
+    // k_music_genre.csv 한 행으로 장르·분위기를 덮어쓴다 (재적재해도 결과가 같다)
+    public void updateGenreMood(
+            String genreMain,
+            String genreSub,
+            Map<String, Double> genreScores,
+            String moodMain,
+            Map<String, Double> moodScores
+    ) {
+        this.genreMain = genreMain;
+        this.genreSub = genreSub;
+        this.genreScores = genreScores;
+        this.moodMain = moodMain;
+        this.moodScores = moodScores;
     }
 }

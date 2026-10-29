@@ -83,15 +83,16 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/8 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/8 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/8 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/8 출연 순서"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/8 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/8 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv "7/8 OST"            osts            K-Pop/k_ost.csv
+import_csv "1/9 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/9 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/9 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/9 출연 순서"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/9 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/9 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv "7/9 OST"            osts            K-Pop/k_ost.csv
+import_csv "8/9 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
 
-echo "[8/8 CO_STAR 관계] relations/co-star"
+echo "[9/9 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 echo
