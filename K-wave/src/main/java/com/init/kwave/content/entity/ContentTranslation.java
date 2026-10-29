@@ -50,4 +50,10 @@ public class ContentTranslation {
         this.title = title;
         this.description = description;
     }
+
+    // 번역 데이터를 다시 적재할 때 제목과 설명을 새 값으로 바꾼다
+    public void changeText(String title, String description) {
+        this.title = title;
+        this.description = description;
+    }
 }
