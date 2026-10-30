@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,6 +31,18 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
     @Override
     @EntityGraph(attributePaths = {"artist", "content"})
     Page<Song> findAll(Pageable pageable);
+
+    // 여러 content_id 의 곡을 가수와 함께 조회한다 (개인화 추천 카드용)
+    @EntityGraph(attributePaths = {"artist", "content"})
+    List<Song> findByContent_ContentIdIn(Collection<Integer> contentIds);
+
+    // 개인화 추천 후보용 곡 전체 (필요한 컬럼만)
+    @Query("""
+            SELECT new com.init.kwave.song.repository.SongCandidateRow(
+                s.content.contentId, s.artist.artistId, s.genreMain, s.genreScores, s.releaseDate, s.isTitleTrack)
+            FROM Song s
+            """)
+    List<SongCandidateRow> findAllCandidateRows();
 
     // 곡이 하나라도 있는 아티스트 id 목록 (추천의 연결 여부 판정용)
     @Query("SELECT DISTINCT s.artist.artistId FROM Song s")

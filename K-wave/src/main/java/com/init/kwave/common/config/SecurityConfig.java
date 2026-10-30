@@ -43,6 +43,7 @@ public class SecurityConfig {
                         .requestMatchers(API_DOCS_PATHS).permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/auth/password").authenticated()
                         .requestMatchers("/api/v1/favorites/**").authenticated()
+                        .requestMatchers("/api/v1/recommendations/me").authenticated()
                         .anyRequest().permitAll())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
