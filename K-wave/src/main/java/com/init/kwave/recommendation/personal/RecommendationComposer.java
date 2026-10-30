@@ -41,7 +41,7 @@ public final class RecommendationComposer {
             int listSize
     ) {
         if (taste.isEmpty()) {
-            return candidates.stream().sorted(BY_POPULARITY).limit(listSize)
+            return candidates.stream().filter(RecommendationComposer::popularEligible).sorted(BY_POPULARITY).limit(listSize)
                     .map(c -> new RecommendedItem(c, Reason.POPULAR, null, 0))
                     .toList();
         }
@@ -95,7 +95,7 @@ public final class RecommendationComposer {
         // 2) 탐색 자리: 주 장르가 취향 장르와 하나도 안 겹치는 후보의 인기작. 모자라면 남은 후보의 인기작으로 채운다
         List<RecommendedItem> explore = new ArrayList<>();
         candidates.stream()
-                .filter(c -> !used.contains(c.contentId()) && !c.genres().isEmpty()
+                .filter(c -> !used.contains(c.contentId()) && popularEligible(c) && !c.genres().isEmpty()
                         && majors.get(c.contentId()).stream().noneMatch(slotGenres::contains))
                 .sorted(BY_POPULARITY)
                 .limit(allocation.exploreSlots())
@@ -104,7 +104,7 @@ public final class RecommendationComposer {
                     explore.add(new RecommendedItem(c, Reason.EXPLORE, null, scores.get(c.contentId())));
                 });
         candidates.stream()
-                .filter(c -> !used.contains(c.contentId()))
+                .filter(c -> !used.contains(c.contentId()) && popularEligible(c))
                 .sorted(BY_POPULARITY)
                 .limit(allocation.exploreSlots() - explore.size())
                 .forEach(c -> {
@@ -138,6 +138,11 @@ public final class RecommendationComposer {
             sum += taste.getOrDefault(e.getKey(), 0.0) * e.getValue();
         }
         return sum;
+    }
+
+    // 인기 값이 음수인 후보(영상의 다큐멘터리 등)는 인기순·탐색 자리에 넣지 않는다
+    private static boolean popularEligible(RecommendationCandidate c) {
+        return c.popularity() >= 0;
     }
 
     // 후보의 주 장르: 가장 큰 비중의 절반 이상인 장르들. 곡은 대표 장르 근처만, 영상·아티스트는 붙은 장르 전부

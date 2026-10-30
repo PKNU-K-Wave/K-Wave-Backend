@@ -26,6 +26,9 @@ import static com.init.kwave.recommendation.personal.RecommendationWeights.QUALI
 @RequiredArgsConstructor
 public class VideoCandidateSource implements CandidateSource {
 
+    private static final String POPULAR_EXCLUDED_GENRE = "DOCUMENTARY";
+    private static final double EXCLUDED_POPULARITY = -1;
+
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
 
@@ -49,12 +52,17 @@ public class VideoCandidateSource implements CandidateSource {
 
         return videos.stream().map(v -> {
             Double average = v.getVoteAverage() == null ? null : v.getVoteAverage().doubleValue();
+            List<String> codes = genreCodes.getOrDefault(v.getContentId(), List.of());
+            // 인기 랭킹(/videos/top)과 같이 다큐멘터리는 인기순·탐색 자리에서 뺀다 (취향 자리는 그대로)
+            double popularity = codes.contains(POPULAR_EXCLUDED_GENRE)
+                    ? EXCLUDED_POPULARITY
+                    : RecommendationCandidate.weightedRating(average, v.getVoteCount(), meanRating, POPULARITY_VOTE_FLOOR);
             return new RecommendationCandidate(
                     v.getContentId(),
-                    RecommendationCandidate.evenGenres(genreCodes.get(v.getContentId())),
+                    RecommendationCandidate.evenGenres(codes),
                     RecommendationCandidate.weightedRating(average, v.getVoteCount(), meanRating, QUALITY_VOTE_FLOOR),
                     RecommendationCandidate.recency(v.getReleaseDate(), currentYear),
-                    RecommendationCandidate.weightedRating(average, v.getVoteCount(), meanRating, POPULARITY_VOTE_FLOOR),
+                    popularity,
                     null);
         }).toList();
     }

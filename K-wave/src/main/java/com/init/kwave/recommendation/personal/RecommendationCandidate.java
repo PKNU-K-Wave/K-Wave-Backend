@@ -14,7 +14,7 @@ public record RecommendationCandidate(
         double quality,
         // 최신성 0~1
         double recency,
-        // 찜이 없을 때·탐색 자리에서 쓰는 인기 순서 값 (클수록 앞)
+        // 찜이 없을 때·탐색 자리에서 쓰는 인기 순서 값 (클수록 앞, 음수면 두 곳에서 제외)
         double popularity,
         // 연속 배치를 막을 묶음 (곡의 가수). 없으면 null
         Integer groupKey
