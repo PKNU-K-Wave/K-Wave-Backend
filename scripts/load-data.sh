@@ -93,18 +93,20 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/11 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/11 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/11 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/11 출연 순서"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/11 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/11 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv "7/11 OST"            osts            K-Pop/k_ost.csv
-import_csv "8/11 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
-import_csv_if_exists "9/11 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
-import_csv_if_exists "10/11 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
+import_csv "1/13 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/13 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/13 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/13 출연 순서"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/13 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/13 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv "7/13 OST"            osts            K-Pop/k_ost.csv
+import_csv "8/13 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv_if_exists "9/13 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
+import_csv_if_exists "10/13 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
+import_csv_if_exists "11/13 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
+import_csv_if_exists "12/13 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
 
-echo "[11/11 CO_STAR 관계] relations/co-star"
+echo "[13/13 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 echo
