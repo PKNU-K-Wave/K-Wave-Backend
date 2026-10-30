@@ -240,6 +240,22 @@ class PersonalRecommendationLogicTest {
     }
 
     @Test
+    void 인기_제외_후보는_인기순과_탐색_자리에_들어가지_않는다() {
+        // 다큐멘터리처럼 인기 값이 음수인 후보
+        List<RecommendationCandidate> candidates = new ArrayList<>(candidates("ROMANCE", 1, 20));
+        candidates.add(candidate(500, "DOCUMENTARY", -1, null));
+        candidates.add(candidate(501, "ACTION", 0.1, null));
+
+        List<RecommendedItem> noFavorites = RecommendationComposer.compose(
+                Map.of(), 0, candidates, RecommendationWeights.VIDEO, 100);
+        List<RecommendedItem> withTaste = RecommendationComposer.compose(
+                Map.of("ROMANCE", 1.0), 10, candidates, RecommendationWeights.VIDEO, 10);
+
+        assertThat(noFavorites).extracting(i -> i.candidate().contentId()).doesNotContain(500);
+        assertThat(withTaste).extracting(i -> i.candidate().contentId()).doesNotContain(500).contains(501);
+    }
+
+    @Test
     void 후보가_모자라면_있는_만큼만_돌려준다() {
         List<RecommendedItem> items = RecommendationComposer.compose(
                 Map.of("ROMANCE", 1.0), 10, candidates("ROMANCE", 1, 3), RecommendationWeights.VIDEO, 10);
