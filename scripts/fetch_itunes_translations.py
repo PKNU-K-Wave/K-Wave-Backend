@@ -35,6 +35,7 @@ BATCH_SIZE = 150
 REQUEST_INTERVAL_SECONDS = 3.2
 MAX_ATTEMPTS = 4
 HANGUL = re.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]")
+KANA = re.compile("[぀-ヿ]")
 
 # 언어별로 볼 스토어 순서. 대만 스토어 표기는 간체로 바꿔 쓴다
 STORES = {
@@ -179,7 +180,8 @@ def pick(itunes_id, stores, names):
         value = names.get(store, {}).get(itunes_id)
         if not value:
             continue
-        if store in CONVERTED_STORES:
+        # 일본어 제목(가나가 섞인 것)은 한자를 간체로 바꾸면 글자가 깨지므로 그대로 둔다 (頃 → 顷 방지)
+        if store in CONVERTED_STORES and not KANA.search(value):
             value = TO_SIMPLIFIED.convert(value)
         if not HANGUL.search(value):
             return value, f"itunes_{store}"
