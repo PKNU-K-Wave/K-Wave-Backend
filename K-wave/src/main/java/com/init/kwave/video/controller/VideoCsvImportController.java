@@ -7,6 +7,7 @@ import com.init.kwave.video.dto.TranslationImportResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.service.VideoBackgroundCsvImportService;
+import com.init.kwave.video.service.VideoBackgroundTranslationCsvImportService;
 import com.init.kwave.video.service.VideoCastOrderFillService;
 import com.init.kwave.video.service.VideoCsvImportService;
 import com.init.kwave.video.service.VideoTranslationCsvImportService;
@@ -28,6 +29,7 @@ public class VideoCsvImportController {
     private final VideoBackgroundCsvImportService videoBackgroundCsvImportService;
     private final VideoCastOrderFillService videoCastOrderFillService;
     private final VideoTranslationCsvImportService videoTranslationCsvImportService;
+    private final VideoBackgroundTranslationCsvImportService videoBackgroundTranslationCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -45,6 +47,15 @@ public class VideoCsvImportController {
     ) {
         BackgroundImportResult result = videoBackgroundCsvImportService.importBackgroundCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "문화 배경 CSV 적재 완료"));
+    }
+
+    // 문화 배경 번역 CSV 적재 (기계번역한 en/zh/ja 배경 설명, 다시 실행하면 새 값으로 바꿈)
+    @PostMapping("/background-translations")
+    public ResponseEntity<ApiResponse<TranslationImportResult>> importBackgroundTranslationCsv(
+            @RequestParam String path
+    ) {
+        TranslationImportResult result = videoBackgroundTranslationCsvImportService.importBackgroundTranslationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "문화 배경 번역 CSV 적재 완료"));
     }
 
     // 작품 번역 CSV 적재 (TMDB 에서 받은 en/zh/ja 제목·줄거리, 다시 실행하면 새 값으로 바꿈)
