@@ -44,6 +44,16 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
             """)
     List<SongCandidateRow> findAllCandidateRows();
 
+    // CSV music_id → content_id 짝 전체 (번역 적재용)
+    @Query("SELECT s.externalMusicId AS externalMusicId, s.content.contentId AS contentId FROM Song s")
+    List<MusicIdContentId> findAllMusicIdContentIds();
+
+    interface MusicIdContentId {
+        String getExternalMusicId();
+
+        Integer getContentId();
+    }
+
     // 곡이 하나라도 있는 아티스트 id 목록 (추천의 연결 여부 판정용)
     @Query("SELECT DISTINCT s.artist.artistId FROM Song s")
     List<Integer> findDistinctArtistIds();
