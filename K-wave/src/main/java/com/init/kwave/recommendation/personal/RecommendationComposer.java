@@ -23,6 +23,8 @@ public final class RecommendationComposer {
     public record RecommendedItem(RecommendationCandidate candidate, Reason reason, String genre, double score) {
     }
 
+    private static final double MAJOR_GENRE_RATIO = 0.5;
+
     private static final Comparator<RecommendationCandidate> BY_POPULARITY =
             Comparator.comparingDouble(RecommendationCandidate::popularity).reversed()
                     .thenComparing(RecommendationCandidate::contentId);
@@ -52,24 +54,26 @@ public final class RecommendationComposer {
                 Comparator.comparing((RecommendationCandidate c) -> scores.get(c.contentId())).reversed()
                         .thenComparing(RecommendationCandidate::contentId);
 
+        Map<Integer, Set<String>> majors = new HashMap<>();
+        candidates.forEach(c -> majors.put(c.contentId(), majorGenres(c)));
+
         Set<Integer> used = new HashSet<>();
         Map<String, List<RecommendedItem>> buckets = new LinkedHashMap<>();
 
-        // 1) 장르 자리: 후보를 자기에게 가장 크게 겹치는 취향 장르에 배정하고, 장르 안에서 점수순으로 채운다
+        // 1) 장르 자리: 비율 큰 장르부터, 그 장르를 주 장르로 가진 후보 중 점수순으로 채운다.
+        // (가장 크게 겹치는 장르 하나에만 배정하면 거의 모두가 가진 장르(K-Pop 등)로 몰려 작은 장르가 비어 버린다)
         Set<String> slotGenres = allocation.genreSlots().keySet();
-        Map<String, List<RecommendationCandidate>> byGenre = new HashMap<>();
-        for (RecommendationCandidate c : candidates) {
-            String genre = primaryGenre(c, taste, slotGenres);
-            if (genre != null) {
-                byGenre.computeIfAbsent(genre, k -> new ArrayList<>()).add(c);
-            }
-        }
         allocation.genreSlots().forEach((genre, slots) -> {
-            List<RecommendedItem> bucket = buckets.computeIfAbsent(genre, k -> new ArrayList<>());
-            byGenre.getOrDefault(genre, List.of()).stream().sorted(byScore).limit(slots).forEach(c -> {
-                used.add(c.contentId());
-                bucket.add(new RecommendedItem(c, Reason.TASTE, genre, scores.get(c.contentId())));
-            });
+            List<RecommendedItem> bucket = new ArrayList<>();
+            candidates.stream()
+                    .filter(c -> !used.contains(c.contentId()) && majors.get(c.contentId()).contains(genre))
+                    .sorted(byScore)
+                    .limit(slots)
+                    .forEach(c -> {
+                        used.add(c.contentId());
+                        bucket.add(new RecommendedItem(c, Reason.TASTE, genre, scores.get(c.contentId())));
+                    });
+            buckets.put(genre, bucket);
         });
 
         // 장르 후보가 모자라 빈 자리는 취향이 조금이라도 겹치는 나머지 후보로 점수순 보충
@@ -88,10 +92,11 @@ public final class RecommendationComposer {
                     });
         }
 
-        // 2) 탐색 자리: 취향과 안 겹치는 장르의 인기작. 모자라면 남은 후보의 인기작으로 채운다
+        // 2) 탐색 자리: 주 장르가 취향 장르와 하나도 안 겹치는 후보의 인기작. 모자라면 남은 후보의 인기작으로 채운다
         List<RecommendedItem> explore = new ArrayList<>();
         candidates.stream()
-                .filter(c -> !used.contains(c.contentId()) && match(c, taste) == 0 && !c.genres().isEmpty())
+                .filter(c -> !used.contains(c.contentId()) && !c.genres().isEmpty()
+                        && majors.get(c.contentId()).stream().noneMatch(slotGenres::contains))
                 .sorted(BY_POPULARITY)
                 .limit(allocation.exploreSlots())
                 .forEach(c -> {
@@ -107,9 +112,17 @@ public final class RecommendationComposer {
                     explore.add(new RecommendedItem(c, Reason.POPULAR, null, scores.get(c.contentId())));
                 });
 
-        List<List<RecommendedItem>> lists = new ArrayList<>(buckets.values());
+        // 섞을 때는 목표 자리 수를 비율로 쓴다 (보충으로 목표보다 많이 찬 장르는 실제 개수).
+        // 후보가 적은 장르가 있어도 앞 페이지의 취향:탐색 비율이 무너지지 않게 하려는 것
+        List<List<RecommendedItem>> lists = new ArrayList<>();
+        List<Integer> targets = new ArrayList<>();
+        buckets.forEach((genre, bucket) -> {
+            lists.add(bucket);
+            targets.add(Math.max(allocation.genreSlots().getOrDefault(genre, 0), bucket.size()));
+        });
         lists.add(explore);
-        return interleave(lists);
+        targets.add(allocation.exploreSlots());
+        return interleave(lists, targets);
     }
 
     // 점수 = 취향 일치(가장 큰 취향 장르를 1로 맞춤) + 평점 신뢰도 + 최신성
@@ -125,6 +138,18 @@ public final class RecommendationComposer {
             sum += taste.getOrDefault(e.getKey(), 0.0) * e.getValue();
         }
         return sum;
+    }
+
+    // 후보의 주 장르: 가장 큰 비중의 절반 이상인 장르들. 곡은 대표 장르 근처만, 영상·아티스트는 붙은 장르 전부
+    static Set<String> majorGenres(RecommendationCandidate c) {
+        double max = c.genres().values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        Set<String> majors = new HashSet<>();
+        c.genres().forEach((genre, weight) -> {
+            if (max > 0 && weight >= max * MAJOR_GENRE_RATIO) {
+                majors.add(genre);
+            }
+        });
+        return majors;
     }
 
     // 주어진 장르 중 이 후보와 취향이 가장 크게 겹치는 장르. 없으면 null
@@ -144,26 +169,32 @@ public final class RecommendationComposer {
         return best;
     }
 
-    // 묶음 크기 비율대로 고르게 섞는다 (6:2:2 면 앞 10개 안에서도 6:2:2 에 가깝게). smooth weighted round-robin
-    static List<RecommendedItem> interleave(List<List<RecommendedItem>> lists) {
+    // 목표 비율대로 고르게 섞는다 (6:2:2 면 앞 10개 안에서도 6:2:2 에 가깝게). smooth weighted round-robin.
+    // 다 쓴 묶음은 빠지고 남은 묶음끼리 비율을 유지한다
+    static List<RecommendedItem> interleave(List<List<RecommendedItem>> lists, List<Integer> targets) {
         int n = lists.size();
-        int total = lists.stream().mapToInt(List::size).sum();
+        int size = lists.stream().mapToInt(List::size).sum();
         int[] current = new int[n];
         int[] next = new int[n];
-        List<RecommendedItem> result = new ArrayList<>(total);
-        for (int step = 0; step < total; step++) {
+        List<RecommendedItem> result = new ArrayList<>(size);
+        while (result.size() < size) {
             int pick = -1;
+            int activeTotal = 0;
             for (int i = 0; i < n; i++) {
-                int weight = lists.get(i).size();
-                if (weight == 0) {
+                int weight = targets.get(i);
+                if (next[i] >= lists.get(i).size() || weight <= 0) {
                     continue;
                 }
                 current[i] += weight;
+                activeTotal += weight;
                 if (pick < 0 || current[i] > current[pick]) {
                     pick = i;
                 }
             }
-            current[pick] -= total;
+            if (pick < 0) {
+                break;
+            }
+            current[pick] -= activeTotal;
             result.add(lists.get(pick).get(next[pick]++));
         }
         return result;
