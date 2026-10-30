@@ -47,4 +47,9 @@ public class VideoCulturalBackground {
         this.language = language;
         this.backgroundText = backgroundText;
     }
+
+    // 번역 데이터를 다시 적재할 때 배경 설명을 새 값으로 바꾼다
+    public void changeText(String backgroundText) {
+        this.backgroundText = backgroundText;
+    }
 }
