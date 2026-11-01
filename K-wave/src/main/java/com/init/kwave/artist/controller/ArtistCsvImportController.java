@@ -2,6 +2,8 @@ package com.init.kwave.artist.controller;
 
 import com.init.kwave.artist.dto.ArtistBulkImportResult;
 import com.init.kwave.artist.service.ArtistCsvImportService;
+import com.init.kwave.artist.service.ArtistNameTranslationCsvImportService;
+import com.init.kwave.content.dto.TitleTranslationImportResult;
 import com.init.kwave.common.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +20,7 @@ import java.nio.file.Path;
 public class ArtistCsvImportController {
 
     private final ArtistCsvImportService artistCsvImportService;
+    private final ArtistNameTranslationCsvImportService artistNameTranslationCsvImportService;
 
     @PostMapping
     public ResponseEntity<String> importArtist(
@@ -34,5 +37,14 @@ public class ArtistCsvImportController {
     ) {
         ArtistBulkImportResult result = artistCsvImportService.importAllArtistCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "Artist CSV 전체 적재 완료"));
+    }
+
+    // 아티스트 이름 번역(en/zh/ja) 적재 (k_artist_name_translation.csv, 아티스트 적재 이후에 호출)
+    @PostMapping("/translations")
+    public ResponseEntity<ApiResponse<TitleTranslationImportResult>> importArtistNameTranslationCsv(
+            @RequestParam String path
+    ) {
+        TitleTranslationImportResult result = artistNameTranslationCsvImportService.importTranslationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "아티스트 이름 번역 CSV 적재 완료"));
     }
 }
