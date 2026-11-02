@@ -1,10 +1,12 @@
 package com.init.kwave.song.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.content.dto.PopularityImportResult;
 import com.init.kwave.song.dto.SongBulkImportResult;
 import com.init.kwave.song.dto.SongGenreImportResult;
 import com.init.kwave.song.service.SongCsvImportService;
 import com.init.kwave.song.service.SongGenreCsvImportService;
+import com.init.kwave.song.service.SongPopularityCsvImportService;
 import com.init.kwave.song.service.SongTranslationCsvImportService;
 import com.init.kwave.content.dto.TitleTranslationImportResult;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ public class SongCsvImportController {
     private final SongCsvImportService songCsvImportService;
     private final SongGenreCsvImportService songGenreCsvImportService;
     private final SongTranslationCsvImportService songTranslationCsvImportService;
+    private final SongPopularityCsvImportService songPopularityCsvImportService;
 
     @PostMapping
     public ResponseEntity<String> importSong(
@@ -55,5 +58,14 @@ public class SongCsvImportController {
     ) {
         TitleTranslationImportResult result = songTranslationCsvImportService.importTranslationCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "곡 제목 번역 CSV 적재 완료"));
+    }
+
+    // 곡 인기 지표 적재 (k_song_popularity.csv, Last.fm 청취자 수, 곡 적재 이후에 호출. CSV 에 없는 곡은 비움)
+    @PostMapping("/popularity")
+    public ResponseEntity<ApiResponse<PopularityImportResult>> importSongPopularityCsv(
+            @RequestParam String path
+    ) {
+        PopularityImportResult result = songPopularityCsvImportService.importPopularityCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "곡 인기 지표 CSV 적재 완료"));
     }
 }
