@@ -120,12 +120,14 @@ public class VideoController {
     @GetMapping("/{contentId}/osts")
     public ResponseEntity<ApiResponse<Page<OstResponse>>> getVideoOsts(
             @PathVariable Integer contentId,
+            @RequestParam(required = false) String lang,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         int pageSize = clampSize(size, "size");
         validatePage(page, pageSize);
-        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideoOsts(contentId, PageRequest.of(page, pageSize))));
+        return ResponseEntity.ok(ApiResponse.ok(videoService.getVideoOsts(
+                contentId, PageRequest.of(page, pageSize), VideoRequestParams.language(lang))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다
