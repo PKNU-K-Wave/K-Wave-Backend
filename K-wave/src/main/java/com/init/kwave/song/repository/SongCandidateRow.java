@@ -10,6 +10,8 @@ public record SongCandidateRow(
         String genreMain,
         Map<String, Double> genreScores,
         LocalDate releaseDate,
-        Boolean isTitleTrack
+        Boolean isTitleTrack,
+        // Last.fm 청취자 수 (못 찾으면 null)
+        Integer lastfmListeners
 ) {
 }

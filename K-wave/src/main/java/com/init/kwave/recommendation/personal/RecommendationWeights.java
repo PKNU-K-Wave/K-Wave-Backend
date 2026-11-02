@@ -32,8 +32,12 @@ public final class RecommendationWeights {
 
     // 점수 = 취향 일치 + 평점 신뢰도 + 최신성
     public static final DomainWeights VIDEO = new DomainWeights(0.7, 0.2, 0.1);
-    // 곡·아티스트는 평점 데이터가 없다
-    public static final DomainWeights MUSIC = new DomainWeights(0.9, 0.0, 0.1);
+    // 곡·아티스트는 평점이 없어 평점 신뢰도 자리에 인기 점수(Last.fm 청취자 수)를 쓴다.
+    // 같은 장르 안에서 대표곡이 청취자 몇 명짜리 수록곡보다 앞에 오게 한다
+    public static final DomainWeights MUSIC = new DomainWeights(0.7, 0.2, 0.1);
+
+    // Last.fm 에서 찾지 못한 곡의 인기 점수. 타이틀곡이면 이만큼, 아니면 0
+    public static final double UNMATCHED_TITLE_TRACK_POPULARITY = 0.1;
 
     public record DomainWeights(double taste, double quality, double recency) {
     }

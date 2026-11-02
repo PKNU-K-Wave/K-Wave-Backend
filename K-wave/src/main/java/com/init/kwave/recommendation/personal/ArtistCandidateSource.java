@@ -17,7 +17,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 아티스트 후보. 장르는 genres(쉼표 구분)를 같은 비중으로 나누고, 데뷔 연도로 최신성을 본다.
-// 인기 데이터가 없어 인기순은 임시로 "발표 곡 수(track_total) 많은 순" 으로 본다
+// 인기는 Last.fm 상위 5곡 평균 청취자 수를 로그로 0~1 에 맞춘 값이다 (못 찾으면 0)
 @Component
 @RequiredArgsConstructor
 public class ArtistCandidateSource implements CandidateSource {
@@ -33,19 +33,21 @@ public class ArtistCandidateSource implements CandidateSource {
     @Override
     public List<RecommendationCandidate> loadCandidates(RecommendationType type) {
         List<Artist> artists = artistRepository.findAll();
-        int maxTracks = artists.stream()
-                .map(Artist::getTrackTotal).filter(t -> t != null && t > 0)
-                .mapToInt(Integer::intValue).max().orElse(1);
+        int maxListeners = artists.stream()
+                .map(Artist::getLastfmListeners).filter(l -> l != null)
+                .mapToInt(Integer::intValue).max().orElse(0);
         int currentYear = LocalDate.now().getYear();
 
-        return artists.stream().map(a -> new RecommendationCandidate(
-                a.getContent().getContentId(),
-                RecommendationCandidate.evenGenres(splitGenres(a.getGenres())),
-                0,
-                RecommendationCandidate.recency(a.getDebutYear(), currentYear),
-                a.getTrackTotal() == null ? 0 : (double) a.getTrackTotal() / maxTracks,
-                null
-        )).toList();
+        return artists.stream().map(a -> {
+            double popularity = RecommendationCandidate.logScale(a.getLastfmListeners(), maxListeners);
+            return new RecommendationCandidate(
+                    a.getContent().getContentId(),
+                    RecommendationCandidate.evenGenres(splitGenres(a.getGenres())),
+                    popularity,
+                    RecommendationCandidate.recency(a.getDebutYear(), currentYear),
+                    popularity,
+                    null);
+        }).toList();
     }
 
     @Override
