@@ -72,6 +72,10 @@ public class Artist {
     @Column(name = "track_total")
     private Integer trackTotal;
 
+    // Last.fm 상위 5곡 평균 청취자 수 (인기 지표, 못 찾으면 null)
+    @Column(name = "lastfm_listeners")
+    private Integer lastfmListeners;
+
     @Builder
     public Artist(
             Content content,
@@ -105,5 +109,10 @@ public class Artist {
         this.description = description;
         this.fandomCulture = fandomCulture;
         this.trackTotal = trackTotal;
+    }
+
+    // k_artist_popularity.csv 로 인기 지표를 덮어쓴다. CSV 에 없는 아티스트는 null (재적재해도 결과가 같다)
+    public void updateLastfmListeners(Integer lastfmListeners) {
+        this.lastfmListeners = lastfmListeners;
     }
 }

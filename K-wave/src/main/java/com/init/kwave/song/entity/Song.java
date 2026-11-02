@@ -92,6 +92,10 @@ public class Song {
     @Column(name = "preview_url", length = 500)
     private String previewUrl;
 
+    // Last.fm 청취자 수 (인기 지표, 못 찾으면 null)
+    @Column(name = "lastfm_listeners")
+    private Integer lastfmListeners;
+
     @Builder
     public Song(
             Content content,
@@ -140,5 +144,10 @@ public class Song {
         this.genreScores = genreScores;
         this.moodMain = moodMain;
         this.moodScores = moodScores;
+    }
+
+    // k_song_popularity.csv 로 인기 지표를 덮어쓴다. CSV 에 없는 곡은 null (재적재해도 결과가 같다)
+    public void updateLastfmListeners(Integer lastfmListeners) {
+        this.lastfmListeners = lastfmListeners;
     }
 }
