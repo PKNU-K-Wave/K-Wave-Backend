@@ -93,20 +93,21 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/13 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/13 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/13 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/13 출연 순서"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/13 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/13 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv "7/13 OST"            osts            K-Pop/k_ost.csv
-import_csv "8/13 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
-import_csv_if_exists "9/13 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
-import_csv_if_exists "10/13 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
-import_csv_if_exists "11/13 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
-import_csv_if_exists "12/13 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
+import_csv "1/14 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/14 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/14 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/14 출연 순서"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/14 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/14 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv "7/14 OST"            osts            K-Pop/k_ost.csv
+import_csv "8/14 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv_if_exists "9/14 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
+import_csv_if_exists "10/14 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
+import_csv_if_exists "11/14 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
+import_csv_if_exists "12/14 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
+import_csv_if_exists "13/14 아티스트 소개·팬덤 번역(en/zh/ja)" artists/description-translations K-Pop/k_artist_translation.csv
 
-echo "[13/13 CO_STAR 관계] relations/co-star"
+echo "[14/14 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 echo
