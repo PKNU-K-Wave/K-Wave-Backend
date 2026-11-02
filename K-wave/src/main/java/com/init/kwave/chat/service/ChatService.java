@@ -80,8 +80,8 @@ public class ChatService {
         for (RecommendationResponse item : results.stream().limit(3).toList()) {
             Object detail = switch (item.contentType()) {
                 case "movie", "drama" -> videos.getVideo(item.contentId(), language);
-                case "song" -> songs.getSong(item.domainId());
-                case "idol" -> artists.getArtist(item.domainId());
+                case "song" -> songs.getSong(item.domainId(), language);
+                case "idol" -> artists.getArtist(item.domainId(), language);
                 default -> Map.of();
             };
             if (detail != null) details.put(item.id(), detail);
@@ -117,15 +117,15 @@ public class ChatService {
             matches.put(item.id(), item);
         } else if ("idol".equals(type)) {
             if (id == null || id <= 0) throw new IllegalArgumentException("A valid artistId is required.");
-            var artist = artists.getArtist(id);
+            var artist = artists.getArtist(id, language);
             details.put("artist", artist);
             details.put("members", Boolean.TRUE.equals(artist.isGroup()) ? artists.getMembers(id) : List.of());
-            details.put("songs", artists.getSongs(id));
+            details.put("songs", artists.getSongs(id, language));
             var item = new RecommendationResponse("artist-" + id, "idol", id, artist.contentId(), artist.name(), "K-POP artist", artist.repImgUrl(), List.of(), "", 100, List.of("Current artist"));
             matches.put(item.id(), item);
         } else if ("song".equals(type)) {
             if (id == null || id <= 0) throw new IllegalArgumentException("A valid songId is required.");
-            var song = songs.getSong(id);
+            var song = songs.getSong(id, language);
             details.put("song", song);
             var item = new RecommendationResponse("song-" + id, "song", id, song.contentId(), song.title(), song.artistName(), song.albumImgUrl(), List.of(), "", 100, List.of("Current song"));
             matches.put(item.id(), item);
