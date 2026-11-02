@@ -1,8 +1,10 @@
 package com.init.kwave.artist.controller;
 
 import com.init.kwave.artist.dto.ArtistBulkImportResult;
+import com.init.kwave.artist.dto.ArtistTranslationImportResult;
 import com.init.kwave.artist.service.ArtistCsvImportService;
 import com.init.kwave.artist.service.ArtistNameTranslationCsvImportService;
+import com.init.kwave.artist.service.ArtistTranslationCsvImportService;
 import com.init.kwave.content.dto.TitleTranslationImportResult;
 import com.init.kwave.common.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ public class ArtistCsvImportController {
 
     private final ArtistCsvImportService artistCsvImportService;
     private final ArtistNameTranslationCsvImportService artistNameTranslationCsvImportService;
+    private final ArtistTranslationCsvImportService artistTranslationCsvImportService;
 
     @PostMapping
     public ResponseEntity<String> importArtist(
@@ -46,5 +49,14 @@ public class ArtistCsvImportController {
     ) {
         TitleTranslationImportResult result = artistNameTranslationCsvImportService.importTranslationCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "아티스트 이름 번역 CSV 적재 완료"));
+    }
+
+    // 아티스트 소개·팬덤 번역(en/zh/ja) 적재 (k_artist_translation.csv, AI 번역, 아티스트 적재 이후에 호출)
+    @PostMapping("/description-translations")
+    public ResponseEntity<ApiResponse<ArtistTranslationImportResult>> importArtistTranslationCsv(
+            @RequestParam String path
+    ) {
+        ArtistTranslationImportResult result = artistTranslationCsvImportService.importTranslationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "아티스트 소개·팬덤 번역 CSV 적재 완료"));
     }
 }
