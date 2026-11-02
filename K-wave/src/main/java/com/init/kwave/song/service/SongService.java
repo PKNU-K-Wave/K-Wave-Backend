@@ -1,5 +1,6 @@
 package com.init.kwave.song.service;
 
+import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
@@ -9,25 +10,32 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SongService {
 
     private final SongRepository songRepository;
+    private final TranslatedTitleLoader translatedTitleLoader;
 
-    /** 곡 목록을 페이지 단위로 조회한다 **/
-    public Page<SongResponse> getSongs(Pageable pageable) {
-        return songRepository.findAll(pageable)
-                .map(SongResponse::from);
+    /** 곡 목록을 페이지 단위로 조회한다 (제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
+    public Page<SongResponse> getSongs(Pageable pageable, String language) {
+        Page<Song> songs = songRepository.findAll(pageable);
+        Map<Integer, String> titles =
+                translatedTitleLoader.titles(SongResponse.titleContentIds(songs.getContent()), language);
+        return songs.map(song -> SongResponse.from(song, titles, language));
     }
 
     /** 노래 상세 조회 **/
-    public SongResponse getSong(Integer songId) {
+    public SongResponse getSong(Integer songId, String language) {
 
         Song song = songRepository.findById(songId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 노래입니다."));
 
-        return SongResponse.from(song);
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(List.of(song)), language);
+        return SongResponse.from(song, titles, language);
     }
 }

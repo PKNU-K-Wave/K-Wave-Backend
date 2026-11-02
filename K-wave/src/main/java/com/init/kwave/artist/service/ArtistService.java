@@ -3,9 +3,14 @@ package com.init.kwave.artist.service;
 import com.init.kwave.artist.dto.ArtistResponse;
 import com.init.kwave.artist.dto.MemberResponse;
 import com.init.kwave.artist.entity.Artist;
+import com.init.kwave.artist.entity.ArtistTranslation;
 import com.init.kwave.artist.repository.ArtistRepository;
+import com.init.kwave.artist.repository.ArtistTranslationRepository;
 import com.init.kwave.artist.repository.MemberRepository;
+import com.init.kwave.common.util.SupportedLanguage;
+import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.dto.SongResponse;
+import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -14,6 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -23,20 +31,29 @@ public class ArtistService {
     private final ArtistRepository artistRepository;
     private final MemberRepository memberRepository;
     private final SongRepository songRepository;
+    private final ArtistTranslationRepository artistTranslationRepository;
+    private final TranslatedTitleLoader translatedTitleLoader;
 
-    /** 아티스트 목록을 페이지 단위로 조회한다 **/
-    public Page<ArtistResponse> getArtists(Pageable pageable) {
-        return artistRepository.findAll(pageable)
-                .map(ArtistResponse::from);
+    /** 아티스트 목록을 페이지 단위로 조회한다 (이름·소개·팬덤은 요청 언어, 번역이 없으면 한국어) **/
+    public Page<ArtistResponse> getArtists(Pageable pageable, String language) {
+        Page<Artist> artists = artistRepository.findAll(pageable);
+        Map<Integer, String> names = translatedTitleLoader.titles(
+                artists.getContent().stream().map(a -> a.getContent().getContentId()).toList(), language);
+        Map<Integer, ArtistTranslation> translations = loadTranslations(
+                artists.getContent().stream().map(Artist::getArtistId).toList(), language);
+        return artists.map(artist -> ArtistResponse.from(artist,
+                names.get(artist.getContent().getContentId()), translations.get(artist.getArtistId()), language));
     }
 
     /** 아티스트 상세 조회 **/
-    public ArtistResponse getArtist(Integer artistId) {
+    public ArtistResponse getArtist(Integer artistId, String language) {
 
         Artist artist = artistRepository.findById(artistId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
 
-        return ArtistResponse.from(artist);
+        Integer contentId = artist.getContent().getContentId();
+        String name = translatedTitleLoader.titles(List.of(contentId), language).get(contentId);
+        return ArtistResponse.from(artist, name, loadTranslations(List.of(artistId), language).get(artistId), language);
     }
 
     /** 아티스트의 멤버 목록 조회 **/
@@ -57,10 +74,20 @@ public class ArtistService {
     }
 
     /** 특정 아티스트의 대표곡 목록 조회 **/
-    public List<SongResponse> getSongs(Integer artistId) {
-        return songRepository.findByArtistArtistId(artistId)
-                .stream()
-                .map(SongResponse::from)
+    public List<SongResponse> getSongs(Integer artistId, String language) {
+        List<Song> songs = songRepository.findByArtistArtistId(artistId);
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(songs), language);
+        return songs.stream()
+                .map(song -> SongResponse.from(song, titles, language))
                 .toList();
+    }
+
+    // 요청 언어의 소개·팬덤 번역을 artistId 별로 모은다. 한국어 요청이면 원문을 쓰므로 비어 있다
+    private Map<Integer, ArtistTranslation> loadTranslations(List<Integer> artistIds, String language) {
+        if (artistIds.isEmpty() || SupportedLanguage.KOREAN.equals(language)) {
+            return Map.of();
+        }
+        return artistTranslationRepository.findByArtistIdInAndLanguage(artistIds, language).stream()
+                .collect(Collectors.toMap(ArtistTranslation::getArtistId, Function.identity()));
     }
 }

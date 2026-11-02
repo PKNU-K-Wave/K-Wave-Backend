@@ -1,6 +1,7 @@
 package com.init.kwave.song.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.service.SongService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,6 +29,8 @@ public class SongV1Controller {
     private static final int MAX_PAGE_SIZE = 50;
     private static final long MAX_OFFSET = 10_000;
     private static final String DEFAULT_SORT = "releaseDate";
+    // lang 을 안 보내면 영상 API 와 같이 영어로 응답한다
+    private static final String DEFAULT_LANGUAGE = "en";
     // 대소문자를 무시하고 받은 정렬 이름을 실제 필드 이름으로 바꾼다
     private static final Map<String, String> SORTS = Map.of(
             "releasedate", "releaseDate",
@@ -41,17 +44,21 @@ public class SongV1Controller {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String direction
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
-        return ResponseEntity.ok(ApiResponse.ok(songService.getSongs(pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(songService.getSongs(pageable, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{songId}")
-    public ResponseEntity<ApiResponse<SongResponse>> getSong(@PathVariable Integer songId) {
-        return ResponseEntity.ok(ApiResponse.ok(songService.getSong(songId)));
+    public ResponseEntity<ApiResponse<SongResponse>> getSong(
+            @PathVariable Integer songId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(songService.getSong(songId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다

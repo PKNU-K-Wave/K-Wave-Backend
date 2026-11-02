@@ -28,6 +28,8 @@ import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.repository.VideoSpecifications;
+import com.init.kwave.song.dto.SongResponse;
+import com.init.kwave.song.entity.Song;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -200,7 +202,7 @@ public class VideoService {
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
         ContentTranslation translation = findTranslation(contentId, language);
 
-        Page<OstResponse> osts = loadOsts(contentId, PageRequest.of(0, MAX_OSTS));
+        Page<OstResponse> osts = loadOsts(contentId, PageRequest.of(0, MAX_OSTS), language);
         Page<RelatedContentResponse> related =
                 relatedVideoService.getRelated(contentId, language, PageRequest.of(0, DETAIL_RELATED_SIZE));
 
@@ -240,24 +242,34 @@ public class VideoService {
     }
 
     // 영상의 OST 곡 전체를 발매일 오름차순으로 페이지 조회한다. 없는 영상이면 404
-    public Page<OstResponse> getVideoOsts(Integer contentId, Pageable pageable) {
+    public Page<OstResponse> getVideoOsts(Integer contentId, Pageable pageable, String language) {
         if (!videoRepository.existsById(contentId)) {
             throw new EntityNotFoundException("Video not found: " + contentId);
         }
-        return loadOsts(contentId, pageable);
+        return loadOsts(contentId, pageable, language);
     }
 
-    // 영상에 연결된 OST 곡을 발매일 오름차순으로 한 페이지 조회한다 (전체 곡 수는 totalElements)
-    private Page<OstResponse> loadOsts(Integer contentId, Pageable pageable) {
-        return videoOstRepository.findOstsByVideoContentId(contentId, pageable)
+    // 영상에 연결된 OST 곡을 발매일 오름차순으로 한 페이지 조회한다 (전체 곡 수는 totalElements).
+    // 곡 제목·가수 이름은 요청 언어 번역, 없으면 한국어 원문
+    private Page<OstResponse> loadOsts(Integer contentId, Pageable pageable, String language) {
+        Page<Song> songs = videoOstRepository.findOstsByVideoContentId(contentId, pageable);
+        Map<Integer, ContentTranslation> titles = videoBatchLoader.translations(
+                SongResponse.titleContentIds(songs.getContent()), language);
+        return songs
                 .map(song -> new OstResponse(
                         song.getSongId(),
                         song.getContent().getContentId(),
-                        song.getTitle(),
+                        translatedTitle(titles, song.getContent().getContentId(), song.getTitle()),
                         song.getArtist().getArtistId(),
-                        song.getArtist().getName(),
+                        translatedTitle(titles, song.getArtist().getContent().getContentId(), song.getArtist().getName()),
                         song.getAlbumImgUrl(),
                         song.getReleaseDate()));
+    }
+
+    // 번역 제목이 있으면 번역, 없으면 원문 (곡·아티스트는 한국어 번역 행이 없어 원문이 한국어)
+    private static String translatedTitle(Map<Integer, ContentTranslation> titles, Integer contentId, String original) {
+        ContentTranslation translation = titles.get(contentId);
+        return translation == null ? original : translation.getTitle();
     }
 
     private VideoSummaryResponse toSummaryResponse(

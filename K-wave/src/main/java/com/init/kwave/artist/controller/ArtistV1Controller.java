@@ -4,6 +4,7 @@ import com.init.kwave.artist.dto.ArtistResponse;
 import com.init.kwave.artist.dto.MemberResponse;
 import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.song.dto.SongResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,8 @@ public class ArtistV1Controller {
     private static final int MAX_PAGE_SIZE = 50;
     private static final long MAX_OFFSET = 10_000;
     private static final String DEFAULT_SORT = "debutYear";
+    // lang 을 안 보내면 영상 API 와 같이 영어로 응답한다
+    private static final String DEFAULT_LANGUAGE = "en";
     // 대소문자를 무시하고 받은 정렬 이름을 실제 필드 이름으로 바꾼다
     private static final Map<String, String> SORTS = Map.of(
             "debutyear", "debutYear",
@@ -44,17 +47,21 @@ public class ArtistV1Controller {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String direction
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(pageable, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{artistId}")
-    public ResponseEntity<ApiResponse<ArtistResponse>> getArtist(@PathVariable Integer artistId) {
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtist(artistId)));
+    public ResponseEntity<ApiResponse<ArtistResponse>> getArtist(
+            @PathVariable Integer artistId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtist(artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{artistId}/members")
@@ -63,8 +70,11 @@ public class ArtistV1Controller {
     }
 
     @GetMapping("/{artistId}/songs")
-    public ResponseEntity<ApiResponse<List<SongResponse>>> getSongs(@PathVariable Integer artistId) {
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getSongs(artistId)));
+    public ResponseEntity<ApiResponse<List<SongResponse>>> getSongs(
+            @PathVariable Integer artistId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getSongs(artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다

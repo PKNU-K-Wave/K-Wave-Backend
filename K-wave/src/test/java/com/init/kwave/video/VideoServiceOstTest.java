@@ -2,6 +2,7 @@ package com.init.kwave.video;
 
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.content.entity.Content;
+import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.entity.Subcategory;
 import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
@@ -34,6 +35,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +49,7 @@ import static org.mockito.Mockito.when;
 class VideoServiceOstTest {
 
     private static final int VIDEO_ID = 7;
+    private static final int ARTIST_CONTENT_ID = 80;
 
     @Mock
     private VideoRepository videoRepository;
@@ -114,6 +117,21 @@ class VideoServiceOstTest {
     }
 
     @Test
+    void OST_곡_제목과_가수_이름은_요청_언어_번역으로_돌려준다() {
+        Song song = song(1, 70, "지금 만나러 갈게", 5, "god", LocalDate.of(2020, 9, 7));
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(song)));
+        when(videoBatchLoader.translations(List.of(70, ARTIST_CONTENT_ID), "en")).thenReturn(Map.of(
+                70, ContentTranslation.builder().contentId(70).language("en").title("I'll Go to You").build(),
+                ARTIST_CONTENT_ID, ContentTranslation.builder().contentId(ARTIST_CONTENT_ID).language("en").title("g.o.d").build()));
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "en");
+
+        assertThat(response.osts()).containsExactly(
+                new OstResponse(1, 70, "I'll Go to You", 5, "g.o.d", "img.jpg", LocalDate.of(2020, 9, 7)));
+    }
+
+    @Test
     void OST가_없으면_빈_목록을_돌려준다() {
         when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
                 .thenReturn(org.springframework.data.domain.Page.empty());
@@ -139,7 +157,10 @@ class VideoServiceOstTest {
     private Song song(int songId, int contentId, String title, int artistId, String artistName, LocalDate releaseDate) {
         Content songContent = mock(Content.class);
         when(songContent.getContentId()).thenReturn(contentId);
+        Content artistContent = mock(Content.class);
+        when(artistContent.getContentId()).thenReturn(ARTIST_CONTENT_ID);
         Artist artist = mock(Artist.class);
+        when(artist.getContent()).thenReturn(artistContent);
         when(artist.getArtistId()).thenReturn(artistId);
         when(artist.getName()).thenReturn(artistName);
         Song song = mock(Song.class);

@@ -1,13 +1,20 @@
 package com.init.kwave.song.dto;
 
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.song.entity.Song;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 public record SongResponse(
         Integer songId,
         Integer contentId,
         String title,
+        // 실제로 보여 준 제목의 언어. 번역이 없어 한국어로 대신 보여 주면 ko
+        String resolvedLanguage,
         String albumImgUrl,
         LocalDate releaseDate,
         String featuring,
@@ -25,16 +32,19 @@ public record SongResponse(
         Boolean isTitleTrack,
         String previewUrl
 ) {
-    public static SongResponse from(Song song) {
+    // titles 는 곡·아티스트 contentId 별 요청 언어 번역 제목 (titleContentIds 로 모은 것). 없으면 한국어 원문을 쓴다
+    public static SongResponse from(Song song, Map<Integer, String> titles, String language) {
+        String translatedTitle = titles.get(song.getContent().getContentId());
         return new SongResponse(
                 song.getSongId(),
                 song.getContent().getContentId(),
-                song.getTitle(),
+                translatedTitle == null ? song.getTitle() : translatedTitle,
+                translatedTitle == null ? SupportedLanguage.KOREAN : language,
                 song.getAlbumImgUrl(),
                 song.getReleaseDate(),
                 song.getFeaturing(),
                 song.getArtist().getArtistId(),
-                song.getArtist().getName(),
+                titles.getOrDefault(song.getArtist().getContent().getContentId(), song.getArtist().getName()),
                 song.getItunesTrackId(),
                 song.getGenre(),
                 song.getGenreMain(),
@@ -47,5 +57,12 @@ public record SongResponse(
                 song.getIsTitleTrack(),
                 song.getPreviewUrl()
         );
+    }
+
+    // 번역 제목을 찾아야 하는 contentId (곡과 그 아티스트)
+    public static List<Integer> titleContentIds(Collection<Song> songs) {
+        return songs.stream()
+                .flatMap(song -> Stream.of(song.getContent().getContentId(), song.getArtist().getContent().getContentId()))
+                .toList();
     }
 }
