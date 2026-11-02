@@ -1,10 +1,11 @@
 """iTunes 국가별 스토어에서 곡 제목·아티스트 이름의 공식 en/zh/ja 표기를 받아 번역 CSV 로 저장한다.
 
 사용법:
-    python scripts/fetch_itunes_translations.py <K-Wave-Data 폴더> [songs|artists]
+    python scripts/fetch_itunes_translations.py <K-Wave-Data 폴더> [songs|artists|fill]
 예시:
     python scripts/fetch_itunes_translations.py ../K-Wave-Data            (곡·아티스트 모두, 15~20분)
     python scripts/fetch_itunes_translations.py ../K-Wave-Data artists    (아티스트만)
+    python scripts/fetch_itunes_translations.py ../K-Wave-Data fill       (iTunes 조회 없이 기존 곡 번역 CSV 의 빈 언어만 채움)
 
 읽는 파일: K-Pop/k_music_final.csv, K-Pop/k_ost.csv, K-Pop/k_music_artist.csv, K-Pop/k_ost_artist.csv
 만드는 파일: K-Pop/k_song_translation.csv, K-Pop/k_artist_name_translation.csv
@@ -14,6 +15,10 @@
     - zh 는 중국 본토 스토어를 먼저 쓰고, 없으면 대만 스토어 표기를 간체로 바꿔 쓴다.
       (간체 변환에는 OpenCC 가 필요하다: pip install opencc-python-reimplemented. 없으면 본토 스토어만 쓴다)
     - 스토어 표기에 한글이 남아 있거나 표기가 없으면 그 언어 행을 만들지 않는다 (백엔드가 한국어로 대신 보여 준다).
+    - 스토어에 없는 곡 제목은 다음 순서로 채운다.
+        1) 원제에 한글이 없으면 원제를 그대로 쓴다 (원래 영어 제목인 곡이 "번역 준비 중"으로 보이지 않게)
+        2) en 이 없으면 데이터의 공식 영문 제목(title_en) → 일본·중국 스토어의 로마자 제목
+        3) ja·zh 가 없으면 영어 공식 제목 (일본·중국 음원 사이트도 K-pop 곡을 영어 제목으로 많이 올린다)
     - 아티스트 이름은 데이터의 공식 영문 활동명(artist_name_en) → 원래 이름이 이미 로마자면 그 이름 → iTunes 표기 순으로 쓴다.
       iTunes 아티스트 ID 가 다른 아티스트를 가리키거나(Epik High → LEEHI) 합작 아티스트는 첫 사람 이름만 주는 경우가 있고,
       일본·중국 스토어도 현지 표기 대신 영문 이름을 주기 때문에 iTunes 는 마지막 수단으로만 쓴다. 세 언어 모두 같은 이름이다.
@@ -36,6 +41,10 @@ REQUEST_INTERVAL_SECONDS = 3.2
 MAX_ATTEMPTS = 4
 HANGUL = re.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]")
 KANA = re.compile("[぀-ヿ]")
+# 한글·가나·한자·전각 문자. 하나도 없으면 로마자 제목으로 본다
+NON_LATIN = re.compile("[가-힣ㄱ-ㅎㅏ-ㅣ぀-ヿ㐀-鿿＀-￯]")
+# 스토어에 없는 언어를 채울 때 쓰는 출처. fill 을 다시 돌리면 이 행들은 지우고 새로 채운다
+FILLED_SOURCES = {"original", "title_en", "official_en"}
 
 # 언어별로 볼 스토어 순서. 대만 스토어 표기는 간체로 바꿔 쓴다
 STORES = {
@@ -56,7 +65,7 @@ except ImportError:
 
 
 def main():
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("songs", "artists")):
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("songs", "artists", "fill")):
         print(__doc__, file=sys.stderr)
         sys.exit(1)
     data_dir = os.path.join(sys.argv[1], "K-Pop")
@@ -67,9 +76,17 @@ def main():
             print("OpenCC 가 없어 중국어는 본토 스토어만 씁니다 (pip install opencc-python-reimplemented).", file=sys.stderr)
         songs = read_songs(data_dir)
         song_names = fetch_names([i for i, _ in songs], "track", "trackId", "trackName")
-        song_rows = to_rows(songs, song_names)
+        song_rows = fill_song_gaps(to_rows(songs, song_names), read_song_titles(data_dir))
         write_rows(os.path.join(data_dir, "k_song_translation.csv"), SONG_HEADER, song_rows)
         print_summary("곡", len(songs), song_rows)
+
+    if target == "fill":
+        path = os.path.join(data_dir, "k_song_translation.csv")
+        store_rows = [[row[h] for h in SONG_HEADER] for row in read_csv(path) if row["source"] not in FILLED_SOURCES]
+        titles = read_song_titles(data_dir)
+        song_rows = fill_song_gaps(store_rows, titles)
+        write_rows(path, SONG_HEADER, song_rows)
+        print_summary("곡", len(titles), song_rows)
 
     if target in ("all", "artists"):
         artists, known_names = read_artists(data_dir)
@@ -108,6 +125,17 @@ def read_artists(data_dir):
                     known_names[artist_id] = (value, column)
                     break
     return artists, known_names
+
+
+# {music_id: (원제, 공식 영문 제목)}. 일반 곡 + OST, 같은 music_id 는 처음 것만
+def read_song_titles(data_dir):
+    titles = {}
+    for name in ("k_music_final.csv", "k_ost.csv"):
+        for row in read_csv(os.path.join(data_dir, name)):
+            music_id = row["music_id"].strip()
+            if music_id and music_id not in titles:
+                titles[music_id] = (row["title"].strip(), (row.get("title_en") or "").strip())
+    return titles
 
 
 def read_csv(path):
@@ -159,6 +187,38 @@ def to_rows(targets, names):
             if value is not None:
                 rows.append([target_id, language, value, source])
     return rows
+
+
+# 스토어 표기 행에 빈 언어를 채워 곡 순서·언어 순서(en, ja, zh)로 다시 정렬한다
+def fill_song_gaps(store_rows, titles):
+    by_song = {}
+    for music_id, language, title, source in store_rows:
+        by_song.setdefault(music_id, {})[language] = (title, source)
+
+    rows = []
+    for music_id, (original, title_en) in titles.items():
+        found = by_song.get(music_id, {})
+        filled = dict(found)
+        for language in STORES:
+            if language not in filled and original and not HANGUL.search(original):
+                filled[language] = (original, "original")
+        if "en" not in filled:
+            filled["en"] = english_title(title_en, found)
+        for language in ("ja", "zh"):
+            if language not in filled and filled["en"] is not None:
+                filled[language] = (filled["en"][0], "official_en")
+        rows.extend([music_id, language, *filled[language]] for language in STORES if filled.get(language))
+    return rows
+
+
+# 공식 영문 제목(title_en) → 일본·중국 스토어의 로마자 제목 순으로 영어 제목을 고른다. 없으면 None
+def english_title(title_en, found):
+    if title_en and not HANGUL.search(title_en):
+        return title_en, "title_en"
+    for language in ("ja", "zh"):
+        if language in found and not NON_LATIN.search(found[language][0]):
+            return found[language]
+    return None
 
 
 # 아티스트마다 데이터의 로마자 이름 → 미국 스토어 표기 순으로 골라 세 언어 모두 같은 이름으로 쓴다
