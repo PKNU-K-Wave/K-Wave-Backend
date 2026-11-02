@@ -2,6 +2,7 @@ package com.init.kwave.recommendation.personal;
 
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.artist.repository.ArtistRepository;
+import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.recommendation.dto.PersonalRecommendationResponse;
 import com.init.kwave.recommendation.personal.RecommendationComposer.RecommendedItem;
 import com.init.kwave.recommendation.personal.RecommendationWeights.DomainWeights;
@@ -22,6 +23,7 @@ import java.util.stream.Collectors;
 public class ArtistCandidateSource implements CandidateSource {
 
     private final ArtistRepository artistRepository;
+    private final TranslatedTitleLoader translatedTitleLoader;
 
     @Override
     public boolean supports(RecommendationType type) {
@@ -56,10 +58,14 @@ public class ArtistCandidateSource implements CandidateSource {
             List<RecommendedItem> items, RecommendationType type, String language) {
         Map<Integer, Artist> artists = artistRepository.findAll().stream()
                 .collect(Collectors.toMap(a -> a.getContent().getContentId(), Function.identity()));
+        // 아티스트 이름은 요청 언어 번역, 없으면 한국어 원문
+        Map<Integer, String> names = translatedTitleLoader.titles(
+                items.stream().map(i -> i.candidate().contentId()).toList(), language);
 
         return items.stream().map(item -> {
             Artist artist = artists.get(item.candidate().contentId());
-            return PersonalRecommendationResponse.of(item, type, artist.getName(), null,
+            String name = names.getOrDefault(item.candidate().contentId(), artist.getName());
+            return PersonalRecommendationResponse.of(item, type, name, null,
                     artist.getRepImgUrl(), splitGenres(artist.getGenres()));
         }).toList();
     }

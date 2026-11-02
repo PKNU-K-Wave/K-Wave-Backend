@@ -1,8 +1,10 @@
 package com.init.kwave.recommendation.personal;
 
+import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.recommendation.dto.PersonalRecommendationResponse;
 import com.init.kwave.recommendation.personal.RecommendationComposer.RecommendedItem;
 import com.init.kwave.recommendation.personal.RecommendationWeights.DomainWeights;
+import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import java.util.stream.Collectors;
 public class SongCandidateSource implements CandidateSource {
 
     private final SongRepository songRepository;
+    private final TranslatedTitleLoader translatedTitleLoader;
 
     @Override
     public boolean supports(RecommendationType type) {
@@ -59,12 +62,15 @@ public class SongCandidateSource implements CandidateSource {
         List<Integer> contentIds = items.stream().map(i -> i.candidate().contentId()).toList();
         Map<Integer, Song> songs = songRepository.findByContent_ContentIdIn(contentIds).stream()
                 .collect(Collectors.toMap(s -> s.getContent().getContentId(), Function.identity()));
+        // 곡 제목·가수 이름은 요청 언어 번역, 없으면 한국어 원문
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(songs.values()), language);
 
         return items.stream().map(item -> {
             Song song = songs.get(item.candidate().contentId());
             List<String> genres = song.getGenreMain() == null ? List.of() : List.of(song.getGenreMain());
-            return PersonalRecommendationResponse.of(item, type, song.getTitle(), song.getArtist().getName(),
-                    song.getAlbumImgUrl(), genres);
+            String title = titles.getOrDefault(song.getContent().getContentId(), song.getTitle());
+            String artistName = titles.getOrDefault(song.getArtist().getContent().getContentId(), song.getArtist().getName());
+            return PersonalRecommendationResponse.of(item, type, title, artistName, song.getAlbumImgUrl(), genres);
         }).toList();
     }
 }
