@@ -39,7 +39,8 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
     // 개인화 추천 후보용 곡 전체 (필요한 컬럼만)
     @Query("""
             SELECT new com.init.kwave.song.repository.SongCandidateRow(
-                s.content.contentId, s.artist.artistId, s.genreMain, s.genreScores, s.releaseDate, s.isTitleTrack)
+                s.content.contentId, s.artist.artistId, s.genreMain, s.genreScores, s.releaseDate, s.isTitleTrack,
+                s.lastfmListeners)
             FROM Song s
             """)
     List<SongCandidateRow> findAllCandidateRows();

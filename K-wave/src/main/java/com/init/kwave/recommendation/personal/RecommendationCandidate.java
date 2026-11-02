@@ -10,7 +10,7 @@ public record RecommendationCandidate(
         Integer contentId,
         // 장르별 비중, 합이 1 (장르가 없으면 비어 있음)
         Map<String, Double> genres,
-        // 평점 신뢰도 0~1 (평점이 없는 도메인은 0)
+        // 평점 신뢰도 0~1 (평점이 없는 곡·아티스트는 인기 점수)
         double quality,
         // 최신성 0~1
         double recency,
@@ -60,6 +60,14 @@ public record RecommendationCandidate(
 
     public static double recency(LocalDate date, int currentYear) {
         return recency(date == null ? null : date.getYear(), currentYear);
+    }
+
+    // 청취자 수처럼 차이가 수만 배인 값을 로그로 0~1 에 맞춘다 (최댓값 = 1). 값이 없으면 0
+    public static double logScale(Integer value, int max) {
+        if (value == null || value <= 0 || max <= 0) {
+            return 0;
+        }
+        return Math.min(1, Math.log10(1 + value) / Math.log10(1 + max));
     }
 
     // 투표가 적은 평점은 전체 평균 쪽으로 끌어내린 뒤 0~1 로 맞춘다 (10점 만점)
