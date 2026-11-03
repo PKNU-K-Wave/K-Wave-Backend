@@ -30,7 +30,9 @@ public record SongResponse(
         Integer trackPosition,
         Integer trackCount,
         Boolean isTitleTrack,
-        String previewUrl
+        String previewUrl,
+        // Last.fm 청취자 수 (못 찾은 곡은 null)
+        Integer lastfmListeners
 ) {
     // titles 는 곡·아티스트 contentId 별 요청 언어 번역 제목 (titleContentIds 로 모은 것). 없으면 한국어 원문을 쓴다
     public static SongResponse from(Song song, Map<Integer, String> titles, String language) {
@@ -55,7 +57,8 @@ public record SongResponse(
                 song.getTrackPosition(),
                 song.getTrackCount(),
                 song.getIsTitleTrack(),
-                song.getPreviewUrl()
+                song.getPreviewUrl(),
+                song.getLastfmListeners()
         );
     }
 

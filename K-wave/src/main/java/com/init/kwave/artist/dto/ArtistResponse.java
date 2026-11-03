@@ -21,7 +21,9 @@ public record ArtistResponse(
         String genres,
         String description,
         String fandomCulture,
-        Integer trackTotal
+        Integer trackTotal,
+        // Last.fm 상위 5곡 평균 청취자 수 (못 찾은 아티스트는 null)
+        Integer lastfmListeners
 ) {
     // translatedName 은 요청 언어 이름(content_translation), translation 은 요청 언어 소개·팬덤(artist_translation).
     // 없으면 한국어 원문을 쓴다. 소개·팬덤 번역이 있으면 팬덤명도 번역값을 그대로 쓴다 (공식 팬덤명이 없으면 null)
@@ -42,7 +44,8 @@ public record ArtistResponse(
                 artist.getGenres(),
                 translation == null ? artist.getDescription() : translation.getDescription(),
                 translation == null ? artist.getFandomCulture() : translation.getFandomCulture(),
-                artist.getTrackTotal()
+                artist.getTrackTotal(),
+                artist.getLastfmListeners()
         );
     }
 }
