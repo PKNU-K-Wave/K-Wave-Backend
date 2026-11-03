@@ -3,13 +3,15 @@ package com.init.kwave.artist.repository;
 import com.init.kwave.artist.entity.Artist;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface ArtistRepository extends JpaRepository<Artist, Integer> {
+public interface ArtistRepository extends JpaRepository<Artist, Integer>, JpaSpecificationExecutor<Artist> {
     boolean existsByName(String name);
 
     boolean existsByExternalArtistId(String externalArtistId);
@@ -24,8 +26,8 @@ public interface ArtistRepository extends JpaRepository<Artist, Integer> {
     @EntityGraph(attributePaths = {"content"})
     List<Artist> findAll();
 
-    // 목록 페이지 조회 (N+1 방지)
+    // 조건(Specification) 조합 + 목록 페이지 조회 (N+1 방지)
     @Override
     @EntityGraph(attributePaths = {"content"})
-    Page<Artist> findAll(Pageable pageable);
+    Page<Artist> findAll(Specification<Artist> spec, Pageable pageable);
 }

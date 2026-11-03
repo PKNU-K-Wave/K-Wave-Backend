@@ -3,15 +3,17 @@ package com.init.kwave.song.repository;
 import com.init.kwave.song.entity.Song;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-public interface SongRepository extends JpaRepository<Song, Integer> {
+public interface SongRepository extends JpaRepository<Song, Integer>, JpaSpecificationExecutor<Song> {
 
     List<Song> findByArtistArtistId(Integer artistId);
 
@@ -27,10 +29,10 @@ public interface SongRepository extends JpaRepository<Song, Integer> {
     @EntityGraph(attributePaths = {"artist", "content"})
     List<Song> findAll();
 
-    // 목록 페이지 조회 (N+1 방지)
+    // 조건(Specification) 조합 + 목록 페이지 조회 (N+1 방지)
     @Override
     @EntityGraph(attributePaths = {"artist", "content"})
-    Page<Song> findAll(Pageable pageable);
+    Page<Song> findAll(Specification<Song> spec, Pageable pageable);
 
     // 여러 content_id 의 곡을 가수와 함께 조회한다 (개인화 추천 카드용)
     @EntityGraph(attributePaths = {"artist", "content"})

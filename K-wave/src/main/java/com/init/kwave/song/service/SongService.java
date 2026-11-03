@@ -4,9 +4,13 @@ import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
+import com.init.kwave.song.repository.SongSpecifications;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,9 +25,19 @@ public class SongService {
     private final SongRepository songRepository;
     private final TranslatedTitleLoader translatedTitleLoader;
 
-    /** 곡 목록을 페이지 단위로 조회한다 (제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
-    public Page<SongResponse> getSongs(Pageable pageable, String language) {
-        Page<Song> songs = songRepository.findAll(pageable);
+    /** 곡 목록을 페이지 단위로 조회한다 (genreMain 이 있으면 그 대표 장르만, 제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
+    public Page<SongResponse> getSongs(Pageable pageable, String genreMain, String language) {
+        Specification<Song> spec = SongSpecifications.all();
+        if (genreMain != null) {
+            spec = spec.and(SongSpecifications.hasGenreMain(genreMain));
+        }
+        // 인기순은 청취자 수가 없는 곡을 뒤로 보내야 해서 정렬을 Specification 이 직접 붙인다
+        Sort.Order popularity = pageable.getSort().getOrderFor("lastfmListeners");
+        if (popularity != null) {
+            spec = spec.and(SongSpecifications.orderByPopularity(popularity.isAscending()));
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        }
+        Page<Song> songs = songRepository.findAll(spec, pageable);
         Map<Integer, String> titles =
                 translatedTitleLoader.titles(SongResponse.titleContentIds(songs.getContent()), language);
         return songs.map(song -> SongResponse.from(song, titles, language));

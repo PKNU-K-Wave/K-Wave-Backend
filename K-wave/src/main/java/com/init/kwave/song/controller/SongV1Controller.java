@@ -35,7 +35,17 @@ public class SongV1Controller {
     private static final Map<String, String> SORTS = Map.of(
             "releasedate", "releaseDate",
             "trackposition", "trackPosition",
-            "title", "title");
+            "title", "title",
+            "popularity", "lastfmListeners");
+    // 대소문자를 무시하고 받은 장르 이름을 genre_main 저장값으로 바꾼다 (k_music_genre.csv 의 대표 장르 7개)
+    private static final Map<String, String> GENRES = Map.of(
+            "dance", "Dance",
+            "ballad", "Ballad",
+            "hip-hop", "Hip-Hop",
+            "rock", "Rock",
+            "r&b", "R&B",
+            "indie", "Indie",
+            "other", "Other");
 
     private final SongService songService;
 
@@ -45,12 +55,14 @@ public class SongV1Controller {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String genre,
             @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
-        return ResponseEntity.ok(ApiResponse.ok(songService.getSongs(pageable, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+        return ResponseEntity.ok(ApiResponse.ok(
+                songService.getSongs(pageable, genreMain(genre), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{songId}")
@@ -84,9 +96,21 @@ public class SongV1Controller {
         String key = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
         String property = SORTS.get(key.toLowerCase(Locale.ROOT));
         if (property == null) {
-            throw new IllegalArgumentException("sort 는 releaseDate, trackPosition, title 중 하나여야 합니다: " + sort);
+            throw new IllegalArgumentException("sort 는 releaseDate, trackPosition, title, popularity 중 하나여야 합니다: " + sort);
         }
         return Sort.by(direction(direction), property).and(Sort.by("songId"));
+    }
+
+    // genre 를 안 보내면 전체(null), 보내면 대표 장르 저장값으로 바꾼다. 모르는 장르는 400
+    private static String genreMain(String genre) {
+        if (genre == null || genre.isBlank()) {
+            return null;
+        }
+        String genreMain = GENRES.get(genre.trim().toLowerCase(Locale.ROOT));
+        if (genreMain == null) {
+            throw new IllegalArgumentException("genre 는 Dance, Ballad, Hip-Hop, Rock, R&B, Indie, Other 중 하나여야 합니다: " + genre);
+        }
+        return genreMain;
     }
 
     private static Sort.Direction direction(String direction) {
