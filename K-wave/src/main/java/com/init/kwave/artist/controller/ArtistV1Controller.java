@@ -38,7 +38,8 @@ public class ArtistV1Controller {
     private static final Map<String, String> SORTS = Map.of(
             "debutyear", "debutYear",
             "tracktotal", "trackTotal",
-            "name", "name");
+            "name", "name",
+            "popularity", "lastfmListeners");
 
     private final ArtistService artistService;
 
@@ -100,7 +101,7 @@ public class ArtistV1Controller {
         String key = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
         String property = SORTS.get(key.toLowerCase(Locale.ROOT));
         if (property == null) {
-            throw new IllegalArgumentException("sort 는 debutYear, trackTotal, name 중 하나여야 합니다: " + sort);
+            throw new IllegalArgumentException("sort 는 debutYear, trackTotal, name, popularity 중 하나여야 합니다: " + sort);
         }
         return Sort.by(direction(direction), property).and(Sort.by("artistId"));
     }

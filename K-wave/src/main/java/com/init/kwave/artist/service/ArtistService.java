@@ -5,6 +5,7 @@ import com.init.kwave.artist.dto.MemberResponse;
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.artist.entity.ArtistTranslation;
 import com.init.kwave.artist.repository.ArtistRepository;
+import com.init.kwave.artist.repository.ArtistSpecifications;
 import com.init.kwave.artist.repository.ArtistTranslationRepository;
 import com.init.kwave.artist.repository.MemberRepository;
 import com.init.kwave.common.util.SupportedLanguage;
@@ -14,7 +15,10 @@ import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +40,14 @@ public class ArtistService {
 
     /** 아티스트 목록을 페이지 단위로 조회한다 (이름·소개·팬덤은 요청 언어, 번역이 없으면 한국어) **/
     public Page<ArtistResponse> getArtists(Pageable pageable, String language) {
-        Page<Artist> artists = artistRepository.findAll(pageable);
+        Specification<Artist> spec = ArtistSpecifications.all();
+        // 인기순은 청취자 수가 없는 아티스트를 뒤로 보내야 해서 정렬을 Specification 이 직접 붙인다
+        Sort.Order popularity = pageable.getSort().getOrderFor("lastfmListeners");
+        if (popularity != null) {
+            spec = spec.and(ArtistSpecifications.orderByPopularity(popularity.isAscending()));
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        }
+        Page<Artist> artists = artistRepository.findAll(spec, pageable);
         Map<Integer, String> names = translatedTitleLoader.titles(
                 artists.getContent().stream().map(a -> a.getContent().getContentId()).toList(), language);
         Map<Integer, ArtistTranslation> translations = loadTranslations(

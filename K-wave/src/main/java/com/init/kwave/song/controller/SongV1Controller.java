@@ -35,7 +35,8 @@ public class SongV1Controller {
     private static final Map<String, String> SORTS = Map.of(
             "releasedate", "releaseDate",
             "trackposition", "trackPosition",
-            "title", "title");
+            "title", "title",
+            "popularity", "lastfmListeners");
 
     private final SongService songService;
 
@@ -84,7 +85,7 @@ public class SongV1Controller {
         String key = sort == null || sort.isBlank() ? DEFAULT_SORT : sort.trim();
         String property = SORTS.get(key.toLowerCase(Locale.ROOT));
         if (property == null) {
-            throw new IllegalArgumentException("sort 는 releaseDate, trackPosition, title 중 하나여야 합니다: " + sort);
+            throw new IllegalArgumentException("sort 는 releaseDate, trackPosition, title, popularity 중 하나여야 합니다: " + sort);
         }
         return Sort.by(direction(direction), property).and(Sort.by("songId"));
     }
