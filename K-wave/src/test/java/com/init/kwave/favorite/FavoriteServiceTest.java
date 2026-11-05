@@ -9,6 +9,8 @@ import com.init.kwave.favorite.dto.FavoriteResponse;
 import com.init.kwave.favorite.entity.Favorite;
 import com.init.kwave.favorite.repository.FavoriteRepository;
 import com.init.kwave.favorite.service.FavoriteService;
+import com.init.kwave.food.entity.Food;
+import com.init.kwave.food.repository.FoodRepository;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.entity.Video;
@@ -50,6 +52,8 @@ class FavoriteServiceTest {
     private SongRepository songRepository;
     @Mock
     private ArtistRepository artistRepository;
+    @Mock
+    private FoodRepository foodRepository;
 
     @InjectMocks
     private FavoriteService service;
@@ -155,6 +159,27 @@ class FavoriteServiceTest {
         assertThat(response.contentType()).isEqualTo("idol");
         assertThat(response.domainId()).isEqualTo(7);
         assertThat(response.subtitle()).isEqualTo("클럽 H.O.T.");
+    }
+
+    @Test
+    void 음식_찜은_contentId를_domainId로_로마자_표기를_부제로_내려준다() {
+        Favorite favorite = Favorite.builder().userId(1).contentId(40).createdAt(LocalDateTime.now()).build();
+        givenPage(favorite);
+        givenContent(40, "FOOD");
+        Food food = mock(Food.class);
+        when(food.getName()).thenReturn("비빔밥");
+        when(food.getNameRomanized()).thenReturn("Bibimbap");
+        when(food.getImageUrl()).thenReturn("bibimbap.jpg");
+        when(foodRepository.findById(40)).thenReturn(Optional.of(food));
+
+        Page<FavoriteResponse> result = service.getFavorites(1, PageRequest.of(0, 20));
+
+        FavoriteResponse response = result.getContent().get(0);
+        assertThat(response.contentType()).isEqualTo("food");
+        assertThat(response.domainId()).isEqualTo(40);
+        assertThat(response.title()).isEqualTo("비빔밥");
+        assertThat(response.subtitle()).isEqualTo("Bibimbap");
+        assertThat(response.imageUrl()).isEqualTo("bibimbap.jpg");
     }
 
     private void givenPage(Favorite favorite) {
