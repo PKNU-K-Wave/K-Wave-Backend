@@ -115,4 +115,9 @@ public class Artist {
     public void updateLastfmListeners(Integer lastfmListeners) {
         this.lastfmListeners = lastfmListeners;
     }
+
+    // 멤버가 적재된 아티스트는 그룹이다 (원본 CSV 의 group_or_solo 가 빈칸이라 솔로로 들어간 경우를 바로잡는다)
+    public void markAsGroup() {
+        this.isGroup = true;
+    }
 }

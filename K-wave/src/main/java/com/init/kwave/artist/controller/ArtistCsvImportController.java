@@ -7,6 +7,8 @@ import com.init.kwave.artist.service.ArtistCsvImportService;
 import com.init.kwave.artist.service.ArtistNameTranslationCsvImportService;
 import com.init.kwave.artist.service.ArtistPopularityCsvImportService;
 import com.init.kwave.artist.service.ArtistTranslationCsvImportService;
+import com.init.kwave.artist.service.MemberCsvImportService;
+import com.init.kwave.artist.dto.MemberImportResult;
 import com.init.kwave.content.dto.TitleTranslationImportResult;
 import com.init.kwave.common.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class ArtistCsvImportController {
     private final ArtistNameTranslationCsvImportService artistNameTranslationCsvImportService;
     private final ArtistTranslationCsvImportService artistTranslationCsvImportService;
     private final ArtistPopularityCsvImportService artistPopularityCsvImportService;
+    private final MemberCsvImportService memberCsvImportService;
 
     @PostMapping
     public ResponseEntity<String> importArtist(
@@ -70,5 +73,14 @@ public class ArtistCsvImportController {
     ) {
         PopularityImportResult result = artistPopularityCsvImportService.importPopularityCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "아티스트 인기 지표 CSV 적재 완료"));
+    }
+
+    // 그룹 멤버 적재 (k_music_member.csv, 아티스트 적재 이후에 호출). 다시 적재하면 CSV 와 똑같아진다
+    @PostMapping("/members")
+    public ResponseEntity<ApiResponse<MemberImportResult>> importMemberCsv(
+            @RequestParam String path
+    ) {
+        MemberImportResult result = memberCsvImportService.importMemberCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "멤버 CSV 적재 완료"));
     }
 }

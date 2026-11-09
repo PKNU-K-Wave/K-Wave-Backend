@@ -66,8 +66,13 @@ public class ArtistV1Controller {
     }
 
     @GetMapping("/{artistId}/members")
-    public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(@PathVariable Integer artistId) {
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getMembers(artistId)));
+    public ResponseEntity<ApiResponse<List<MemberResponse>>> getMembers(
+            @PathVariable Integer artistId,
+            @RequestParam(required = false) String lang,
+            @RequestParam(defaultValue = "true") boolean includeFormer
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getMembers(
+                artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE), includeFormer)));
     }
 
     @GetMapping("/{artistId}/songs")

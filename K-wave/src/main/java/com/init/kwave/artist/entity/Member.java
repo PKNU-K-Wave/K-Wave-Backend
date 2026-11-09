@@ -24,17 +24,68 @@ public class Member {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(name = "photo_url", length = 500)
+    @Column(name = "name_en", length = 100)
+    private String nameEn;
+
+    @Column(name = "member_order", nullable = false)
+    private Integer memberOrder;
+
+    @Column(name = "is_former", nullable = false)
+    private Boolean isFormer;
+
+    @Column(name = "photo_url", length = 1000)
     private String photoUrl;
+
+    @Column(name = "photo_source", length = 50)
+    private String photoSource;
+
+    @Column(name = "photo_author", length = 255)
+    private String photoAuthor;
+
+    @Column(name = "photo_license", length = 100)
+    private String photoLicense;
+
+    @Column(name = "photo_page", length = 1000)
+    private String photoPage;
 
     @Builder
     public Member(
             Artist artist,
             String name,
-            String photoUrl
+            String photoUrl,
+            Details details
     ) {
         this.artist = artist;
         this.name = name;
         this.photoUrl = photoUrl;
+        this.memberOrder = 0;
+        this.isFormer = false;
+        if (details != null) {
+            update(details);
+        }
+    }
+
+    // 멤버 CSV 한 행의 값으로 덮어쓴다 (이름은 아티스트 안에서 멤버를 찾는 키라 바꾸지 않는다)
+    public void update(Details details) {
+        this.nameEn = details.nameEn();
+        this.memberOrder = details.memberOrder();
+        this.isFormer = details.former();
+        this.photoUrl = details.photoUrl();
+        this.photoSource = details.photoSource();
+        this.photoAuthor = details.photoAuthor();
+        this.photoLicense = details.photoLicense();
+        this.photoPage = details.photoPage();
+    }
+
+    public record Details(
+            String nameEn,
+            int memberOrder,
+            boolean former,
+            String photoUrl,
+            String photoSource,
+            String photoAuthor,
+            String photoLicense,
+            String photoPage
+    ) {
     }
 }

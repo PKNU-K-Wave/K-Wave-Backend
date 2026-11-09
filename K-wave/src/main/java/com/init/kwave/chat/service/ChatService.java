@@ -119,7 +119,7 @@ public class ChatService {
             if (id == null || id <= 0) throw new IllegalArgumentException("A valid artistId is required.");
             var artist = artists.getArtist(id, language);
             details.put("artist", artist);
-            details.put("members", Boolean.TRUE.equals(artist.isGroup()) ? artists.getMembers(id) : List.of());
+            details.put("members", Boolean.TRUE.equals(artist.isGroup()) ? artists.getMembers(id, language, true) : List.of());
             details.put("songs", artists.getSongs(id, language));
             var item = new RecommendationResponse("artist-" + id, "idol", id, artist.contentId(), artist.name(), "K-POP artist", artist.repImgUrl(), List.of(), "", 100, List.of("Current artist"));
             matches.put(item.id(), item);
