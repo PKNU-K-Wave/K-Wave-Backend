@@ -7,6 +7,8 @@ import com.init.kwave.content.repository.ContentRepository;
 import com.init.kwave.favorite.dto.FavoriteResponse;
 import com.init.kwave.favorite.entity.Favorite;
 import com.init.kwave.favorite.repository.FavoriteRepository;
+import com.init.kwave.food.entity.Food;
+import com.init.kwave.food.repository.FoodRepository;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.entity.Video;
@@ -31,6 +33,7 @@ public class FavoriteService {
     private final VideoRepository videoRepository;
     private final SongRepository songRepository;
     private final ArtistRepository artistRepository;
+    private final FoodRepository foodRepository;
 
     // 찜 추가. 이미 찜한 콘텐츠면 지우고 새로 찜한 것으로 처리한다 (createdAt 이 항상 최근 찜 시각이 되게)
     @Transactional
@@ -57,7 +60,7 @@ public class FavoriteService {
                 .map(this::toResponse);
     }
 
-    // content 의 subcategory 코드를 보고 영상/곡/아티스트 중 어느 도메인인지 찾아 카드 정보를 채운다.
+    // content 의 subcategory 코드를 보고 영상/곡/아티스트/음식 중 어느 도메인인지 찾아 카드 정보를 채운다.
     // 곡·아티스트는 자기 PK(song_id/artist_id)가 content_id 와 달라서 역조회가 필요하다.
     private FavoriteResponse toResponse(Favorite favorite) {
         Integer contentId = favorite.getContentId();
@@ -86,6 +89,13 @@ public class FavoriteService {
                         contentId, "idol", artist.getArtistId(),
                         artist.getName(), Objects.toString(artist.getFandomName(), ""),
                         artist.getRepImgUrl(), favorite.getCreatedAt());
+            }
+            case "FOOD" -> {
+                Food food = foodRepository.findById(contentId).orElseThrow(() -> notFound(contentId));
+                yield new FavoriteResponse(
+                        contentId, "food", contentId,
+                        food.getName(), Objects.toString(food.getNameRomanized(), ""),
+                        food.getImageUrl(), favorite.getCreatedAt());
             }
             default -> throw new IllegalStateException("알 수 없는 콘텐츠 유형입니다: " + code);
         };
