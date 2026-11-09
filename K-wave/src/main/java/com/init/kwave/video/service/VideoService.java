@@ -365,7 +365,7 @@ public class VideoService {
     }
 
     private List<FamousLineResponse> loadFamousLines(Integer contentId, String language) {
-        List<FamousLine> lines = famousLineRepository.findByContentId(contentId);
+        List<FamousLine> lines = famousLineRepository.findByContentIdOrderByLineOrder(contentId);
         if (lines.isEmpty()) {
             return List.of();
         }

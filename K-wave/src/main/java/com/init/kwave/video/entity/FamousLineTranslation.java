@@ -46,4 +46,9 @@ public class FamousLineTranslation {
         this.language = language;
         this.lineText = lineText;
     }
+
+    // 명대사 번역 CSV 를 다시 적재할 때 새 값으로 바꾼다
+    public void changeText(String lineText) {
+        this.lineText = lineText;
+    }
 }

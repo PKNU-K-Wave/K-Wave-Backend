@@ -3,9 +3,13 @@ package com.init.kwave.video.controller;
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.video.dto.BackgroundImportResult;
 import com.init.kwave.video.dto.CastOrderFillResult;
+import com.init.kwave.video.dto.FamousLineImportResult;
+import com.init.kwave.video.dto.FamousLineTranslationImportResult;
 import com.init.kwave.video.dto.TranslationImportResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
+import com.init.kwave.video.service.FamousLineCsvImportService;
+import com.init.kwave.video.service.FamousLineTranslationCsvImportService;
 import com.init.kwave.video.service.VideoBackgroundCsvImportService;
 import com.init.kwave.video.service.VideoBackgroundTranslationCsvImportService;
 import com.init.kwave.video.service.VideoCastOrderFillService;
@@ -30,6 +34,8 @@ public class VideoCsvImportController {
     private final VideoCastOrderFillService videoCastOrderFillService;
     private final VideoTranslationCsvImportService videoTranslationCsvImportService;
     private final VideoBackgroundTranslationCsvImportService videoBackgroundTranslationCsvImportService;
+    private final FamousLineCsvImportService famousLineCsvImportService;
+    private final FamousLineTranslationCsvImportService famousLineTranslationCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -56,6 +62,24 @@ public class VideoCsvImportController {
     ) {
         TranslationImportResult result = videoBackgroundTranslationCsvImportService.importBackgroundTranslationCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "문화 배경 번역 CSV 적재 완료"));
+    }
+
+    // 명대사 CSV 적재 (작품별 한국어 명대사, (작품, 순번)으로 찾아 다시 실행하면 새 값으로 바꿈)
+    @PostMapping("/famous-lines")
+    public ResponseEntity<ApiResponse<FamousLineImportResult>> importFamousLineCsv(
+            @RequestParam String path
+    ) {
+        FamousLineImportResult result = famousLineCsvImportService.importFamousLineCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "명대사 CSV 적재 완료"));
+    }
+
+    // 명대사 번역 CSV 적재 (기계번역한 en/zh/ja 명대사, 명대사 적재 이후에 호출, 다시 실행하면 새 값으로 바꿈)
+    @PostMapping("/famous-line-translations")
+    public ResponseEntity<ApiResponse<FamousLineTranslationImportResult>> importFamousLineTranslationCsv(
+            @RequestParam String path
+    ) {
+        FamousLineTranslationImportResult result = famousLineTranslationCsvImportService.importTranslationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "명대사 번역 CSV 적재 완료"));
     }
 
     // 작품 번역 CSV 적재 (TMDB 에서 받은 en/zh/ja 제목·줄거리, 다시 실행하면 새 값으로 바꿈)
