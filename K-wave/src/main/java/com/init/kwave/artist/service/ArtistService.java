@@ -67,20 +67,16 @@ public class ArtistService {
         return ArtistResponse.from(artist, name, loadTranslations(List.of(artistId), language).get(artistId), language);
     }
 
-    /** 아티스트의 멤버 목록 조회 **/
-    /** 솔로아티스트의 멤버 조회 시 Exception 발생 **/
-    public List<MemberResponse> getMembers(Integer artistId) {
-
+    /** 아티스트의 멤버 목록을 그룹 안 순서대로 조회한다. 솔로 아티스트는 빈 목록, includeFormer 가 false 면 현재 멤버만 **/
+    public List<MemberResponse> getMembers(Integer artistId, String language, boolean includeFormer) {
         Artist artist = artistRepository.findById(artistId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
-
-        if (!artist.getIsGroup()) {
-            throw new IllegalStateException("솔로 아티스트는 멤버가 없습니다.");
+        if (!Boolean.TRUE.equals(artist.getIsGroup())) {
+            return List.of();
         }
-
-        return memberRepository.findByArtistArtistId(artistId)
-                .stream()
-                .map(MemberResponse::from)
+        return memberRepository.findByArtistArtistIdOrderByMemberOrderAscMemberIdAsc(artistId).stream()
+                .filter(member -> includeFormer || !Boolean.TRUE.equals(member.getIsFormer()))
+                .map(member -> MemberResponse.from(member, language))
                 .toList();
     }
 
