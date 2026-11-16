@@ -20,6 +20,11 @@ public final class SongSpecifications {
         return (root, query, cb) -> cb.equal(root.get("genreMain"), genreMain);
     }
 
+    // 대표 분위기(mood_main)가 같은 곡
+    public static Specification<Song> hasMoodMain(String moodMain) {
+        return (root, query, cb) -> cb.equal(root.get("moodMain"), moodMain);
+    }
+
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 곡은 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
     public static Specification<Song> orderByPopularity(boolean ascending) {
         return (root, query, cb) -> {

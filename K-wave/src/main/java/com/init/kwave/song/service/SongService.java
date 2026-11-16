@@ -25,11 +25,14 @@ public class SongService {
     private final SongRepository songRepository;
     private final TranslatedTitleLoader translatedTitleLoader;
 
-    /** 곡 목록을 페이지 단위로 조회한다 (genreMain 이 있으면 그 대표 장르만, 제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
-    public Page<SongResponse> getSongs(Pageable pageable, String genreMain, String language) {
+    /** 곡 목록을 페이지 단위로 조회한다 (genreMain·moodMain 이 있으면 그 대표 장르·분위기만, 제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
+    public Page<SongResponse> getSongs(Pageable pageable, String genreMain, String moodMain, String language) {
         Specification<Song> spec = SongSpecifications.all();
         if (genreMain != null) {
             spec = spec.and(SongSpecifications.hasGenreMain(genreMain));
+        }
+        if (moodMain != null) {
+            spec = spec.and(SongSpecifications.hasMoodMain(moodMain));
         }
         // 인기순은 청취자 수가 없는 곡을 뒤로 보내야 해서 정렬을 Specification 이 직접 붙인다
         Sort.Order popularity = pageable.getSort().getOrderFor("lastfmListeners");

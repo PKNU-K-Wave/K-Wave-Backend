@@ -46,6 +46,13 @@ public class SongV1Controller {
             "r&b", "R&B",
             "indie", "Indie",
             "other", "Other");
+    // 대소문자를 무시하고 받은 분위기 이름을 mood_main 저장값으로 바꾼다 (k_music_genre.csv 의 대표 분위기 5개)
+    private static final Map<String, String> MOODS = Map.of(
+            "happy", "happy",
+            "sad", "sad",
+            "calm", "calm",
+            "romantic", "romantic",
+            "intense", "intense");
 
     private final SongService songService;
 
@@ -56,13 +63,14 @@ public class SongV1Controller {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String genre,
+            @RequestParam(required = false) String mood,
             @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
         return ResponseEntity.ok(ApiResponse.ok(
-                songService.getSongs(pageable, genreMain(genre), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+                songService.getSongs(pageable, genreMain(genre), moodMain(mood), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{songId}")
@@ -111,6 +119,18 @@ public class SongV1Controller {
             throw new IllegalArgumentException("genre 는 Dance, Ballad, Hip-Hop, Rock, R&B, Indie, Other 중 하나여야 합니다: " + genre);
         }
         return genreMain;
+    }
+
+    // mood 를 안 보내면 전체(null), 보내면 대표 분위기 저장값으로 바꾼다. 모르는 분위기는 400
+    private static String moodMain(String mood) {
+        if (mood == null || mood.isBlank()) {
+            return null;
+        }
+        String moodMain = MOODS.get(mood.trim().toLowerCase(Locale.ROOT));
+        if (moodMain == null) {
+            throw new IllegalArgumentException("mood 는 happy, sad, calm, romantic, intense 중 하나여야 합니다: " + mood);
+        }
+        return moodMain;
     }
 
     private static Sort.Direction direction(String direction) {

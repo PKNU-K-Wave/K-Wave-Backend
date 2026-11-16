@@ -29,38 +29,68 @@ class SongListQueryTest {
 
     @Test
     void popularity_정렬은_청취자_수_내림차순이_기본이고_같은_값은_songId_로_고정한다() {
-        controller.getSongs(0, 20, "Popularity", null, null, "en");
+        controller.getSongs(0, 20, "Popularity", null, null, null, "en");
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(songService).getSongs(captor.capture(), isNull(), eq("en"));
+        verify(songService).getSongs(captor.capture(), isNull(), isNull(), eq("en"));
         assertThat(captor.getValue().getSort())
                 .containsExactly(Sort.Order.desc("lastfmListeners"), Sort.Order.asc("songId"));
     }
 
     @Test
     void genre_는_대소문자를_무시하고_대표_장르_저장값으로_바꾼다() {
-        controller.getSongs(0, 20, null, null, "hip-HOP", "en");
-        controller.getSongs(0, 20, null, null, " r&b ", "en");
+        controller.getSongs(0, 20, null, null, "hip-HOP", null, "en");
+        controller.getSongs(0, 20, null, null, " r&b ", null, "en");
 
-        verify(songService).getSongs(any(Pageable.class), eq("Hip-Hop"), eq("en"));
-        verify(songService).getSongs(any(Pageable.class), eq("R&B"), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), eq("Hip-Hop"), isNull(), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), eq("R&B"), isNull(), eq("en"));
     }
 
     @Test
     void 빈_genre_는_전체_조회() {
-        controller.getSongs(0, 20, null, null, " ", "en");
+        controller.getSongs(0, 20, null, null, " ", null, "en");
 
-        verify(songService).getSongs(any(Pageable.class), isNull(), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq("en"));
     }
 
     @Test
     void 모르는_genre_와_sort_는_거절한다() {
-        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, "K-Pop", "en"))
+        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, "K-Pop", null, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("genre");
-        assertThatThrownBy(() -> controller.getSongs(0, 20, "listeners", null, null, "en"))
+        assertThatThrownBy(() -> controller.getSongs(0, 20, "listeners", null, null, null, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("popularity");
+    }
+
+    @Test
+    void mood_는_대소문자를_무시하고_대표_분위기_저장값으로_바꾼다() {
+        controller.getSongs(0, 20, null, null, null, "HAPPY", "en");
+        controller.getSongs(0, 20, null, null, null, " Romantic ", "en");
+
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("happy"), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("romantic"), eq("en"));
+    }
+
+    @Test
+    void 빈_mood_는_전체_조회() {
+        controller.getSongs(0, 20, null, null, null, " ", "en");
+
+        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq("en"));
+    }
+
+    @Test
+    void genre_와_mood_를_함께_보내면_둘_다_넘긴다() {
+        controller.getSongs(0, 20, null, null, "ballad", "sad", "en");
+
+        verify(songService).getSongs(any(Pageable.class), eq("Ballad"), eq("sad"), eq("en"));
+    }
+
+    @Test
+    void 모르는_mood_는_거절한다() {
+        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, null, "angry", "en"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mood");
     }
 
     @Test
@@ -68,7 +98,7 @@ class SongListQueryTest {
         SongRepository repository = repository();
         Pageable pageable = PageRequest.of(3, 12, Sort.by(Sort.Order.asc("lastfmListeners"), Sort.Order.asc("songId")));
 
-        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, "Ballad", "en");
+        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, "Ballad", null, "en");
 
         Pageable passed = capturePageable(repository);
         assertThat(passed.getSort().isUnsorted()).isTrue();
@@ -81,7 +111,7 @@ class SongListQueryTest {
         SongRepository repository = repository();
         Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("releaseDate"), Sort.Order.asc("songId")));
 
-        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, null, "en");
+        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, null, null, "en");
 
         assertThat(capturePageable(repository).getSort()).isEqualTo(pageable.getSort());
     }
