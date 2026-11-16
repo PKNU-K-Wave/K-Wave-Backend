@@ -7,6 +7,8 @@ import jakarta.persistence.criteria.Subquery;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.LocalDate;
+
 // 곡 목록 조회 조건을 필요한 것만 골라 조합할 수 있게 하는 Specification 모음
 public final class SongSpecifications {
 
@@ -39,6 +41,11 @@ public final class SongSpecifications {
         return (root, query, cb) -> cb.equal(root.get("moodMain"), moodMain);
     }
 
+    // 그해(1월 1일 ~ 12월 31일) 발매된 곡
+    public static Specification<Song> releasedInYear(int year) {
+        return (root, query, cb) -> cb.between(root.get("releaseDate"), LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+    }
+
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 곡은 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
     public static Specification<Song> orderByPopularity(boolean ascending) {
         return (root, query, cb) -> {
@@ -53,4 +60,3 @@ public final class SongSpecifications {
         };
     }
 }
-

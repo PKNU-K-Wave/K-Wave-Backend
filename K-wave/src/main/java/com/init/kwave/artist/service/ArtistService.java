@@ -56,7 +56,18 @@ public class ArtistService {
             spec = spec.and(ArtistSpecifications.orderByPopularity(popularity.isAscending()));
             pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         }
-        Page<Artist> artists = artistRepository.findAll(spec, pageable);
+        return toResponses(artistRepository.findAll(spec, pageable), language);
+    }
+
+    /** 그해 데뷔한 아티스트를 Last.fm 청취자 순으로 limit 팀까지 조회한다 **/
+    public List<ArtistResponse> getDebutArtists(int year, int limit, String language) {
+        Specification<Artist> spec = ArtistSpecifications.debutedIn(year)
+                .and(ArtistSpecifications.orderByPopularity(false));
+        return toResponses(artistRepository.findAll(spec, PageRequest.of(0, limit)), language).getContent();
+    }
+
+    // 이름 번역과 소개·팬덤 번역을 한 번에 모아 응답으로 바꾼다
+    private Page<ArtistResponse> toResponses(Page<Artist> artists, String language) {
         Map<Integer, String> names = translatedTitleLoader.titles(
                 artists.getContent().stream().map(a -> a.getContent().getContentId()).toList(), language);
         Map<Integer, ArtistTranslation> translations = loadTranslations(
@@ -107,4 +118,3 @@ public class ArtistService {
                 .collect(Collectors.toMap(ArtistTranslation::getArtistId, Function.identity()));
     }
 }
-

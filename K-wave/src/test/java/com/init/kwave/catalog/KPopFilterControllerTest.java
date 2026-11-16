@@ -50,4 +50,3 @@ class KPopFilterControllerTest {
                 .andExpect(jsonPath("$.data.ostOnly").value(true));
     }
 }
-

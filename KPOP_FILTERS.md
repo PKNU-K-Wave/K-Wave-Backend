@@ -16,7 +16,9 @@ OST uses existing OST_OF relations in the video-to-song direction, matching Vide
 
 ## Validation
 
-Nineteen targeted controller, repository and existing artist/song query tests passed on Java 17, including the existing mood-filter regression tests and a combined genre+mood+OST case. H2 is test-only and is used for real Criteria query/count execution.
+Twenty-eight targeted controller, repository, artist/song query and timeline tests passed on Java 17 after integrating develop commit 5070ed7 (timeline PR #89). Coverage includes existing mood-filter regressions, combined genre+mood+OST, generation with debut year, inclusive release-year boundaries and OST with release year. H2 is test-only and is used for real Criteria query/count execution.
+
+The timeline's debutedIn/releasedInYear specifications, service methods, year counts and tests are preserved alongside the generation/OST filters. The integration commit merges develop into this branch without rewriting its history.
 
 The pre-existing full application context and API documentation context tests require a suitable MySQL/Flyway environment; they previously failed when MySQL-specific migrations ran on H2. This PR does not claim that the production login or deployment has been verified.
 
@@ -27,4 +29,3 @@ The pre-existing full application context and API documentation context tests re
 3. Query generation=4세대 and verify every result has that stored classification and correct page totals.
 4. Query ostOnly=true, with and without genre/mood, and check existing OST_OF data; the presence of OST in a title alone must not determine inclusion.
 5. Refresh local/public frontend after its matching build is available. Do not enable dummy client filters against an old backend.
-

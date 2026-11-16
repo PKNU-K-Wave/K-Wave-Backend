@@ -79,4 +79,3 @@ class ArtistListQueryTest {
         return captor.getValue();
     }
 }
-

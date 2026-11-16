@@ -1,5 +1,6 @@
 package com.init.kwave.song.repository;
 
+import com.init.kwave.common.response.YearCountRow;
 import com.init.kwave.song.entity.Song;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +57,16 @@ public interface SongRepository extends JpaRepository<Song, Integer>, JpaSpecifi
 
         Integer getContentId();
     }
+
+    // 발매 연도별 곡 수 (발매일 없는 곡은 빼고, 연도 오름차순)
+    @Query("""
+            SELECT YEAR(s.releaseDate) AS releaseYear, COUNT(s) AS total
+            FROM Song s
+            WHERE s.releaseDate IS NOT NULL
+            GROUP BY YEAR(s.releaseDate)
+            ORDER BY YEAR(s.releaseDate)
+            """)
+    List<YearCountRow> countByReleaseYear();
 
     // 곡이 하나라도 있는 아티스트 id 목록 (추천의 연결 여부 판정용)
     @Query("SELECT DISTINCT s.artist.artistId FROM Song s")

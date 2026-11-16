@@ -47,8 +47,12 @@ class KPopFilterRepositoryTest {
     }
 
     private Song song(Artist artist, String title, String genre) {
+        return song(artist, title, genre, LocalDate.of(2020, 1, 1));
+    }
+
+    private Song song(Artist artist, String title, String genre, LocalDate releaseDate) {
         Song song = Song.builder().content(content()).artist(artist).title(title)
-                .externalMusicId(title).releaseDate(LocalDate.of(2020, 1, 1)).build();
+                .externalMusicId(title).releaseDate(releaseDate).build();
         song.updateGenreMood(genre, null, null, "calm", null);
         return em.persist(song);
     }
@@ -99,9 +103,38 @@ class KPopFilterRepositoryTest {
         assertThat(combined.getContent()).extracting(Song::getTitle).containsExactly("Theme");
     }
 
+    @Test void generationAndDebutYearRemainIndependentAndComposable() {
+        em.persist(Artist.builder().content(content()).name("Match").externalArtistId("Match")
+                .isGroup(true).generation("4세대").debutYear(2020).build());
+        em.persist(Artist.builder().content(content()).name("OtherYear").externalArtistId("OtherYear")
+                .isGroup(true).generation("4세대").debutYear(2019).build());
+        em.persist(Artist.builder().content(content()).name("OtherGeneration").externalArtistId("OtherGeneration")
+                .isGroup(false).generation("3세대").debutYear(2020).build());
+        em.flush();
+        assertThat(artists.findAll(ArtistSpecifications.debutedIn(2020))).hasSize(2);
+        assertThat(artists.findAll(ArtistSpecifications.hasGeneration("4세대")
+                .and(ArtistSpecifications.debutedIn(2020))))
+                .extracting(Artist::getName).containsExactly("Match");
+    }
+
+    @Test void releaseYearIncludesBothBoundariesAndComposesWithOst() {
+        Artist artist = artist("YearArtist", null, false);
+        Song first = song(artist, "January", "Ballad", LocalDate.of(2020, 1, 1));
+        Song last = song(artist, "December", "Ballad", LocalDate.of(2020, 12, 31));
+        Song outside = song(artist, "NextYear", "Ballad", LocalDate.of(2021, 1, 1));
+        song(artist, "UnknownDate", "Ballad", null);
+        link(content().getContentId(), first, "OST_OF");
+        link(content().getContentId(), outside, "OST_OF");
+        em.flush();
+        assertThat(songs.findAll(SongSpecifications.releasedInYear(2020)))
+                .extracting(Song::getTitle).containsExactlyInAnyOrder(first.getTitle(), last.getTitle());
+        assertThat(songs.findAll(SongSpecifications.releasedInYear(2020)
+                .and(SongSpecifications.isOst()).and(SongSpecifications.hasMoodMain("calm"))))
+                .extracting(Song::getTitle).containsExactly("January");
+    }
+
     @Test void emptyResultsHaveZeroTotals() {
         assertThat(songs.findAll(SongSpecifications.isOst(), PageRequest.of(0, 24)).getTotalElements()).isZero();
         assertThat(artists.findAll(ArtistSpecifications.hasGeneration("5세대"), PageRequest.of(0, 24)).getTotalElements()).isZero();
     }
 }
-

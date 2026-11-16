@@ -1,5 +1,6 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.common.response.YearCountRow;
 import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.ContentTranslation;
@@ -44,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +64,10 @@ public class VideoService {
     private static final String OST_RELATION = "OST_OF";
     // 평점순 정렬(오름·내림 모두)에서 이 투표 수 미만인 작품은 뒤로 보낸다 (투표 몇 표로 평점이 튀는 작품이 맨 위에 오지 않게)
     private static final int RATING_VOTE_FLOOR = 30;
+    // 연도별 화제작에서 빼는 장르 (평점 랭킹 /videos/top 의 기본 제외와 같음)
+    private static final List<String> YEAR_EXCLUDED_GENRES = List.of("DOCUMENTARY");
+    // NOT IN 에 빈 목록을 넘기지 않기 위한 자리값 (실제 content_id 는 1 부터)
+    private static final int NO_CONTENT_ID = -1;
 
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
@@ -90,6 +96,27 @@ public class VideoService {
         Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
         return page.map(video -> toSummaryResponse(video, translationMap, genreMap, genreCodeMap, relationMap));
+    }
+
+    // 그해 공개된 드라마·영화를 투표 수(많이 본 순)로 limit 편까지 조회한다. 다큐는 빼고, 전체 개수는 totalElements
+    // 평점순은 연도 하나로 좁히면 투표 몇 표짜리 작품이 위로 오거나(하한 없음) 거의 남지 않아서(하한 100) 쓰지 않는다
+    public Page<VideoSummaryResponse> getPopularVideosOfYear(int year, int limit, String language) {
+        VideoListFilter filter = new VideoListFilter(null, null, year, year, null, null, YEAR_EXCLUDED_GENRES);
+        Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")));
+        return getVideos(filter, language, pageable);
+    }
+
+    // 공개 연도별 영상 수 (그해 화제작과 같이 다큐는 뺀다, 연도 오름차순)
+    public Map<Integer, Long> countVideosByYear() {
+        List<Integer> excludedIds = new ArrayList<>(findContentIdsByGenres(YEAR_EXCLUDED_GENRES));
+        if (excludedIds.isEmpty()) {
+            excludedIds.add(NO_CONTENT_ID);
+        }
+        Map<Integer, Long> counts = new LinkedHashMap<>();
+        for (YearCountRow row : videoRepository.countByReleaseYearExcluding(excludedIds)) {
+            counts.put(row.getReleaseYear(), row.getTotal());
+        }
+        return counts;
     }
 
     // 평점 랭킹 상위 N건을 조회한다 (최소 투표수 이상, 동점은 투표수로 2차 정렬)

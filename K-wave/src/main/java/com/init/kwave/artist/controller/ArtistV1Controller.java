@@ -137,4 +137,3 @@ public class ArtistV1Controller {
         };
     }
 }
-
