@@ -38,9 +38,18 @@ public class ArtistService {
     private final ArtistTranslationRepository artistTranslationRepository;
     private final TranslatedTitleLoader translatedTitleLoader;
 
+    public List<String> getGenerations() {
+        return artistRepository.findGenerations();
+    }
+
     /** 아티스트 목록을 페이지 단위로 조회한다 (이름·소개·팬덤은 요청 언어, 번역이 없으면 한국어) **/
     public Page<ArtistResponse> getArtists(Pageable pageable, String language) {
+        return getArtists(pageable, null, language);
+    }
+
+    public Page<ArtistResponse> getArtists(Pageable pageable, String generation, String language) {
         Specification<Artist> spec = ArtistSpecifications.all();
+        if (generation != null) spec = spec.and(ArtistSpecifications.hasGeneration(generation));
         // 인기순은 청취자 수가 없는 아티스트를 뒤로 보내야 해서 정렬을 Specification 이 직접 붙인다
         Sort.Order popularity = pageable.getSort().getOrderFor("lastfmListeners");
         if (popularity != null) {
@@ -98,3 +107,4 @@ public class ArtistService {
                 .collect(Collectors.toMap(ArtistTranslation::getArtistId, Function.identity()));
     }
 }
+

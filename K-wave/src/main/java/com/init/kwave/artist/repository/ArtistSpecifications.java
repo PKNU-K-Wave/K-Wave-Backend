@@ -15,6 +15,10 @@ public final class ArtistSpecifications {
         return (root, query, cb) -> cb.conjunction();
     }
 
+    public static Specification<Artist> hasGeneration(String generation) {
+        return (root, query, cb) -> cb.equal(cb.trim(root.get("generation")), generation);
+    }
+
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 아티스트는 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
     public static Specification<Artist> orderByPopularity(boolean ascending) {
         return (root, query, cb) -> {
@@ -29,3 +33,4 @@ public final class ArtistSpecifications {
         };
     }
 }
+

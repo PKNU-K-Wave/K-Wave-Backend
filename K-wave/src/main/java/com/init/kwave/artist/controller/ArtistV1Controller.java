@@ -49,12 +49,27 @@ public class ArtistV1Controller {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String generation,
             @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(pageable, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(pageable, generation(generation), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+    }
+
+    @GetMapping("/filters")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getFilters() {
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("generation", true, "generations", artistService.getGenerations())));
+    }
+
+    private static String generation(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > 10 || !normalized.matches("[1-9][0-9]?([.][0-9])?세대")) {
+            throw new IllegalArgumentException("generation must be a stored generation code, for example 4세대");
+        }
+        return normalized;
     }
 
     @GetMapping("/{artistId}")
@@ -122,3 +137,4 @@ public class ArtistV1Controller {
         };
     }
 }
+

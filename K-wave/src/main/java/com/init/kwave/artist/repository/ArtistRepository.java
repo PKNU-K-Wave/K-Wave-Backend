@@ -7,11 +7,14 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
 
 public interface ArtistRepository extends JpaRepository<Artist, Integer>, JpaSpecificationExecutor<Artist> {
+    @Query("select distinct trim(a.generation) from Artist a where a.generation is not null and trim(a.generation) <> '' order by trim(a.generation)")
+    List<String> findGenerations();
     boolean existsByName(String name);
 
     boolean existsByExternalArtistId(String externalArtistId);
