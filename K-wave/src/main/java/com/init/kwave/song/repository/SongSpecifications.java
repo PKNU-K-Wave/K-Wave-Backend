@@ -1,6 +1,9 @@
 package com.init.kwave.song.repository;
 
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.content.entity.ContentRelation;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -17,19 +20,30 @@ public final class SongSpecifications {
         return (root, query, cb) -> cb.conjunction();
     }
 
+    // Use the same video -> song OST_OF relation as VideoOstRepository; EXISTS avoids duplicate songs.
+    public static Specification<Song> isOst() {
+        return (root, query, cb) -> {
+            Subquery<Integer> ost = query.subquery(Integer.class);
+            Root<ContentRelation> relation = ost.from(ContentRelation.class);
+            ost.select(cb.literal(1)).where(
+                    cb.equal(relation.get("targetContentId"), root.get("content").get("contentId")),
+                    cb.equal(relation.get("relationType"), "OST_OF"));
+            return cb.exists(ost);
+        };
+    }
+
     // 대표 장르(genre_main)가 같은 곡
     public static Specification<Song> hasGenreMain(String genreMain) {
         return (root, query, cb) -> cb.equal(root.get("genreMain"), genreMain);
     }
 
+    public static Specification<Song> hasMoodMain(String moodMain) {
+        return (root, query, cb) -> cb.equal(root.get("moodMain"), moodMain);
+    }
+
     // 그해(1월 1일 ~ 12월 31일) 발매된 곡
     public static Specification<Song> releasedInYear(int year) {
         return (root, query, cb) -> cb.between(root.get("releaseDate"), LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
-    }
-
-    // 대표 분위기(mood_main)가 같은 곡
-    public static Specification<Song> hasMoodMain(String moodMain) {
-        return (root, query, cb) -> cb.equal(root.get("moodMain"), moodMain);
     }
 
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 곡은 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)

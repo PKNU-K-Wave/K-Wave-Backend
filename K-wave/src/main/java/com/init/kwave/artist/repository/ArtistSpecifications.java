@@ -15,6 +15,10 @@ public final class ArtistSpecifications {
         return (root, query, cb) -> cb.conjunction();
     }
 
+    public static Specification<Artist> hasGeneration(String generation) {
+        return (root, query, cb) -> cb.equal(cb.trim(root.get("generation")), generation);
+    }
+
     // 그해 데뷔한 아티스트
     public static Specification<Artist> debutedIn(int year) {
         return (root, query, cb) -> cb.equal(root.get("debutYear"), year);

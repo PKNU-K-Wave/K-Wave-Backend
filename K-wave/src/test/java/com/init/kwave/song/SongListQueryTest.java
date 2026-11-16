@@ -29,66 +29,66 @@ class SongListQueryTest {
 
     @Test
     void popularity_정렬은_청취자_수_내림차순이_기본이고_같은_값은_songId_로_고정한다() {
-        controller.getSongs(0, 20, "Popularity", null, null, null, "en");
+        controller.getSongs(0, 20, "Popularity", null, null, null, false, "en");
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(songService).getSongs(captor.capture(), isNull(), isNull(), eq("en"));
+        verify(songService).getSongs(captor.capture(), isNull(), isNull(), eq(false), eq("en"));
         assertThat(captor.getValue().getSort())
                 .containsExactly(Sort.Order.desc("lastfmListeners"), Sort.Order.asc("songId"));
     }
 
     @Test
     void genre_는_대소문자를_무시하고_대표_장르_저장값으로_바꾼다() {
-        controller.getSongs(0, 20, null, null, "hip-HOP", null, "en");
-        controller.getSongs(0, 20, null, null, " r&b ", null, "en");
+        controller.getSongs(0, 20, null, null, "hip-HOP", null, false, "en");
+        controller.getSongs(0, 20, null, null, " r&b ", null, false, "en");
 
-        verify(songService).getSongs(any(Pageable.class), eq("Hip-Hop"), isNull(), eq("en"));
-        verify(songService).getSongs(any(Pageable.class), eq("R&B"), isNull(), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), eq("Hip-Hop"), isNull(), eq(false), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), eq("R&B"), isNull(), eq(false), eq("en"));
     }
 
     @Test
     void 빈_genre_는_전체_조회() {
-        controller.getSongs(0, 20, null, null, " ", null, "en");
+        controller.getSongs(0, 20, null, null, " ", null, false, "en");
 
-        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq(false), eq("en"));
     }
 
     @Test
     void 모르는_genre_와_sort_는_거절한다() {
-        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, "K-Pop", null, "en"))
+        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, "K-Pop", null, false, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("genre");
-        assertThatThrownBy(() -> controller.getSongs(0, 20, "listeners", null, null, null, "en"))
+        assertThatThrownBy(() -> controller.getSongs(0, 20, "listeners", null, null, null, false, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("popularity");
     }
 
     @Test
     void mood_는_대소문자를_무시하고_대표_분위기_저장값으로_바꾼다() {
-        controller.getSongs(0, 20, null, null, null, "HAPPY", "en");
-        controller.getSongs(0, 20, null, null, null, " Romantic ", "en");
+        controller.getSongs(0, 20, null, null, null, "HAPPY", false, "en");
+        controller.getSongs(0, 20, null, null, null, " Romantic ", false, "en");
 
-        verify(songService).getSongs(any(Pageable.class), isNull(), eq("happy"), eq("en"));
-        verify(songService).getSongs(any(Pageable.class), isNull(), eq("romantic"), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("happy"), eq(false), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("romantic"), eq(false), eq("en"));
     }
 
     @Test
     void 빈_mood_는_전체_조회() {
-        controller.getSongs(0, 20, null, null, null, " ", "en");
+        controller.getSongs(0, 20, null, null, null, " ", false, "en");
 
-        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq(false), eq("en"));
     }
 
     @Test
     void genre_와_mood_를_함께_보내면_둘_다_넘긴다() {
-        controller.getSongs(0, 20, null, null, "ballad", "sad", "en");
+        controller.getSongs(0, 20, null, null, "ballad", "sad", false, "en");
 
-        verify(songService).getSongs(any(Pageable.class), eq("Ballad"), eq("sad"), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), eq("Ballad"), eq("sad"), eq(false), eq("en"));
     }
 
     @Test
     void 모르는_mood_는_거절한다() {
-        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, null, "angry", "en"))
+        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, null, "angry", false, "en"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("mood");
     }
