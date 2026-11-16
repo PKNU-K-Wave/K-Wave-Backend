@@ -116,6 +116,18 @@ class SongListQueryTest {
         assertThat(capturePageable(repository).getSort()).isEqualTo(pageable.getSort());
     }
 
+    @Test
+    void 연도별_인기곡은_첫_페이지_limit_곡만_가져오고_정렬은_Specification_이_붙인다() {
+        SongRepository repository = repository();
+
+        new SongService(repository, mock(TranslatedTitleLoader.class)).getPopularSongsOfYear(2016, 10, "en");
+
+        Pageable passed = capturePageable(repository);
+        assertThat(passed.getPageNumber()).isZero();
+        assertThat(passed.getPageSize()).isEqualTo(10);
+        assertThat(passed.getSort().isUnsorted()).isTrue();
+    }
+
     @SuppressWarnings("unchecked")
     private static SongRepository repository() {
         SongRepository repository = mock(SongRepository.class);
