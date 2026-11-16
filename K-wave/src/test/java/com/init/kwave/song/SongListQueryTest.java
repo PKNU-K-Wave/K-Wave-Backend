@@ -64,6 +64,36 @@ class SongListQueryTest {
     }
 
     @Test
+    void mood_는_대소문자를_무시하고_대표_분위기_저장값으로_바꾼다() {
+        controller.getSongs(0, 20, null, null, null, "HAPPY", "en");
+        controller.getSongs(0, 20, null, null, null, " Romantic ", "en");
+
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("happy"), eq("en"));
+        verify(songService).getSongs(any(Pageable.class), isNull(), eq("romantic"), eq("en"));
+    }
+
+    @Test
+    void 빈_mood_는_전체_조회() {
+        controller.getSongs(0, 20, null, null, null, " ", "en");
+
+        verify(songService).getSongs(any(Pageable.class), isNull(), isNull(), eq("en"));
+    }
+
+    @Test
+    void genre_와_mood_를_함께_보내면_둘_다_넘긴다() {
+        controller.getSongs(0, 20, null, null, "ballad", "sad", "en");
+
+        verify(songService).getSongs(any(Pageable.class), eq("Ballad"), eq("sad"), eq("en"));
+    }
+
+    @Test
+    void 모르는_mood_는_거절한다() {
+        assertThatThrownBy(() -> controller.getSongs(0, 20, null, null, null, "angry", "en"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mood");
+    }
+
+    @Test
     void 인기순이면_정렬은_Specification_이_붙이고_페이지만_넘긴다() {
         SongRepository repository = repository();
         Pageable pageable = PageRequest.of(3, 12, Sort.by(Sort.Order.asc("lastfmListeners"), Sort.Order.asc("songId")));
