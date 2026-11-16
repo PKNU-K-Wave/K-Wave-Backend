@@ -4,6 +4,8 @@ import com.init.kwave.song.entity.Song;
 import jakarta.persistence.criteria.Path;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.LocalDate;
+
 // 곡 목록 조회 조건을 필요한 것만 골라 조합할 수 있게 하는 Specification 모음
 public final class SongSpecifications {
 
@@ -18,6 +20,11 @@ public final class SongSpecifications {
     // 대표 장르(genre_main)가 같은 곡
     public static Specification<Song> hasGenreMain(String genreMain) {
         return (root, query, cb) -> cb.equal(root.get("genreMain"), genreMain);
+    }
+
+    // 그해(1월 1일 ~ 12월 31일) 발매된 곡
+    public static Specification<Song> releasedInYear(int year) {
+        return (root, query, cb) -> cb.between(root.get("releaseDate"), LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
     }
 
     // 대표 분위기(mood_main)가 같은 곡

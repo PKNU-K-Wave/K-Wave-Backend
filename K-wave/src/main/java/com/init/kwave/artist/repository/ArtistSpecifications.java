@@ -15,6 +15,11 @@ public final class ArtistSpecifications {
         return (root, query, cb) -> cb.conjunction();
     }
 
+    // 그해 데뷔한 아티스트
+    public static Specification<Artist> debutedIn(int year) {
+        return (root, query, cb) -> cb.equal(root.get("debutYear"), year);
+    }
+
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 아티스트는 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
     public static Specification<Artist> orderByPopularity(boolean ascending) {
         return (root, query, cb) -> {

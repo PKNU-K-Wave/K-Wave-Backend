@@ -1,5 +1,6 @@
 package com.init.kwave.song.service;
 
+import com.init.kwave.common.response.YearCountRow;
 import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
@@ -14,6 +15,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,6 +46,27 @@ public class SongService {
         Map<Integer, String> titles =
                 translatedTitleLoader.titles(SongResponse.titleContentIds(songs.getContent()), language);
         return songs.map(song -> SongResponse.from(song, titles, language));
+    }
+
+    /** 그해 발매된 곡을 Last.fm 청취자 순으로 limit 곡까지 조회한다 (청취자 수 없는 곡은 뒤로, 전체 개수는 totalElements) **/
+    public Page<SongResponse> getPopularSongsOfYear(int year, int limit, String language) {
+        Specification<Song> spec = SongSpecifications.releasedInYear(year)
+                .and(SongSpecifications.orderByPopularity(false));
+        Page<Song> songs = songRepository.findAll(spec, PageRequest.of(0, limit));
+        Map<Integer, String> titles =
+                translatedTitleLoader.titles(SongResponse.titleContentIds(songs.getContent()), language);
+        return songs.map(song -> SongResponse.from(song, titles, language));
+    }
+
+    /** 발매 연도별 곡 수 (연도 오름차순) **/
+    public Map<Integer, Long> countSongsByYear() {
+        return toYearCounts(songRepository.countByReleaseYear());
+    }
+
+    private static Map<Integer, Long> toYearCounts(List<YearCountRow> rows) {
+        Map<Integer, Long> counts = new LinkedHashMap<>();
+        rows.forEach(row -> counts.put(row.getReleaseYear(), row.getTotal()));
+        return counts;
     }
 
     /** 노래 상세 조회 **/
