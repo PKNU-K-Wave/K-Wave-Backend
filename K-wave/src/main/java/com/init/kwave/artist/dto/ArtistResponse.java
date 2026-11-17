@@ -2,6 +2,7 @@ package com.init.kwave.artist.dto;
 
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.artist.entity.ArtistTranslation;
+import com.init.kwave.artist.service.AgencyGroups;
 import com.init.kwave.common.util.SupportedLanguage;
 
 public record ArtistResponse(
@@ -18,6 +19,8 @@ public record ArtistResponse(
         String generation,
         Integer debutYear,
         String agency,
+        // 그룹사로 묶이는 레이블이면 그룹사 이름(HYBE), 아니면 agency 와 같다
+        String agencyGroup,
         String genres,
         String description,
         String fandomCulture,
@@ -41,6 +44,7 @@ public record ArtistResponse(
                 artist.getGeneration(),
                 artist.getDebutYear(),
                 artist.getAgency(),
+                AgencyGroups.displayGroup(artist.getAgency()),
                 artist.getGenres(),
                 translation == null ? artist.getDescription() : translation.getDescription(),
                 translation == null ? artist.getFandomCulture() : translation.getFandomCulture(),

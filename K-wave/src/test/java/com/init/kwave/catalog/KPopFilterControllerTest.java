@@ -24,10 +24,10 @@ class KPopFilterControllerTest {
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
     @Test void generationIsPassedToServiceAndInvalidValuesAreRejected() throws Exception {
-        when(artistService.getArtists(any(Pageable.class), eq("4세대"), eq("en"))).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0, 20)));
+        when(artistService.getArtists(any(Pageable.class), eq("4세대"), isNull(), eq("en"))).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0, 20)));
         mvc.perform(get("/api/v1/artists").param("generation", "4세대").param("sort", "popularity"))
                 .andExpect(status().isOk());
-        verify(artistService).getArtists(any(Pageable.class), eq("4세대"), eq("en"));
+        verify(artistService).getArtists(any(Pageable.class), eq("4세대"), isNull(), eq("en"));
         mvc.perform(get("/api/v1/artists").param("generation", "not-a-generation")).andExpect(status().isBadRequest());
     }
 

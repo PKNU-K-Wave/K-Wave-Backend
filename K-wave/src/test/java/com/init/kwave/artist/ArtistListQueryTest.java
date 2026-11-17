@@ -29,10 +29,10 @@ class ArtistListQueryTest {
     void popularity_정렬을_받으면_청취자_수_기준으로_정렬한다() {
         ArtistService artistService = mock(ArtistService.class);
 
-        new ArtistV1Controller(artistService).getArtists(0, 20, "POPULARITY", "asc", null, "en");
+        new ArtistV1Controller(artistService).getArtists(0, 20, "POPULARITY", "asc", null, null, "en");
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(artistService).getArtists(captor.capture(), org.mockito.ArgumentMatchers.isNull(), eq("en"));
+        verify(artistService).getArtists(captor.capture(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq("en"));
         assertThat(captor.getValue().getSort())
                 .containsExactly(Sort.Order.asc("lastfmListeners"), Sort.Order.asc("artistId"));
     }
