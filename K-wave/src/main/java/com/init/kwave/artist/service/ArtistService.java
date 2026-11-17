@@ -15,6 +15,7 @@ import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -22,8 +23,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -48,8 +51,14 @@ public class ArtistService {
     }
 
     public Page<ArtistResponse> getArtists(Pageable pageable, String generation, String language) {
+        return getArtists(pageable, generation, null, language);
+    }
+
+    /** generation·agency 로 거른 아티스트 목록. agency 가 그룹사 이름(HYBE)이면 계열 레이블 전체, 아니면 원본 표기와 일치 **/
+    public Page<ArtistResponse> getArtists(Pageable pageable, String generation, String agency, String language) {
         Specification<Artist> spec = ArtistSpecifications.all();
         if (generation != null) spec = spec.and(ArtistSpecifications.hasGeneration(generation));
+        if (agency != null) spec = spec.and(ArtistSpecifications.hasAgencyIn(AgencyGroups.labelsOf(agency).orElse(Set.of(agency))));
         // 인기순은 청취자 수가 없는 아티스트를 뒤로 보내야 해서 정렬을 Specification 이 직접 붙인다
         Sort.Order popularity = pageable.getSort().getOrderFor("lastfmListeners");
         if (popularity != null) {
@@ -64,6 +73,43 @@ public class ArtistService {
         Specification<Artist> spec = ArtistSpecifications.debutedIn(year)
                 .and(ArtistSpecifications.orderByPopularity(false));
         return toResponses(artistRepository.findAll(spec, PageRequest.of(0, limit)), language).getContent();
+    }
+
+    /** 세대의 아티스트를 청취자 순으로 limit 팀까지 조회한다. totalElements 가 그 세대 아티스트 수 **/
+    public Page<ArtistResponse> getPopularArtistsOfGeneration(String generation, int limit, String language) {
+        Specification<Artist> spec = ArtistSpecifications.hasGeneration(generation)
+                .and(ArtistSpecifications.orderByPopularity(false));
+        return toResponses(artistRepository.findAll(spec, PageRequest.of(0, limit)), language);
+    }
+
+    /**
+     * 같은 소속사 아티스트를 limit 팀까지 조회한다 (본인 제외).
+     * 같은 레이블을 먼저 청취자 순으로 채우고, 그룹사(HYBE)에 묶인 레이블이면 남은 자리를 계열 다른 레이블로 채운다.
+     * 소속사 정보가 없으면 빈 목록
+     **/
+    public List<ArtistResponse> getSameAgencyArtists(Integer artistId, int limit, String language) {
+        Artist artist = artistRepository.findById(artistId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
+        if (artist.getAgency() == null || artist.getAgency().isBlank()) {
+            return List.of();
+        }
+        String label = artist.getAgency().trim();
+        List<Artist> result = new ArrayList<>(findPopularByAgencies(Set.of(label), artistId, limit));
+
+        Set<String> otherLabels = AgencyGroups.groupOf(label).flatMap(AgencyGroups::labelsOf).orElse(Set.of()).stream()
+                .filter(other -> !other.equals(label))
+                .collect(Collectors.toSet());
+        if (result.size() < limit && !otherLabels.isEmpty()) {
+            result.addAll(findPopularByAgencies(otherLabels, artistId, limit - result.size()));
+        }
+        return toResponses(new PageImpl<>(result), language).getContent();
+    }
+
+    private List<Artist> findPopularByAgencies(Set<String> agencies, Integer excludedArtistId, int limit) {
+        Specification<Artist> spec = ArtistSpecifications.hasAgencyIn(agencies)
+                .and(ArtistSpecifications.notArtist(excludedArtistId))
+                .and(ArtistSpecifications.orderByPopularity(false));
+        return artistRepository.findAll(spec, PageRequest.of(0, limit)).getContent();
     }
 
     // 이름 번역과 소개·팬덤 번역을 한 번에 모아 응답으로 바꾼다
