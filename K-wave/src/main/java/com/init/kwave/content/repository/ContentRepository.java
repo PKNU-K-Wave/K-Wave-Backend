@@ -14,6 +14,10 @@ public interface ContentRepository extends JpaRepository<Content, Integer> {
 
     Optional<Content> findByTmdbId(Long tmdbId);
 
+    // TMDB ID 와 세부유형(DRAMA 등)이 모두 맞는 content_id. TMDB 는 영화·TV ID 번호가 겹칠 수 있다
+    @Query("select c.contentId from Content c where c.tmdbId = :tmdbId and c.subcategory.code = :code")
+    Optional<Integer> findContentIdByTmdbIdAndSubcategoryCode(@Param("tmdbId") Long tmdbId, @Param("code") String code);
+
     // 번역이 없는 콘텐츠의 원래 제목을 도메인 테이블(영상·곡·아티스트)에서 찾는다
     @Query(value = """
             SELECT COALESCE(

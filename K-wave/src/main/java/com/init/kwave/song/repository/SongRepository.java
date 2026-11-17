@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +25,10 @@ public interface SongRepository extends JpaRepository<Song, Integer>, JpaSpecifi
 
     // content_id -> song 역조회 (찜처럼 content_id 만 들고 있는 쪽에서 곡 상세를 찾을 때 사용)
     Optional<Song> findByContent_ContentId(Integer contentId);
+
+    // 트렌드 차트(Apple Music)의 곡 ID 로 우리 곡을 찾는다 (iTunes track id 는 Apple Music 곡 ID 와 같다)
+    @Query("select s.songId from Song s where s.itunesTrackId = :itunesTrackId")
+    List<Integer> findIdsByItunesTrackId(@Param("itunesTrackId") String itunesTrackId);
 
     // 전체 조회 시 artist·content 를 함께 로드한다 (목록/추천의 N+1 방지)
     @Override
