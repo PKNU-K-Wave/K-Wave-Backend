@@ -31,6 +31,7 @@ public class ArtistV1Controller {
 
     private static final int MAX_PAGE_SIZE = 50;
     private static final long MAX_OFFSET = 10_000;
+    private static final int MAX_AGENCY_LENGTH = 100;
     private static final String DEFAULT_SORT = "debutYear";
     // lang 을 안 보내면 영상 API 와 같이 영어로 응답한다
     private static final String DEFAULT_LANGUAGE = "en";
@@ -50,17 +51,30 @@ public class ArtistV1Controller {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String generation,
+            @RequestParam(required = false) String agency,
             @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
         Pageable pageable = PageRequest.of(page, pageSize, sort(sort, direction));
-        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(pageable, generation(generation), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getArtists(
+                pageable, generation(generation), agency(agency), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/filters")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getFilters() {
-        return ResponseEntity.ok(ApiResponse.ok(Map.of("generation", true, "generations", artistService.getGenerations())));
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+                "generation", true, "generations", artistService.getGenerations(), "agency", true)));
+    }
+
+    // 소속사 원본 표기 또는 그룹사 이름(HYBE). 비어 있으면 필터 없음, 컬럼 길이(100)를 넘으면 400
+    private static String agency(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > MAX_AGENCY_LENGTH) {
+            throw new IllegalArgumentException("agency 는 " + MAX_AGENCY_LENGTH + "자 이하여야 합니다");
+        }
+        return normalized;
     }
 
     private static String generation(String value) {
@@ -88,6 +102,17 @@ public class ArtistV1Controller {
     ) {
         return ResponseEntity.ok(ApiResponse.ok(artistService.getMembers(
                 artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE), includeFormer)));
+    }
+
+    // 같은 소속사 아티스트 (같은 레이블 먼저, 이어서 같은 그룹사 계열)
+    @GetMapping("/{artistId}/same-agency")
+    public ResponseEntity<ApiResponse<List<ArtistResponse>>> getSameAgencyArtists(
+            @PathVariable Integer artistId,
+            @RequestParam(defaultValue = "10") int limit,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getSameAgencyArtists(
+                artistId, clampSize(limit), SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{artistId}/songs")
