@@ -4,6 +4,7 @@ import com.init.kwave.trend.dto.TrendChartItemResponse;
 import com.init.kwave.trend.dto.TrendChartSectionResponse;
 import com.init.kwave.trend.dto.TrendsResponse;
 import com.init.kwave.trend.entity.TrendChartEntry;
+import com.init.kwave.trend.entity.TrendItemStatus;
 import com.init.kwave.trend.entity.TrendSource;
 import com.init.kwave.trend.repository.TrendChartEntryRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,11 +24,14 @@ public class TrendService {
     private static final int NETFLIX_WEEK_DAYS = 6;
 
     private final TrendChartEntryRepository repository;
+    private final TrendItemService itemService;
 
     public TrendsResponse getTrends(String language) {
         return new TrendsResponse(
                 latest(TrendSource.APPLE_MUSIC, 0, language),
-                latest(TrendSource.NETFLIX_TV, NETFLIX_WEEK_DAYS, language));
+                latest(TrendSource.NETFLIX_TV, NETFLIX_WEEK_DAYS, language),
+                itemService.getItems(TrendItemStatus.ACTIVE, language),
+                itemService.getItems(TrendItemStatus.PAST, language));
     }
 
     private TrendChartSectionResponse latest(TrendSource source, int daysBeforeEnd, String language) {
