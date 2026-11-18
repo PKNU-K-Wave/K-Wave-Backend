@@ -79,7 +79,7 @@ public class TrendItemCsvImportService {
         return result;
     }
 
-    /** k_trend_item_translation.csv: item_id, language(en/ja/zh), name, description, example_meaning **/
+    /** k_trend_item_translation.csv: item_id, language(en/ja/zh), name, description, example_meaning [, machine_translated(Y/N)] **/
     @Transactional
     public TrendItemImportResult importTranslations(Path csvPath) {
         int inserted = 0, updated = 0;
@@ -105,12 +105,17 @@ public class TrendItemCsvImportService {
             Integer trendItemId = item.get().getTrendItemId();
             Optional<TrendItemTranslation> existing =
                     translationRepository.findById(new TrendItemTranslation.Key(trendItemId, language));
+            // machine_translated 열은 내보내기 CSV 에만 있다. 없으면 사람이 검수한 번역으로 본다
+            boolean machine = "Y".equalsIgnoreCase(text(row, "machine_translated"));
             if (existing.isPresent()) {
                 existing.get().update(name, text(row, "description"), text(row, "example_meaning"));
+                existing.get().markMachineTranslated(machine);
                 updated++;
             } else {
-                translationRepository.save(new TrendItemTranslation(trendItemId, language, name,
-                        text(row, "description"), text(row, "example_meaning")));
+                TrendItemTranslation translation = new TrendItemTranslation(trendItemId, language, name,
+                        text(row, "description"), text(row, "example_meaning"));
+                translation.markMachineTranslated(machine);
+                translationRepository.save(translation);
                 inserted++;
             }
         }
