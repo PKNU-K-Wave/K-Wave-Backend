@@ -1,0 +1,130 @@
+package com.init.kwave.trend.service;
+
+import com.init.kwave.trend.client.GeminiTrendClient;
+import com.init.kwave.trend.client.GeminiTrendClient.CandidateDraft;
+import com.init.kwave.trend.client.GoogleTrendsRssClient;
+import com.init.kwave.trend.client.NaverNewsClient;
+import com.init.kwave.trend.client.TrendSignal;
+import com.init.kwave.trend.client.WikimediaImageClient;
+import com.init.kwave.trend.client.WikimediaImageClient.Image;
+import com.init.kwave.trend.dto.TrendCandidateCollectResult;
+import com.init.kwave.trend.dto.TrendCandidateEvidence;
+import com.init.kwave.trend.entity.TrendItemCategory;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+// 매일 뉴스·인기 검색어를 모아 Gemini 로 유행 아이템 후보를 추리고 저장한다.
+// 한 재료가 실패해도 나머지로 계속하고, Gemini 키가 없으면 아무것도 하지 않는다
+@Slf4j
+@Service
+public class TrendCandidateCollector {
+
+    // 유행 기사가 잘 걸리는 검색어
+    static final List<String> NEWS_KEYWORDS = List.of("웨이팅", "오픈런", "품절 대란", "챌린지", "유행", "인기템", "팝업스토어", "MZ 열풍");
+    static final int NEWS_PER_KEYWORD = 20;
+    static final List<String> IMAGE_CATEGORIES = List.of(TrendItemCategory.FOOD.name(), TrendItemCategory.ITEM.name());
+
+    private final GoogleTrendsRssClient googleTrends;
+    private final NaverNewsClient naverNews;
+    private final GeminiTrendClient gemini;
+    private final WikimediaImageClient wikimedia;
+    private final TrendCandidateWriter writer;
+    private final Clock clock;
+
+    public TrendCandidateCollector(GoogleTrendsRssClient googleTrends, NaverNewsClient naverNews, GeminiTrendClient gemini,
+                                   WikimediaImageClient wikimedia, TrendCandidateWriter writer, Clock trendClock) {
+        this.googleTrends = googleTrends;
+        this.naverNews = naverNews;
+        this.gemini = gemini;
+        this.wikimedia = wikimedia;
+        this.writer = writer;
+        this.clock = trendClock;
+    }
+
+    public TrendCandidateCollectResult collect() {
+        if (!gemini.isEnabled()) {
+            return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, List.of("GEMINI_API_KEY 없음"));
+        }
+        List<String> errors = new ArrayList<>();
+        List<TrendSignal> signals = gatherSignals(errors);
+        if (signals.isEmpty()) {
+            return new TrendCandidateCollectResult(true, 0, 0, 0, 0, 0, errors);
+        }
+        List<CandidateDraft> drafts;
+        try {
+            TrendCandidateWriter.KnownNames known = writer.knownNames();
+            drafts = gemini.classify(signals, known.skip(), known.pending());
+        } catch (Exception e) {
+            log.warn("유행 후보 분류 실패: {}", e.getMessage());
+            errors.add("gemini: " + e.getMessage());
+            return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, errors);
+        }
+        LocalDate today = LocalDate.now(clock);
+        int created = 0, updated = 0, skipped = 0;
+        for (CandidateDraft draft : drafts) {
+            List<TrendCandidateEvidence> evidence = draft.evidenceIds().stream()
+                    .map(signals::get)
+                    .map(s -> new TrendCandidateEvidence(s.source(), s.title(), s.url()))
+                    .toList();
+            Optional<Image> image = writer.isNew(draft.name()) ? findImage(draft, errors) : Optional.empty();
+            switch (writer.save(draft, evidence, image, today)) {
+                case CREATED -> created++;
+                case UPDATED -> updated++;
+                case SKIPPED_EXISTING -> skipped++;
+                case SKIPPED_INVALID -> errors.add("분류 오류: " + draft.name() + " (" + draft.category() + ")");
+            }
+        }
+        TrendCandidateCollectResult result = new TrendCandidateCollectResult(true, signals.size(), drafts.size(),
+                created, updated, skipped, errors);
+        log.info("유행 후보 수집: {}", result);
+        return result;
+    }
+
+    // 링크(없으면 제목)가 같은 재료는 하나만 남긴다
+    private List<TrendSignal> gatherSignals(List<String> errors) {
+        Map<String, TrendSignal> byKey = new LinkedHashMap<>();
+        try {
+            googleTrends.fetchKorea().forEach(s -> byKey.putIfAbsent(key(s), s));
+        } catch (Exception e) {
+            errors.add("google: " + e.getMessage());
+        }
+        if (naverNews.isEnabled()) {
+            for (String keyword : NEWS_KEYWORDS) {
+                try {
+                    naverNews.latest(keyword, NEWS_PER_KEYWORD).forEach(s -> byKey.putIfAbsent(key(s), s));
+                } catch (Exception e) {
+                    errors.add("naver '" + keyword + "': " + e.getMessage());
+                }
+            }
+        } else {
+            errors.add("네이버 키 없음, 뉴스 건너뜀");
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    // 일반 사진으로 보여 줄 수 있는 음식·아이템만 자동으로 찾는다. 장소·밈은 엉뚱한 사진(남대문 가게에 아이 사진 등)이
+    // 붙었고, 인물은 초상권 문제가 있어 찾지 않는다 (2026-11-18 실제 수집 결과 기준)
+    private Optional<Image> findImage(CandidateDraft draft, List<String> errors) {
+        if (!IMAGE_CATEGORIES.contains(draft.category().trim().toUpperCase(java.util.Locale.ROOT)) || draft.imageQuery() == null) {
+            return Optional.empty();
+        }
+        try {
+            return wikimedia.findFirstFree(draft.imageQuery());
+        } catch (Exception e) {
+            errors.add("wikimedia '" + draft.name() + "': " + e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static String key(TrendSignal s) {
+        return s.url() == null || s.url().isBlank() ? "title:" + s.title() : s.url();
+    }
+}
