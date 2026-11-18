@@ -16,5 +16,6 @@ class ChatQueryPolicyTest {
     @Test void followUpRetainsNeedForVerification() {
         assertThat(ChatQueryPolicy.requiresWeb("Tell me more about it", List.of(new ChatTurnRequest("user", "Where was it filmed?")))).isTrue();
         assertThat(ChatQueryPolicy.requiresWeb("Explain kimchi", List.of(new ChatTurnRequest("user", "Where was it filmed?")))).isFalse();
+        assertThat(ChatQueryPolicy.requiresWeb("recommend something like that", List.of(new ChatTurnRequest("user", "Where was it filmed?")))).isFalse();
     }
 }

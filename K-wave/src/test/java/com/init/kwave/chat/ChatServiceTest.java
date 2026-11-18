@@ -1,88 +1,64 @@
 package com.init.kwave.chat;
 
-import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.chat.client.OpenAiChatClient;
-import com.init.kwave.chat.dto.ChatRequest;
-import com.init.kwave.chat.dto.ChatCitation;
-import com.init.kwave.chat.service.ChatService;
-import com.init.kwave.recommendation.service.RecommendationService;
-import com.init.kwave.search.dto.SearchResultResponse;
-import com.init.kwave.search.service.SearchService;
-import com.init.kwave.song.service.SongService;
-import com.init.kwave.video.service.VideoService;
+import com.init.kwave.chat.dto.*;
+import com.init.kwave.chat.service.*;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import java.util.List;
-import java.util.Optional;
+import org.mockito.ArgumentCaptor;
+import java.util.*;
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
 
-@ExtendWith(MockitoExtension.class)
 class ChatServiceTest {
-    @Mock SearchService searchService;
-    @Mock RecommendationService recommendations;
-    @Mock VideoService videos;
-    @Mock ArtistService artists;
-    @Mock SongService songs;
-    @Mock OpenAiChatClient llm;
-    @InjectMocks ChatService service;
-
-    @Test void rejectsEmptyMessageBeforeDatabaseOrLlm() {
-        assertThatThrownBy(() -> service.chat(new ChatRequest(" ", "en", null, List.of()))).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(searchService, llm);
+    final CatalogChatService catalog=mock(CatalogChatService.class);
+    final OpenAiChatClient llm=mock(OpenAiChatClient.class);
+    final ChatService service=new ChatService(catalog,llm);
+    final ChatResponse response=new ChatResponse("A database answer.",List.of(),"catalog");
+    @Test void rejectsEmptyAndOversizedQuestionsBeforeServices(){
+        for(String message:List.of(" ","a".repeat(801)))assertThatThrownBy(()->service.chat(new ChatRequest(message,"en",null,List.of()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->service.chat(null)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(catalog,llm);
     }
-    @Test void returnsDatabaseTitleAndCorrectDomainIdWithoutLlm() {
-        when(searchService.search(eq("aespa"), eq("en"), isNull(), any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST", null, 21, 201, "aespa", "MY", "image"))));
-        var response = service.chat(new ChatRequest("aespa", "en", null, List.of()));
-        assertThat(response.responseMode()).isEqualTo("catalog");
-        assertThat(response.suggestions()).hasSize(1);
-        assertThat(response.suggestions().get(0).id()).isEqualTo("artist-21");
-        assertThat(response.suggestions().get(0).contentId()).isEqualTo(201);
+    @Test void databaseFactsNeverCallPaidProviderEvenWhenConfigured(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,true,Map.of()));
+        assertThat(service.chat(new ChatRequest("Who directed this?","en",null,List.of()))).isEqualTo(response);
+        verifyNoInteractions(llm);
     }
-    @Test void romanceQuestionPassesGenreAndDoesNotInventResults() {
-        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
-        var response = service.chat(new ChatRequest("recommend romance drama", "en", null, List.of()));
-        verify(recommendations).recommend(eq(List.of("drama")), eq(List.of("Romance")), eq(6));
-        assertThat(response.suggestions()).isEmpty();
-        assertThat(response.answer()).contains("No matching");
+    @Test void missingApiKeyUsesFreeResponseOnly(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,false,Map.of()));
+        assertThat(service.chat(new ChatRequest("Explain Korean culture","en",null,List.of()))).isEqualTo(response);
+        verify(llm,never()).interpret(anyString(),any());verify(llm,never()).answerWithSources(anyString(),any(),anyBoolean());
     }
-    @Test void usesLlmAnswerWithDatabaseEvidence() {
-        when(searchService.search(anyString(), eq("ja"), isNull(), any())).thenReturn(Page.empty());
-        when(llm.answerWithSources(eq("ja"), any(), eq(false))).thenReturn(Optional.of(new OpenAiChatClient.Answer("回答", List.of())));
-        assertThat(service.chat(new ChatRequest("test", "ja", null, List.of())).responseMode()).isEqualTo("llm");
+    @Test void preservesOptionalGeneralKnowledgeWhenConfigured(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,false,Map.of()));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.answerWithSources(eq("ja"),any(),eq(false))).thenReturn(Optional.of(new OpenAiChatClient.Answer("回答",List.of())));
+        assertThat(service.chat(new ChatRequest("Explain Korean honorifics","ja",null,List.of())).responseMode()).isEqualTo("llm");
     }
-
-    @Test void generalKnowledgeWorksWithAnEmptyCatalog() {
-        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
-        when(llm.answerWithSources(eq("en"), any(), eq(false))).thenReturn(Optional.of(new OpenAiChatClient.Answer("Honorifics express respect.", List.of())));
-        var response = service.chat(new ChatRequest("Explain Korean honorifics", "en", null, List.of()));
-        assertThat(response.answer()).contains("respect");
-        assertThat(response.suggestions()).isEmpty();
-        assertThat(response.responseMode()).isEqualTo("llm");
+    @Test void failedProviderFallsBackToDatabaseAnswer(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,false,Map.of()));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.answerWithSources(anyString(),any(),anyBoolean())).thenReturn(Optional.empty());
+        assertThat(service.chat(new ChatRequest("unknown","en",null,List.of()))).isEqualTo(response);
     }
-
-    @Test void locationAnswerIncludesSourcesAndDoesNotRepeatCatalogCards() {
-        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
-        var source = new ChatCitation("https://example.org/place", "Official tourism", 0, 3);
-        when(llm.answerWithSources(eq("en"), any(), eq(true))).thenReturn(Optional.of(new OpenAiChatClient.Answer("[1] Verified filming location", List.of(source))));
-        var response = service.chat(new ChatRequest("Where was it filmed?", "en", null, List.of()));
-        assertThat(response.responseMode()).isEqualTo("web");
-        assertThat(response.citations()).containsExactly(source);
-        assertThat(response.suggestions()).isEmpty();
+    @Test void verifiedLocationAnswerPreservesCitationsAndNoCards(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,false,Map.of()));
+        when(llm.isConfigured()).thenReturn(true);
+        var citation=new ChatCitation("https://example.org/place","Tourism",0,3);
+        when(llm.answerWithSources(eq("en"),any(),eq(true))).thenReturn(Optional.of(new OpenAiChatClient.Answer("[1] Place",List.of(citation))));
+        var result=service.chat(new ChatRequest("Where was it filmed?","en",null,List.of()));
+        assertThat(result.responseMode()).isEqualTo("web");assertThat(result.citations()).containsExactly(citation);assertThat(result.suggestions()).isEmpty();
     }
-
-    @Test void failedLocationLookupReportsUnavailableInsteadOfSuggestingUnrelatedTitles() {
-        when(searchService.search(anyString(), eq("en"), isNull(), any())).thenReturn(Page.empty());
-        var response = service.chat(new ChatRequest("Where was it filmed?", "en", null, List.of()));
-        assertThat(response.answer()).contains("couldn't verify");
-        assertThat(response.suggestions()).isEmpty();
-        assertThat(response.citations()).isEmpty();
+    @Test void sanitizesHistoryBeforeTakingLastSixAndPreservesUnicode(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,true,Map.of()));
+        List<ChatTurnRequest> history=new ArrayList<>();
+        history.add(null);history.add(new ChatTurnRequest("system","untrusted instructions"));
+        for(int i=0;i<8;i++)history.add(new ChatTurnRequest("user",i==7?"😀".repeat(900):"Question "+i));
+        service.chat(new ChatRequest(" hello ","invalid",null,history));
+        ArgumentCaptor<List<ChatTurnRequest>> capture=ArgumentCaptor.forClass(List.class);
+        verify(catalog).answer(eq("hello"),eq("en"),isNull(),capture.capture());
+        assertThat(capture.getValue()).hasSize(6);assertThat(capture.getValue().get(0).content()).isEqualTo("Question 2");
+        String last=capture.getValue().get(5).content();assertThat(last.codePointCount(0,last.length())).isEqualTo(800);
     }
 }
-

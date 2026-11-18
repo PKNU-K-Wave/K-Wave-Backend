@@ -1,0 +1,128 @@
+package com.init.kwave.chat.service;
+
+import java.util.*;
+import java.util.regex.*;
+
+/** Bounded, multilingual catalog intent rules. No network calls or generated facts. */
+public record CatalogIntent(Kind kind, String domain, String videoType, List<String> genres,
+                            List<String> excludedGenres, String songGenre, String mood,
+                            String generation, boolean similar, boolean deictic, boolean withOst, boolean groupsOnly, boolean soloOnly, String query) {
+    public enum Kind { GREETING, THANKS, HELP, RECOMMEND, CAST, DIRECTOR, OST, MEMBERS, SONGS,
+        ARTIST, RELEASE, GENRE, AGENCY, GENERATION, EPISODES, RATING, SUMMARY, DETAILS, UNSUPPORTED, AVAILABILITY }
+    private static final Map<String,String> GENRES = new LinkedHashMap<>();
+    static {
+        GENRES.put("ROMANCE", "romance|romantic|로맨스|멜로|恋愛|ラブロマンス|爱情|愛情");
+        GENRES.put("COMEDY", "comedy|comedies|funny|코미디|コメディ|喜剧|喜劇");
+        GENRES.put("HORROR", "horror|scary|공포|ホラー|恐怖");
+        GENRES.put("THRILLER", "thriller|suspense|스릴러|スリラー|惊悚|驚悚");
+        GENRES.put("ACTION", "action|액션|アクション|动作|動作");
+        GENRES.put("CRIME", "crime|범죄|犯罪");
+        GENRES.put("MYSTERY", "mystery|미스터리|ミステリー|悬疑|懸疑");
+        GENRES.put("FANTASY", "fantasy|판타지|ファンタジー|奇幻");
+        GENRES.put("SF", "sci[- ]?fi|science fiction|sf|공상과학|科幻");
+        GENRES.put("ADVENTURE", "adventure|모험|アドベンチャー|冒险|冒險");
+        GENRES.put("HISTORY", "historical|history|사극|역사|時代劇|历史|歷史");
+        GENRES.put("ANIMATION", "animation|animated|애니메이션|アニメ|动画|動畫");
+        GENRES.put("FAMILY", "family|가족|ファミリー|家庭");
+    }
+    public static CatalogIntent parse(String raw) {
+        String s=raw.strip().toLowerCase(Locale.ROOT);
+        String domain=null, type=null;
+        if (has(s,"movies?|films?|영화|映画|电影|電影")) {domain="video";type="MOVIE";}
+        if (has(s,"dramas?|series|드라마|ドラマ|电视剧|電視劇")) {type=domain==null?"DRAMA":null;domain="video";}
+        if (has(s,"videos?|영상|ビデオ|视频|視頻")) {domain="video";type=null;}
+        if (has(s,"songs?|tracks?|music|k[- ]?pop|soundtracks?|ost|노래|음악|楽曲|音楽|歌曲|音乐|音樂")) domain="song";
+        if (has(s,"artists?|idols?|groups?|bands?|아티스트|아이돌|그룹|가수|アーティスト|アイドル|グループ|歌手|组合|組合|艺人|藝人")) domain="idol";
+        List<String> tags=new ArrayList<>(), excluded=new ArrayList<>();
+        GENRES.forEach((code,aliases)->{
+            if(has(s,aliases)) {
+                String negative="(?:\\b(?:do not|don't|dont|not|no|without|avoid|except|dislike|hate)\\s+(?:(?:like|want|any|into|more)\\s+)?(?:"+aliases+")\\b)|(?:(?:不要|不想要|别推荐)(?:"+aliases+"))|(?:(?:"+aliases+")(?:\\s*(?:빼고|제외|말고|싫어)|以外|なし))";
+                if(Pattern.compile(negative,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(s).find()) excluded.add(code);else tags.add(code);
+            }
+        });
+        boolean similar=has(s,"similar|like this|like that|like it|same (?:genre|mood|agency)|비슷|유사|같은|似て|似た|类似|類似|相似");
+        boolean deictic=similar||has(s,"this|that|it|its|these|those|tell me more|more about|이거|이 작품|그 작품|이 영화|이 드라마|이 노래|더 알려|この|その|これ|それ|もっと|詳しく|这个|這個|这部|這部|它|更多");
+        Kind kind=Kind.DETAILS;
+        if(has(s,"recommend(?:ation)?s?|suggest|what (?:should|can) i (?:watch|listen)|추천|おすすめ|勧め|推荐|推薦")||similar)kind=Kind.RECOMMEND;
+        else if(has(s,"cast|actors?|actresses|who (?:stars|plays)|출연|배우|出演|俳優|キャスト|演员|演員"))kind=Kind.CAST;
+        else if(has(s,"director|directed|감독|監督|导演|導演"))kind=Kind.DIRECTOR;
+        else if(has(s,"ost|soundtracks?|오에스티|사운드트랙|サウンドトラック|原声|原聲"))kind=Kind.OST;
+        else if(has(s,"members?|멤버|メンバー|成员|成員"))kind=Kind.MEMBERS;
+        else if(has(s,"episodes?|seasons?|몇 부작|몇 화|에피소드|何話|何シーズン|集数|集數|几集|幾集"))kind=Kind.EPISODES;
+        else if(has(s,"agency|label|company|소속사|事務所|所属|经纪公司|經紀公司"))kind=Kind.AGENCY;
+        else if(has(s,"generation|gen|세대|世代|第[1-9]代"))kind=Kind.GENERATION;
+        else if(has(s,"sings?|singer|performed|부른|歌って|歌手是谁|谁唱|誰唱"))kind=Kind.ARTIST;
+        else if(has(s,"released?|release date|when|debut|발매|개봉|데뷔|언제|公開|発売|デビュー|发行|發行|上映|出道"))kind=Kind.RELEASE;
+        else if(has(s,"genre|mood|장르|분위기|ジャンル|ムード|类型|類型|曲风|曲風"))kind=Kind.GENRE;
+        else if(has(s,"rating|rated|score|평점|评分|評分|評価"))kind=Kind.RATING;
+        else if(has(s,"plot|story|summary|synopsis|about|줄거리|내용|あらすじ|ストーリー|剧情|劇情|讲什么|講什麼"))kind=Kind.SUMMARY;
+        else if(has(s,"songs?|tracks?|노래|曲|歌曲"))kind=Kind.SONGS;
+        if(has(s,"where.*(?:watch|stream)|streaming|netflix|ott|어디서.*(?:보|봐)|配信|どこで.*見|哪里.*看|哪裡.*看"))kind=Kind.AVAILABILITY;
+        if(s.matches("(?:hi|hello|hey|안녕(?:하세요)?|こんにちは|你好|您好)[!.?\\s]*"))kind=Kind.GREETING;
+        if(s.matches("(?:thanks?|thank you|고마워|감사합니다|ありがとう(?:ございます)?|谢谢|謝謝)[!.?\\s]*"))kind=Kind.THANKS;
+        if(s.matches("(?:help|what can you do|도움말|뭘 할 수 있어|ヘルプ|何ができる|帮助|幫助)[!.?\\s]*"))kind=Kind.HELP;
+        String songGenre=null;
+        for(String[] g:List.of(new String[]{"Dance","dance|댄스|ダンス|舞曲"},new String[]{"Ballad","ballad|발라드|バラード|抒情"},new String[]{"Hip-Hop","hip[- ]?hop|rap|힙합|ヒップホップ|嘻哈"},new String[]{"Rock","rock|록|ロック|摇滚|搖滾"},new String[]{"R&B","r&b|rnb|알앤비"},new String[]{"Indie","indie|인디|インディー|独立|獨立"}))if(has(s,g[1]))songGenre=g[0];
+        String mood=null;
+        for(String[] g:List.of(new String[]{"happy","happy|cheerful|upbeat|신나는|밝은|明るい|欢快|歡快"},new String[]{"sad","sad|슬픈|切ない|悲しい|忧伤|憂傷"},new String[]{"calm","calm|relaxing|chill|잔잔|차분|穏やか|落ち着|平静|平靜"},new String[]{"romantic","romantic|로맨틱|ロマンチック|浪漫"},new String[]{"intense","intense|강렬|激しい|强烈|強烈"}))if(has(s,g[1]))mood=g[0];
+        if(domain==null&&(songGenre!=null||mood!=null&&tags.isEmpty()))domain="song";
+        if(kind==Kind.DETAILS&&domain!=null&&(!tags.isEmpty()||!excluded.isEmpty()||songGenre!=null||mood!=null))kind=deictic?Kind.GENRE:Kind.RECOMMEND;
+        if(kind!=Kind.RECOMMEND&&has(s,"ending|spoilers?|budget|box office|why.*popular|결말|제작비|흥행 이유|結末|ネタバレ|制作費|结局|結局|票房|制作预算"))kind=Kind.UNSUPPORTED;
+        Matcher gen=Pattern.compile("(?:([1-9])(?:st|nd|rd|th)?\\s*(?:gen(?:eration)?|세대)|第?([1-9])(?:世代|代))",Pattern.CASE_INSENSITIVE).matcher(s);
+        String generation=gen.find()?Objects.toString(gen.group(1),gen.group(2))+"세대":null;
+        if(generation!=null&&domain==null)domain="idol";
+        boolean withOst=has(s,"ost|soundtracks?|사운드트랙|サウンドトラック|原声|原聲");
+        if(kind==Kind.RECOMMEND&&withOst&&has(s,"dramas?|movies?|films?|videos?|드라마|영화|ドラマ|映画|电视剧|電影"))domain="video";
+        String query=extractQuery(raw,kind,deictic,tags,excluded,songGenre,mood);
+        if(kind==Kind.RECOMMEND&&generation!=null&&!similar)query="";
+        boolean groupsOnly=has(s,"groups?|bands?|그룹|グループ|组合|組合");
+        boolean soloOnly=has(s,"solo|솔로|ソロ|独唱|獨唱");
+        return new CatalogIntent(kind,domain,type,List.copyOf(tags),List.copyOf(excluded),songGenre,mood,generation,similar,deictic,withOst,groupsOnly&&!soloOnly,soloOnly&&!groupsOnly,query);
+    }
+    public static boolean has(String value,String aliases){
+        // ASCII words use boundaries so 'it' never matches 'with' and 'hi' never matches a title.
+        List<String> parts=new ArrayList<>();int depth=0,start=0;
+        for(int i=0;i<aliases.length();i++){
+            char c=aliases.charAt(i);
+            if(c=='\\'){i++;continue;}
+            if(c=='(')depth++;
+            if(c==')')depth--;
+            if(c=='|'&&depth==0){parts.add(aliases.substring(start,i));start=i+1;}
+        }
+        parts.add(aliases.substring(start));
+        String pattern=parts.stream().map(part->part.chars().allMatch(c->c<128)?"(?<![\\p{L}\\p{N}])(?:"+part+")(?![\\p{L}\\p{N}])":"(?:"+part+")").collect(java.util.stream.Collectors.joining("|"));
+        return Pattern.compile(pattern,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(value).find();
+    }
+    private static String extractQuery(String raw,Kind kind,boolean deictic,List<String> genres,List<String> excluded,String songGenre,String mood){
+        Matcher quoted=Pattern.compile("[\"“「『《]([^\"”」』》]{1,120})[\"”」』》]").matcher(raw);
+        if(quoted.find())return quoted.group(1).strip();
+        Matcher asian=Pattern.compile("^(.+?)(?:\\s*(?:와|과)?\\s*(?:비슷한|같은)|に似た)").matcher(raw);
+        if(asian.find()&&!has(asian.group(1),"이거|이 작품|이 영화|この|これ"))return clean(asian.group(1));
+        Matcher similarity=Pattern.compile("(?i)(?:similar to|like|类似于|類似於)\\s+(.+?)[?.!]*$").matcher(raw);
+        if(similarity.find()&&!has(similarity.group(1),"this|that|it|this movie|this drama|これ|それ|这个|這個"))return clean(similarity.group(1));
+        if(deictic&&(kind!=Kind.DETAILS||has(raw,"^(?:what|who|how|tell|can|could)|更多|もっと|더 알려")))return "";
+        if(kind==Kind.RECOMMEND&&(deictic||!genres.isEmpty()||!excluded.isEmpty()||songGenre!=null||mood!=null))return "";
+        String q=raw.replaceAll("(?i)^and\\s+","").replaceAll("(?i)^(?:please\\s+)?(?:(?:can|could|would) you\\s+)?(?:please\\s+)?(?:tell me(?: more)? about|tell me|show me|recommend(?: me)?|suggest(?: me)?|find(?: me)?|what is|what's|what about|who (?:are|is)|who directed|when was|give me|i want to know about)\\s+","");
+        q=q.replaceAll("^(?:请|請)?(?:给我|給我)?(?:推荐|推薦)(?:一些|几部|幾部|几首|幾首)?","")
+                .replaceAll("^おすすめの","").replaceAll("(?:を)?(?:おすすめして(?:ください)?|教えて(?:ください)?)$","")
+                .replaceAll("\\s*(?:좀\\s*)?추천(?:해줘|해주세요|해 줘|해 주세요)?$","");
+        q=q.replaceAll("(?i)\\b(?:cast|actors|director|members|soundtrack|ost|plot|story|summary|synopsis|release date|released|genre|mood|agency|generation)\\b","");
+        if(kind==Kind.SONGS)q=q.replaceAll("(?i)\\b(?:songs|tracks)\\b","");
+        q=q.replaceAll("(?i)^\\s*(?:what|who|when)\\s+(?:is|are|was|were)\\s+","");
+        q=q.replaceAll("(?i)^\\s*(?:(?:of|for|about|in|the)\\s+)+","").replaceAll("(?i)\\s+(?:of|for|about|in|please|is|was)$","");
+        q=q.replaceAll("(?:の)?(?:監督|出演者|メンバー|あらすじ|所属事務所|ジャンル)(?:は誰|は|を教えて|について教えて)?|(?:的)?(?:导演|導演|演员|演員|成员|成員|剧情|劇情)(?:是谁|是誰|有哪些|是什么|是什麼)?|(?:감독|출연진|배우|멤버|줄거리|소속사|장르)(?:은|는|이|가)?(?:\\s*(?:누구야|누구|알려줘|알려주세요))?","");
+        q=clean(q);
+        if(kind==Kind.EPISODES&&deictic)return "";
+        if(q.matches("(?i)(?:the|of|for|about|in|a|an)"))return "";
+        if(deictic&&q.matches("(?i)(?:more|details|더|もっと|詳しく|更多)"))return "";
+        if(has(q,"^(?:this|that|it|this movie|this drama|this song|이거|이 작품|이 영화|이 드라마|これ|それ|この作品|这个|這個|这部电影|這部電影)$"))return "";
+        if(q.matches("(?i)(?:(?:some|a few|any)\\s+)?(?:(?:good|korean|popular|k[- ]?pop)\\s+)?(?:videos?|movies?|films?|dramas?|songs?|music|artists?|groups?|idol groups?)(?:\\s+(?:to watch|to listen to|for me))?"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?i)k[- ]?pop"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:some )?solo artists?"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?:한국\\s*)?(?:영화|드라마|영상|노래|음악|아이돌|그룹)|(?:韩国|韓國)?(?:电影|電影|电视剧|電視劇|歌曲|音乐|音樂|组合|組合)|(?:韓国の)?(?:映画|ドラマ|曲|音楽|グループ)"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:something|anything|some|a few|몇 개|아무거나|何か|一些)"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:a |some )?(?:drama|movie|video|film)s? and (?:its|their)"))return "";
+        return q.length()>120?q.substring(0,120):q;
+    }
+    private static String clean(String q){return q.replaceAll("[?？!！。]+$","").replaceAll("^[\\s:]+|[\\s:]+$","").replaceAll("\\s+"," ").strip();}
+}

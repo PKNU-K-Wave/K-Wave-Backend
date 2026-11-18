@@ -15,6 +15,7 @@ public final class ChatQueryPolicy {
 
     public static boolean requiresWeb(String message, List<ChatTurnRequest> history) {
         if (WEB_QUERY.matcher(message).find()) return true;
+        if (CatalogIntent.has(message,"recommend|suggest|cast|director|members|genre|plot|summary|추천|출연|감독|줄거리|おすすめ|出演|監督|あらすじ|推荐|演员|导演|剧情")) return false;
         // A short follow-up can refer to a location or current fact from the previous user turn.
         if (!Pattern.compile("\\b(more|there|that|it|yes)\\b|더 알려|そこ|詳しく|更多|那里", Pattern.CASE_INSENSITIVE).matcher(message).find()) return false;
         for (int i = history.size() - 1; i >= 0; i--) {
