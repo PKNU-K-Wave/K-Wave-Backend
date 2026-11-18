@@ -11,6 +11,7 @@ import java.util.*;
 public class ChatService {
     private final CatalogChatService catalog;
     private final OpenAiChatClient llm;
+    private final GroundedDiscoveryService discovery;
 
     public ChatResponse chat(ChatRequest request) {
         if (request == null || request.message() == null || request.message().isBlank() || request.message().length() > 800)
@@ -20,7 +21,9 @@ public class ChatService {
                 .filter(turn -> turn != null && Set.of("user", "assistant").contains(Objects.toString(turn.role(), "")) && turn.content() != null)
                 .map(turn -> new ChatTurnRequest(turn.role(), limit(turn.content(), 800))).toList();
         List<ChatTurnRequest> history = valid.subList(Math.max(0, valid.size() - 6), valid.size());
-        String message = request.message().strip();
+        String message = followup(request.message().strip(), history);
+        Optional<ChatResponse> grounded = discovery.answer(message, language, request.context());
+        if (grounded.isPresent()) return grounded.get();
         CatalogChatService.Decision decision = catalog.answer(message, language, request.context(), history);
         if (decision.complete() || !llm.isConfigured()) return decision.response();
         // Optional provider only for questions the database guide cannot answer. A missing key stays free.
@@ -36,4 +39,23 @@ public class ChatService {
     private static String limit(String value,int points) {
         return value.codePointCount(0,value.length()) <= points ? value : value.substring(0,value.offsetByCodePoints(0,points));
     }
+    private static String followup(String message,List<ChatTurnRequest> history) {
+        if(message.length()>60)return message;
+        CatalogIntent current=CatalogIntent.parse(message);
+        if(current.deictic()||!current.query().isBlank()&&current.genres().isEmpty()&&current.songGenre()==null&&current.mood()==null)return message;
+        ChatTurnRequest prior=null;
+        for(int i=history.size()-1;i>=0;i--)if("user".equals(history.get(i).role())){prior=history.get(i);break;}
+        if(prior==null)return message;
+        CatalogIntent previous=CatalogIntent.parse(prior.content());
+        if(previous.kind()!=CatalogIntent.Kind.RECOMMEND)return message;
+        if(current.domain()!=null&&previous.domain()==null)return "recommend "+message;
+        if(current.domain()==null&&previous.domain()!=null&&!current.genres().isEmpty()) {
+            String category=switch(previous.domain()){case "song"->"music";case "idol"->"artist";default->"DRAMA".equals(previous.videoType())?"drama":"MOVIE".equals(previous.videoType())?"movie":"video";};
+            return "recommend "+message+" "+category;
+        }
+        return message;
+    }
 }
+
+
+

@@ -118,6 +118,7 @@ public class CatalogChatService {
         return done(cards.isEmpty()?tr(lang,"No OST is linked to this title in the catalog yet.","目录中尚未关联这部作品的OST。","この作品に登録されたOSTはまだありません。"):tr(lang,"These OST tracks are linked to this title:","以下OST已关联到这部作品：","この作品に登録されているOSTです：")+"\n"+titles(cards),cards);
     }
     private Decision recommend(CatalogIntent intent,Subject source,String lang){
+        if(intent.domain()==null&&source==null&&!intent.similar())return done(tr(lang,"Would you like a movie, drama, song, artist, or dish? Add a genre or mood so I can narrow it down.","想找电影、电视剧、歌曲、艺人还是菜品？提供类型或氛围可以缩小范围。","映画・ドラマ・曲・アーティスト・料理のどれを探しますか？ジャンルや雰囲気も教えてください。"),List.of());
         if(intent.similar()&&source==null)return done(tr(lang,"Which title or artist should I use as the starting point? Open a detail card or tell me its name.","您希望以哪部作品或哪位艺人为参考？请打开详情卡片或告诉我名称。","どの作品・アーティストに似たものを探しますか？詳細カードを開くか、名前を教えてください。"),List.of());
         String domain=intent.domain()!=null?intent.domain():source!=null?source.domain():"video";
         if(source!=null&&source.video()!=null&&intent.withOst())return ost(source.video(),lang);
@@ -131,7 +132,8 @@ public class CatalogChatService {
             if(first!=null){Decision tracks=ost(first,lang);List<RecommendationResponse> connected=new ArrayList<>();connected.add(results.get(0));connected.addAll(tracks.response().suggestions().stream().limit(5).toList());return done(text(first.title())+"\n"+tracks.response().answer(),connected);}
         }
         String intro=source!=null&&intent.similar()?tr(lang,"Catalog picks similar to ","与以下内容相似的目录推荐：","こちらに似た登録コンテンツ：")+text(source.title()):tr(lang,"Here are matching catalog picks:","以下是符合条件的目录推荐：","条件に合う登録コンテンツです：");
-        return done(intro+"\n"+titles(results),results);
+        String details=results.stream().map(card->"• "+text(card.title())+(card.tags().isEmpty()?"":" — "+String.join(", ",card.tags()))+(card.description().isBlank()?"":"\n  "+clip(text(card.description()),130))).collect(Collectors.joining("\n"));
+        return done(intro+"\n"+tr(lang,"Based on stored genres, moods or linked metadata, not a subjective review.","依据已记录的类型、氛围或关联信息，并非主观影评。","登録済みのジャンル・ムード・関連情報に基づく候補です。主観的なレビューではありません。")+"\n"+details,results);
     }
     private List<RecommendationResponse> recommendVideos(CatalogIntent intent,Subject source,String lang){
         VideoResponse seed=source==null?null:source.video();
@@ -183,3 +185,4 @@ public class CatalogChatService {
     private static RecommendationResponse cardOf(ArtistResponse a){return new RecommendationResponse("artist-"+a.artistId(),"idol",a.artistId(),a.contentId(),text(a.name()),join(a.generation(),a.agency()),a.repImgUrl(),List.of(),clip(text(a.description()),280),1,List.of());}
     private static RecommendationResponse cardOf(SearchResultResponse r){String kind=switch(r.resultType()){case "ARTIST"->"idol";case "SONG"->"song";default->"DRAMA".equals(r.subtype())?"drama":"movie";};String prefix=switch(kind){case "idol"->"artist";case "song"->"song";default->"video";};Integer id="video".equals(prefix)?r.contentId():r.domainId();return new RecommendationResponse(prefix+"-"+id,kind,r.domainId(),r.contentId(),text(r.title()),text(r.subtitle()),r.imageUrl(),List.of(),"",1,List.of());}
 }
+
