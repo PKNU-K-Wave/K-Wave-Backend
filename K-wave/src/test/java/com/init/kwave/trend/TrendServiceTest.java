@@ -30,7 +30,7 @@ class TrendServiceTest {
     private static final LocalDateTime FETCHED = LocalDateTime.of(2026, 11, 17, 6, 0);
 
     private final TrendChartEntryRepository repository = mock(TrendChartEntryRepository.class);
-    private final TrendService service = new TrendService(repository);
+    private final TrendService service = new TrendService(repository, mock(com.init.kwave.trend.service.TrendItemService.class));
 
     @Test
     void 출처별_최근_기간을_보여_주고_Netflix_는_월요일부터_일요일까지다() {
@@ -86,7 +86,7 @@ class TrendServiceTest {
     @Test
     void 조회_lang_기본값은_en_이고_소문자로_넘긴다() {
         TrendService trendService = mock(TrendService.class);
-        TrendController controller = new TrendController(trendService);
+        TrendController controller = new TrendController(trendService, mock(com.init.kwave.trend.service.TrendItemService.class));
 
         controller.getTrends(null);
         controller.getTrends("JA");
@@ -98,7 +98,7 @@ class TrendServiceTest {
     @Test
     void 수동_갱신은_source_로_고를_수_있고_Netflix_는_다시_받으며_잘못된_source_는_거절한다() {
         TrendChartCollector collector = mock(TrendChartCollector.class);
-        TrendImportController controller = new TrendImportController(collector);
+        TrendImportController controller = new TrendImportController(collector, mock(com.init.kwave.trend.service.TrendItemCsvImportService.class), mock(com.init.kwave.trend.service.TrendItemRefresher.class));
 
         controller.refresh("netflix_tv");
         verify(collector).collectNetflix(true);
