@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,10 @@ public interface ArtistRepository extends JpaRepository<Artist, Integer>, JpaSpe
     @Query("select distinct trim(a.generation) from Artist a where a.generation is not null and trim(a.generation) <> '' order by trim(a.generation)")
     List<String> findGenerations();
     boolean existsByName(String name);
+
+    // 트렌드 차트(Apple Music)의 아티스트 ID 로 우리 아티스트를 찾는다
+    @Query("select a.artistId from Artist a where a.itunesId = :itunesId")
+    List<Integer> findIdsByItunesId(@Param("itunesId") String itunesId);
 
     boolean existsByExternalArtistId(String externalArtistId);
 
