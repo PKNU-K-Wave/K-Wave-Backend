@@ -1,0 +1,155 @@
+package com.init.kwave.trend.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Locale;
+
+// 자동 수집한 유행 아이템 후보 (승인 전에는 앱에 노출하지 않는다)
+@Entity
+@Table(name = "trend_item_candidate")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class TrendItemCandidate {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "trend_item_candidate_id")
+    private Integer trendItemCandidateId;
+
+    @Column(name = "name", nullable = false, length = 100)
+    private String name;
+
+    @Column(name = "normalized_name", nullable = false, unique = true, length = 100)
+    private String normalizedName;
+
+    @Column(name = "name_romanized", length = 100)
+    private String nameRomanized;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 20)
+    private TrendItemCategory category;
+
+    @Column(name = "search_keywords", nullable = false, length = 255)
+    private String searchKeywords;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "example", length = 500)
+    private String example;
+
+    @Column(name = "example_romanized", length = 500)
+    private String exampleRomanized;
+
+    // 근거 기사 JSON 배열
+    @Column(name = "evidence", columnDefinition = "TEXT")
+    private String evidence;
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
+    @Column(name = "image_author", length = 255)
+    private String imageAuthor;
+
+    @Column(name = "image_license", length = 100)
+    private String imageLicense;
+
+    @Column(name = "image_source_url", length = 500)
+    private String imageSourceUrl;
+
+    @Column(name = "first_seen_on", nullable = false)
+    private LocalDate firstSeenOn;
+
+    @Column(name = "last_seen_on", nullable = false)
+    private LocalDate lastSeenOn;
+
+    @Column(name = "mention_count", nullable = false)
+    private Integer mentionCount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 10)
+    private TrendCandidateStatus status;
+
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
+    @Column(name = "trend_item_id")
+    private Integer trendItemId;
+
+    @Builder
+    public TrendItemCandidate(String name, String nameRomanized, TrendItemCategory category, String searchKeywords,
+                              String description, String example, String exampleRomanized, String evidence,
+                              int mentionCount, LocalDate seenOn) {
+        this.name = name;
+        this.normalizedName = normalize(name);
+        this.nameRomanized = nameRomanized;
+        this.category = category;
+        this.searchKeywords = searchKeywords;
+        this.description = description;
+        this.example = example;
+        this.exampleRomanized = exampleRomanized;
+        this.evidence = evidence;
+        this.mentionCount = mentionCount;
+        this.firstSeenOn = seenOn;
+        this.lastSeenOn = seenOn;
+        this.status = TrendCandidateStatus.PENDING;
+    }
+
+    /** 같은 후보인지 비교하는 기준 이름 (공백 제거, 소문자) **/
+    public static String normalize(String name) {
+        return name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
+    // 다시 잡히면 언급 횟수·마지막 발견일·근거만 갱신한다 (초안은 처음 것을 유지)
+    public void seenAgain(LocalDate seenOn, int newMentions, String mergedEvidence) {
+        this.lastSeenOn = seenOn;
+        this.mentionCount += newMentions;
+        this.evidence = mergedEvidence;
+    }
+
+    public void attachImage(String imageUrl, String imageAuthor, String imageLicense, String imageSourceUrl) {
+        this.imageUrl = imageUrl;
+        this.imageAuthor = imageAuthor;
+        this.imageLicense = imageLicense;
+        this.imageSourceUrl = imageSourceUrl;
+    }
+
+    // 승인 화면에서 고친 값. null 이면 초안을 유지한다
+    public void edit(String name, TrendItemCategory category, String nameRomanized, String searchKeywords,
+                     String description, String example, String exampleRomanized) {
+        if (name != null && !name.isBlank()) {
+            this.name = name.trim();
+            this.normalizedName = normalize(name);
+        }
+        if (category != null) this.category = category;
+        if (nameRomanized != null) this.nameRomanized = nameRomanized;
+        if (searchKeywords != null && !searchKeywords.isBlank()) this.searchKeywords = searchKeywords;
+        if (description != null) this.description = description;
+        if (example != null) this.example = example;
+        if (exampleRomanized != null) this.exampleRomanized = exampleRomanized;
+    }
+
+    public void approve(Integer trendItemId, LocalDateTime reviewedAt) {
+        this.status = TrendCandidateStatus.APPROVED;
+        this.trendItemId = trendItemId;
+        this.reviewedAt = reviewedAt;
+    }
+
+    public void reject(LocalDateTime reviewedAt) {
+        this.status = TrendCandidateStatus.REJECTED;
+        this.reviewedAt = reviewedAt;
+    }
+}

@@ -34,6 +34,10 @@ public class TrendItem {
     @Column(name = "external_item_id", nullable = false, unique = true, length = 20)
     private String externalItemId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, length = 10)
+    private TrendItemSource source = TrendItemSource.CSV;
+
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
@@ -86,11 +90,12 @@ public class TrendItem {
     private LocalDate trendUpdatedOn;
 
     @Builder
-    public TrendItem(String externalItemId, String name, String nameRomanized, TrendItemCategory category,
+    public TrendItem(String externalItemId, TrendItemSource source, String name, String nameRomanized, TrendItemCategory category,
                      String searchKeywords, String description, String example, String exampleRomanized,
                      String referenceUrl, String imageUrl, String imageAuthor, String imageLicense,
                      String imageSourceUrl, LocalDate startedOn) {
         this.externalItemId = externalItemId;
+        this.source = source == null ? TrendItemSource.CSV : source;
         this.status = TrendItemStatus.ACTIVE;
         update(name, nameRomanized, category, searchKeywords, description, example, exampleRomanized,
                 referenceUrl, imageUrl, imageAuthor, imageLicense, imageSourceUrl, startedOn);
