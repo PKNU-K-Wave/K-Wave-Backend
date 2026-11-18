@@ -17,6 +17,8 @@ public record TrendItemResponse(
         String name,
         // 이름·설명을 실제로 보여 준 언어. 번역이 없어 한국어로 대신 보여 주면 ko
         String resolvedLanguage,
+        // 이름·설명·예문 뜻이 사람 검수 전 자동 번역이면 true (후보 승인 시 서버가 만든 번역)
+        boolean machineTranslated,
         String nameKo,
         String nameRomanized,
         TrendItemCategory category,
@@ -39,6 +41,7 @@ public record TrendItemResponse(
                 item.getTrendItemId(),
                 translated ? translation.getName() : item.getName(),
                 translated ? translation.getLanguage() : SupportedLanguage.KOREAN,
+                translated && translation.isMachineTranslated(),
                 item.getName(),
                 item.getNameRomanized(),
                 item.getCategory(),

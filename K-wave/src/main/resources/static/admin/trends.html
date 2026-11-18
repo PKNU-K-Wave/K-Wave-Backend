@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>유행 아이템 후보 관리</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --ok: #15803d; --warn: #b45309; --danger: #b91c1c; --chip: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111318; --card: #1b1e25; --text: #e5e7eb; --muted: #9ca3af; --line: #2d313a;
+      --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --danger: #f87171; --chip: #1e2537;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line);
+           padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  main { max-width: 920px; margin: 0 auto; padding: 16px; }
+  button, .link-button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+  button:hover, .link-button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  .tabs button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .spacer { flex: 1; }
+  .status { color: var(--muted); font-size: 13px; margin: 0 0 12px; min-height: 20px; white-space: pre-wrap; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+          margin-bottom: 14px; display: grid; grid-template-columns: 140px 1fr; gap: 14px; }
+  .thumb { width: 140px; height: 140px; border-radius: 8px; object-fit: cover; background: var(--chip);
+           display: flex; align-items: center; justify-content: center; font-size: 40px; }
+  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .title h2 { font-size: 18px; margin: 0; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .example { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); }
+  .evidence { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+  .evidence a { color: var(--accent); }
+  .credit { font-size: 12px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  form.edit { display: none; margin-top: 10px; gap: 8px; grid-template-columns: 110px 1fr; align-items: center; }
+  form.edit.open { display: grid; }
+  form.edit input, form.edit select, form.edit textarea { font: inherit; width: 100%; padding: 6px 8px;
+      border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+  form.edit textarea { min-height: 64px; }
+  .result { margin-top: 8px; font-size: 13px; white-space: pre-wrap; }
+  .result.ok { color: var(--ok); } .result.err { color: var(--danger); } .result.warn { color: var(--warn); }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  @media (max-width: 600px) {
+    .card { grid-template-columns: 1fr; }
+    .thumb { width: 100%; height: 180px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>유행 아이템 후보</h1>
+  <div class="tabs" role="tablist">
+    <button data-status="PENDING" class="active">대기</button>
+    <button data-status="APPROVED">승인함</button>
+    <button data-status="REJECTED">거절함</button>
+  </div>
+  <span class="spacer"></span>
+  <button id="collect">지금 후보 모으기</button>
+  <a class="link-button" href="/api/v1/import/trends/items/export/items.csv">아이템 CSV</a>
+  <a class="link-button" href="/api/v1/import/trends/items/export/translations.csv">번역 CSV</a>
+</header>
+<main>
+  <p class="status" id="status"></p>
+  <div id="list"></div>
+</main>
+
+<script>
+  const API = '/api/v1/import/trends';
+  const CATEGORIES = { FOOD: '음식', ITEM: '아이템', PERSON: '인물', MEME: '밈', PLACE: '핫플' };
+  const EMOJI = { FOOD: '🍡', ITEM: '🧸', PERSON: '🎤', MEME: '💬', PLACE: '📍' };
+  let currentStatus = 'PENDING';
+
+  // 기사·검색어에서 온 글은 외부 데이터라 innerHTML 을 쓰지 않고 textContent 로만 넣는다
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) if (child) node.append(child);
+    return node;
+  }
+
+  function setStatus(text) { document.getElementById('status').textContent = text; }
+
+  async function call(path, options = {}) {
+    const response = await fetch(API + path, {
+      headers: { 'Content-Type': 'application/json' }, ...options });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.message || ('요청 실패 ' + response.status));
+    return body.data;
+  }
+
+  async function load() {
+    setStatus('불러오는 중…');
+    const list = document.getElementById('list');
+    try {
+      const candidates = await call('/candidates?status=' + currentStatus);
+      list.replaceChildren(...(candidates.length ? candidates.map(card)
+        : [el('p', { class: 'empty', text: currentStatus === 'PENDING' ? '대기 중인 후보가 없어요.' : '없어요.' })]));
+      setStatus(candidates.length + '개');
+    } catch (e) {
+      setStatus('불러오기 실패: ' + e.message);
+    }
+  }
+
+  function safeUrl(url) {
+    try { const u = new URL(url); return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null; }
+    catch { return null; }
+  }
+
+  function card(c) {
+    const imageUrl = safeUrl(c.imageUrl);
+    const thumb = imageUrl
+      ? el('img', { class: 'thumb', src: imageUrl, alt: c.name, loading: 'lazy' })
+      : el('div', { class: 'thumb', text: EMOJI[c.category] || '✨' });
+    const result = el('div', { class: 'result' });
+    const form = editForm(c);
+
+    const info = el('div', {},
+      el('div', { class: 'title' },
+        el('h2', { text: c.name }),
+        c.nameRomanized ? el('span', { class: 'meta', text: c.nameRomanized }) : null,
+        el('span', { class: 'chip', text: CATEGORIES[c.category] || c.category })),
+      el('div', { class: 'meta',
+        text: `언급 ${c.mentionCount}회 · 처음 ${c.firstSeenOn} · 최근 ${c.lastSeenOn} · 검색어 ${c.searchKeywords.join(', ')}` }),
+      c.description ? el('p', { text: c.description }) : null,
+      c.example ? el('div', { class: 'example' },
+        el('div', { text: '💬 ' + c.example }),
+        c.exampleRomanized ? el('div', { class: 'meta', text: c.exampleRomanized }) : null) : null,
+      evidenceList(c.evidence),
+      imageUrl ? el('div', { class: 'credit' },
+        el('span', { text: `이미지: ${c.imageAuthor || 'unknown'} · ${c.imageLicense || ''} · ` }),
+        safeUrl(c.imageSourceUrl) ? el('a', { href: safeUrl(c.imageSourceUrl), target: '_blank', rel: 'noopener', text: '원본' }) : null)
+        : el('div', { class: 'credit', text: (c.category === 'FOOD' || c.category === 'ITEM')
+            ? '자유 라이선스 이미지를 못 찾았어요' : '음식·아이템만 이미지를 자동으로 찾아요' }),
+      c.status === 'PENDING' ? actions(c, form, result) : el('div', { class: 'meta', text: statusText(c) }),
+      form,
+      result);
+    return el('article', { class: 'card' }, thumb, info);
+  }
+
+  function statusText(c) {
+    return c.status === 'APPROVED' ? `승인함 → 아이템 #${c.trendItemId}` : '거절함';
+  }
+
+  function evidenceList(evidence) {
+    if (!evidence || !evidence.length) return null;
+    return el('ul', { class: 'evidence' }, ...evidence.slice(0, 5).map(e => {
+      const url = safeUrl(e.url);
+      const label = (e.source === 'GOOGLE_TRENDS' ? '[구글] ' : '[뉴스] ') + e.title;
+      return el('li', {}, url ? el('a', { href: url, target: '_blank', rel: 'noopener', text: label }) : el('span', { text: label }));
+    }));
+  }
+
+  function actions(c, form, result) {
+    const buttons = [];
+    const run = async (label, fn) => {
+      buttons.forEach(b => b.disabled = true);
+      result.className = 'result'; result.textContent = label + ' 중… (번역·검색 추이까지 10~30초)';
+      try { await fn(); }
+      catch (e) { result.className = 'result err'; result.textContent = e.message; buttons.forEach(b => b.disabled = false); }
+    };
+    const approve = (body) => run('승인', async () => {
+      const r = await call(`/candidates/${c.candidateId}/approve`, { method: 'POST', body: JSON.stringify(body) });
+      result.className = 'result ' + (r.warnings.length ? 'warn' : 'ok');
+      result.textContent = `등록함 (${r.externalItemId}) · 번역 ${r.translatedLanguages.join('/') || '없음'} · 배지 ${r.badge || '-'}`
+        + (r.warnings.length ? '\n' + r.warnings.join('\n') : '');
+      setTimeout(load, 2500);
+    });
+    buttons.push(
+      el('button', { class: 'primary', text: '승인', onclick: () => approve({ withImage: true }) }),
+      el('button', { text: '이미지 없이 승인', onclick: () => approve({ withImage: false }) }),
+      el('button', { text: '수정 후 승인', onclick: () => form.classList.toggle('open') }),
+      el('button', { class: 'danger', text: '거절', onclick: () => run('거절', async () => {
+        await call(`/candidates/${c.candidateId}/reject`, { method: 'POST' });
+        result.className = 'result'; result.textContent = '거절함';
+        setTimeout(load, 800);
+      }) }));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      data.withImage = form.querySelector('[name=withImage]').checked;
+      approve(data);
+    });
+    return el('div', { class: 'actions' }, ...buttons);
+  }
+
+  function editForm(c) {
+    const field = (label, input) => [el('label', { text: label }), input];
+    const select = el('select', { name: 'category' },
+      ...Object.entries(CATEGORIES).map(([value, label]) => {
+        const option = el('option', { value, text: label });
+        if (value === c.category) option.selected = true;
+        return option;
+      }));
+    const input = (name, value) => el('input', { name, value: value || '' });
+    const text = (name, value) => { const t = el('textarea', { name }); t.value = value || ''; return t; };
+    const image = el('input', { type: 'checkbox', name: 'withImage' });
+    image.checked = !!c.imageUrl;
+    return el('form', { class: 'edit' },
+      ...field('이름', input('name', c.name)),
+      ...field('분류', select),
+      ...field('로마자', input('nameRomanized', c.nameRomanized)),
+      ...field('검색어 (|)', input('searchKeywords', c.searchKeywords.join('|'))),
+      ...field('설명', text('description', c.description)),
+      ...field('예문', input('example', c.example)),
+      ...field('예문 로마자', input('exampleRomanized', c.exampleRomanized)),
+      ...field('이미지 사용', image),
+      el('span'), el('button', { class: 'primary', type: 'submit', text: '이 내용으로 승인' }));
+  }
+
+  document.querySelectorAll('.tabs button').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === button));
+    currentStatus = button.dataset.status;
+    load();
+  }));
+
+  document.getElementById('collect').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    setStatus('뉴스·인기 검색어를 모아 Gemini 로 추리는 중… (1분 정도)');
+    try {
+      const r = await call('/candidates/collect', { method: 'POST' });
+      setStatus(r.enabled
+        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting})`
+          + (r.errors.length ? '\n' + r.errors.join('\n') : '')
+        : '건너뜀: ' + r.errors.join(', '));
+      if (currentStatus === 'PENDING') await load();
+    } catch (e) {
+      setStatus('수집 실패: ' + e.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

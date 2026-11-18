@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // 유행 아이템마다 데이터랩 주간 검색 추이를 받아 배지·상태를 다시 계산한다.
 // 유행 지난 아이템도 다시 받는다 (대방어 같은 계절 아이템이 다시 뜨면 ACTIVE 로 돌아온다)
@@ -47,8 +48,7 @@ public class TrendItemRefresher {
     }
 
     public TrendItemRefreshResult refreshAll() {
-        // 이번 주는 아직 안 끝났으니 지난 일요일까지만 본다
-        LocalDate end = LocalDate.now(clock).with(TemporalAdjusters.previous(DayOfWeek.SUNDAY));
+        LocalDate end = lastCompletedWeekEnd();
         if (!dataLab.isEnabled()) {
             return new TrendItemRefreshResult(false, end, 0, 0, 0, 0, List.of());
         }
@@ -56,12 +56,7 @@ public class TrendItemRefresher {
         List<String> failed = new ArrayList<>();
         for (TrendItem item : itemRepository.findAll()) {
             try {
-                LocalDate start = start(item.getStartedOn(), end);
-                List<WeekPoint> points = dataLab.weeklyTrend(item.getName(), item.keywords(), start, end);
-                List<WeekPoint> weeks = fillMissingWeeks(points, start, end);
-                TrendBadgeCalculator.Result result = TrendBadgeCalculator.calculate(
-                        weeks.stream().map(WeekPoint::ratio).toList());
-                writer.save(item.getTrendItemId(), toEntities(item.getTrendItemId(), weeks), result, end);
+                TrendBadgeCalculator.Result result = refresh(item, end);
                 updated++;
                 rising += result.badge() == TrendBadge.RISING ? 1 : 0;
                 fading += result.badge() == TrendBadge.FADING ? 1 : 0;
@@ -72,6 +67,34 @@ public class TrendItemRefresher {
             }
         }
         return new TrendItemRefreshResult(true, end, updated, rising, fading, past, failed);
+    }
+
+    /** 아이템 하나만 바로 계산한다 (후보 승인 직후). 키가 없거나 실패하면 empty, 다음 주 정기 갱신 때 다시 계산된다 **/
+    public Optional<TrendBadgeCalculator.Result> refreshOne(Integer trendItemId) {
+        if (!dataLab.isEnabled()) {
+            return Optional.empty();
+        }
+        return itemRepository.findById(trendItemId).flatMap(item -> {
+            try {
+                return Optional.of(refresh(item, lastCompletedWeekEnd()));
+            } catch (Exception e) {
+                log.warn("유행 아이템 '{}' 검색 추이 계산 실패: {}", item.getName(), e.getMessage());
+                return Optional.empty();
+            }
+        });
+    }
+
+    private TrendBadgeCalculator.Result refresh(TrendItem item, LocalDate end) {
+        LocalDate start = start(item.getStartedOn(), end);
+        List<WeekPoint> weeks = fillMissingWeeks(dataLab.weeklyTrend(item.getName(), item.keywords(), start, end), start, end);
+        TrendBadgeCalculator.Result result = TrendBadgeCalculator.calculate(weeks.stream().map(WeekPoint::ratio).toList());
+        writer.save(item.getTrendItemId(), toEntities(item.getTrendItemId(), weeks), result, end);
+        return result;
+    }
+
+    // 이번 주는 아직 안 끝났으니 지난 일요일까지만 본다
+    private LocalDate lastCompletedWeekEnd() {
+        return LocalDate.now(clock).with(TemporalAdjusters.previous(DayOfWeek.SUNDAY));
     }
 
     // 시작일부터, 단 최소 12주·최대 52주

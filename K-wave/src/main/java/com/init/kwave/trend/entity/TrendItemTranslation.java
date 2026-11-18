@@ -37,6 +37,10 @@ public class TrendItemTranslation {
     @Column(name = "example_meaning", length = 500)
     private String exampleMeaning;
 
+    // 사람 검수 전 자동 번역 (후보 승인 시 서버가 만든 번역)
+    @Column(name = "machine_translated", nullable = false)
+    private boolean machineTranslated;
+
     public TrendItemTranslation(Integer trendItemId, String language, String name, String description,
                                 String exampleMeaning) {
         this.trendItemId = trendItemId;
@@ -44,10 +48,24 @@ public class TrendItemTranslation {
         update(name, description, exampleMeaning);
     }
 
+    // CSV 로 넣은 번역은 사람이 검수한 것으로 본다
     public void update(String name, String description, String exampleMeaning) {
         this.name = name;
         this.description = description;
         this.exampleMeaning = exampleMeaning;
+        this.machineTranslated = false;
+    }
+
+    // 내보낸 CSV 를 다시 적재할 때 검수 전 표시(machine_translated=Y)를 유지한다
+    public void markMachineTranslated(boolean machineTranslated) {
+        this.machineTranslated = machineTranslated;
+    }
+
+    public static TrendItemTranslation machine(Integer trendItemId, String language, String name, String description,
+                                               String exampleMeaning) {
+        TrendItemTranslation translation = new TrendItemTranslation(trendItemId, language, name, description, exampleMeaning);
+        translation.machineTranslated = true;
+        return translation;
     }
 
     @NoArgsConstructor
