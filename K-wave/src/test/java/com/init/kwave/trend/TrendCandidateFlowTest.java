@@ -1,0 +1,226 @@
+package com.init.kwave.trend;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.trend.client.GeminiTrendClient.CandidateDraft;
+import com.init.kwave.trend.client.GeminiTrendClient.TranslationDraft;
+import com.init.kwave.trend.client.WikimediaImageClient.Image;
+import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
+import com.init.kwave.trend.dto.TrendCandidateEvidence;
+import com.init.kwave.trend.dto.TrendCandidateResponse;
+import com.init.kwave.trend.dto.TrendItemResponse;
+import com.init.kwave.trend.entity.TrendCandidateStatus;
+import com.init.kwave.trend.entity.TrendItem;
+import com.init.kwave.trend.entity.TrendItemCategory;
+import com.init.kwave.trend.entity.TrendItemSource;
+import com.init.kwave.trend.entity.TrendItemStatus;
+import com.init.kwave.trend.repository.TrendItemCandidateRepository;
+import com.init.kwave.trend.repository.TrendItemRepository;
+import com.init.kwave.trend.repository.TrendItemSearchPointRepository;
+import com.init.kwave.trend.repository.TrendItemTranslationRepository;
+import com.init.kwave.trend.service.TrendCandidateService;
+import com.init.kwave.trend.service.TrendCandidateService.ApprovedItem;
+import com.init.kwave.trend.service.TrendCandidateWriter;
+import com.init.kwave.trend.service.TrendCandidateWriter.Outcome;
+import com.init.kwave.trend.service.TrendItemCsvImportService;
+import com.init.kwave.trend.service.TrendItemExportService;
+import com.init.kwave.trend.service.TrendItemService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// 후보 저장 → 승인·거절 → 자동 번역 → 내보내기·다시 적재를 H2 에서 실제 쿼리로 확인한다
+@DataJpaTest(properties = {
+        "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.datasource.url=jdbc:h2:mem:trendcandidate;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa", "spring.datasource.password="
+})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class TrendCandidateFlowTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-18T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    private static final LocalDate DAY1 = LocalDate.of(2026, 11, 17);
+    private static final LocalDate DAY2 = LocalDate.of(2026, 11, 18);
+    private static final Image IMAGE = new Image("File:A.jpg", "https://up/a.jpg", "Ann", "CC0", "https://c/A");
+
+    @Autowired TestEntityManager em;
+    @Autowired TrendItemCandidateRepository candidateRepository;
+    @Autowired TrendItemRepository itemRepository;
+    @Autowired TrendItemTranslationRepository translationRepository;
+    @Autowired TrendItemSearchPointRepository pointRepository;
+    @TempDir Path dir;
+
+    private TrendCandidateWriter writer;
+    private TrendCandidateService service;
+
+    @BeforeEach
+    void setUp() {
+        writer = new TrendCandidateWriter(candidateRepository, itemRepository, new ObjectMapper());
+        service = new TrendCandidateService(candidateRepository, itemRepository, translationRepository, writer, CLOCK);
+    }
+
+    @Test
+    void 새_후보는_만들고_다시_잡히면_언급만_늘리며_근거는_링크로_합친다() {
+        assertThat(writer.save(draft("치이카와", "ITEM"), evidence("a", "b"), Optional.of(IMAGE), DAY1)).isEqualTo(Outcome.CREATED);
+        assertThat(writer.save(draft("치 이카와", "ITEM"), evidence("b", "c"), Optional.empty(), DAY2)).isEqualTo(Outcome.UPDATED);
+        flushAndClear();
+
+        TrendCandidateResponse candidate = service.getCandidates(TrendCandidateStatus.PENDING).get(0);
+        // a, b 다음에 b, c → 새 기사는 c 하나라 3
+        assertThat(candidate.mentionCount()).isEqualTo(3);
+        assertThat(candidate.firstSeenOn()).isEqualTo(DAY1);
+        assertThat(candidate.lastSeenOn()).isEqualTo(DAY2);
+        assertThat(candidate.evidence()).extracting(TrendCandidateEvidence::url).containsExactly("https://b", "https://c", "https://a");
+        assertThat(candidate.imageLicense()).isEqualTo("CC0");
+        assertThat(candidate.searchKeywords()).containsExactly("치이카와", "검색어");
+    }
+
+    @Test
+    void 이미_유행_아이템이면_건너뛰고_분류가_틀리면_저장하지_않는다() {
+        itemRepository.save(TrendItem.builder().externalItemId("T0001").name("두쫀쿠").category(TrendItemCategory.FOOD)
+                .searchKeywords("두쫀쿠").startedOn(DAY1).build());
+
+        assertThat(writer.save(draft("두 쫀쿠", "FOOD"), evidence("a"), Optional.empty(), DAY1)).isEqualTo(Outcome.SKIPPED_EXISTING);
+        assertThat(writer.save(draft("이상한 것", "DRINK"), evidence("a"), Optional.empty(), DAY1)).isEqualTo(Outcome.SKIPPED_INVALID);
+        assertThat(candidateRepository.count()).isZero();
+        assertThat(writer.knownNames().skip()).containsExactly("두쫀쿠");
+        assertThat(writer.isNew("두쫀쿠")).isFalse();
+        assertThat(writer.isNew("치이카와")).isTrue();
+    }
+
+    @Test
+    void 근거는_최대_10개만_남긴다() {
+        List<String> urls = new ArrayList<>();
+        for (int i = 0; i < 15; i++) urls.add("u" + i);
+        writer.save(draft("치이카와", "ITEM"), evidence(urls.toArray(String[]::new)), Optional.empty(), DAY1);
+        flushAndClear();
+
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).evidence()).hasSize(10);
+    }
+
+    @Test
+    void 승인하면_고친_값으로_C_번호_아이템을_만들고_다시_검토할_수_없다() {
+        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.of(IMAGE), DAY1);
+        Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
+
+        ApprovedItem approved = service.register(id, new TrendCandidateApproveRequest(
+                null, TrendItemCategory.MEME, null, null, "고친 설명", null, null, false));
+        flushAndClear();
+
+        TrendItem item = itemRepository.findById(approved.trendItemId()).orElseThrow();
+        assertThat(item.getExternalItemId()).isEqualTo(String.format("C%04d", id));
+        assertThat(item.getSource()).isEqualTo(TrendItemSource.CANDIDATE);
+        assertThat(item.getCategory()).isEqualTo(TrendItemCategory.MEME);
+        assertThat(item.getDescription()).isEqualTo("고친 설명");
+        assertThat(item.getImageUrl()).isNull();
+        assertThat(item.getStartedOn()).isEqualTo(DAY1);
+        assertThat(item.getReferenceUrl()).isEqualTo("https://a");
+        assertThat(item.getStatus()).isEqualTo(TrendItemStatus.ACTIVE);
+        assertThat(service.getCandidates(TrendCandidateStatus.APPROVED)).extracting(TrendCandidateResponse::trendItemId)
+                .containsExactly(approved.trendItemId());
+        assertThatThrownBy(() -> service.register(id, TrendCandidateApproveRequest.asIs()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이미 검토");
+        assertThatThrownBy(() -> service.reject(id)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 이미_있는_아이템_이름으로_승인하면_거절하고_이미지는_기본으로_붙인다() {
+        itemRepository.save(TrendItem.builder().externalItemId("T0001").name("두쫀쿠").category(TrendItemCategory.FOOD)
+                .searchKeywords("두쫀쿠").startedOn(DAY1).build());
+        writer.save(draft("생초코모찌", "FOOD"), evidence("a"), Optional.of(IMAGE), DAY1);
+        Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
+
+        assertThatThrownBy(() -> service.register(id, new TrendCandidateApproveRequest("두쫀쿠", null, null, null, null, null, null, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이미 있습니다");
+        em.clear();
+        ApprovedItem approved = service.register(id, TrendCandidateApproveRequest.asIs());
+        assertThat(itemRepository.findById(approved.trendItemId()).orElseThrow().getImageLicense()).isEqualTo("CC0");
+    }
+
+    @Test
+    void 거절한_후보는_다시_잡혀도_거절_상태로_남는다() {
+        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a"), Optional.empty(), DAY1);
+        Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
+        service.reject(id);
+        flushAndClear();
+
+        assertThat(writer.save(draft("샤넬 팝업", "PLACE"), evidence("b"), Optional.empty(), DAY2)).isEqualTo(Outcome.UPDATED);
+        flushAndClear();
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING)).isEmpty();
+        // 거절한 후보는 Gemini 에 건너뛸 이름으로, 대기 중 후보는 같은 이름으로 받을 이름으로 넘긴다
+        writer.save(draft("치이카와", "ITEM"), evidence("c"), Optional.empty(), DAY2);
+        flushAndClear();
+        assertThat(writer.knownNames().skip()).containsExactly("샤넬 팝업");
+        assertThat(writer.knownNames().pending()).containsExactly("치이카와");
+        assertThat(service.getCandidates(TrendCandidateStatus.REJECTED)).extracting(TrendCandidateResponse::mentionCount)
+                .containsExactly(2);
+        // 같은 기사로 다시 잡히면 언급은 그대로
+        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a", "b"), Optional.empty(), DAY2);
+        flushAndClear();
+        assertThat(service.getCandidates(TrendCandidateStatus.REJECTED).get(0).mentionCount()).isEqualTo(2);
+    }
+
+    @Test
+    void 자동_번역은_검수_전으로_표시되고_내보낸_CSV_를_다시_적재해도_표시가_남는다() throws IOException {
+        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.empty(), DAY1);
+        Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
+        ApprovedItem approved = service.register(id, TrendCandidateApproveRequest.asIs());
+        service.saveMachineTranslations(approved.trendItemId(),
+                Map.of("en", new TranslationDraft("Chiikawa", "A character", "I saw it")));
+        flushAndClear();
+
+        TrendItemService itemService = new TrendItemService(itemRepository, translationRepository, pointRepository);
+        TrendItemResponse en = itemService.getItems(TrendItemStatus.ACTIVE, "en").get(0);
+        assertThat(en.name()).isEqualTo("Chiikawa");
+        assertThat(en.machineTranslated()).isTrue();
+
+        TrendItemExportService export = new TrendItemExportService(itemRepository, translationRepository);
+        String items = export.itemsCsv();
+        String translations = export.translationsCsv();
+        assertThat(items).startsWith("﻿item_id,name,").contains(String.format("C%04d,치이카와,", id));
+        assertThat(translations).contains(String.format("C%04d,en,Chiikawa,A character,I saw it,Y", id));
+
+        // 내보낸 CSV 를 그대로 다시 적재해도 검수 전 표시가 유지된다
+        TrendItemCsvImportService importer = new TrendItemCsvImportService(itemRepository, translationRepository);
+        Path itemsCsv = Files.writeString(dir.resolve("items.csv"), items, StandardCharsets.UTF_8);
+        Path translationsCsv = Files.writeString(dir.resolve("tr.csv"), translations, StandardCharsets.UTF_8);
+        assertThat(importer.importItems(itemsCsv).updated()).isEqualTo(1);
+        assertThat(importer.importTranslations(translationsCsv).updated()).isEqualTo(1);
+        flushAndClear();
+        assertThat(itemService.getItems(TrendItemStatus.ACTIVE, "en").get(0).machineTranslated()).isTrue();
+    }
+
+    private void flushAndClear() {
+        em.flush();
+        em.clear();
+    }
+
+    private static CandidateDraft draft(String name, String category) {
+        return new CandidateDraft(name, category, "romanized", List.of(name.replace(" ", ""), "검색어"), "설명", "예문",
+                "yemun", "query", List.of(0));
+    }
+
+    private static List<TrendCandidateEvidence> evidence(String... ids) {
+        return java.util.Arrays.stream(ids).map(id -> new TrendCandidateEvidence("NAVER_NEWS", "기사 " + id, "https://" + id)).toList();
+    }
+}
