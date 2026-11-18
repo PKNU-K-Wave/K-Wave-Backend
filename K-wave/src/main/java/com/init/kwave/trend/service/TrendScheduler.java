@@ -18,6 +18,17 @@ public class TrendScheduler {
     private static final Logger log = LoggerFactory.getLogger(TrendScheduler.class);
 
     private final TrendChartCollector collector;
+    private final TrendItemRefresher itemRefresher;
+
+    // 매주 월요일 오전 7시. 지난주(월~일)가 끝난 뒤 유행 아이템 검색 추이·배지를 다시 계산한다
+    @Scheduled(cron = "0 0 7 * * MON", zone = TrendConfig.KOREA_ZONE)
+    public void refreshTrendItems() {
+        try {
+            log.info("유행 아이템 검색 추이 갱신: {}", itemRefresher.refreshAll());
+        } catch (Exception e) {
+            log.warn("유행 아이템 검색 추이 갱신 실패, 직전 값 유지: {}", e.getMessage());
+        }
+    }
 
     // 매일 오전 6시 (Apple 차트는 하루 단위로 바뀐다)
     @Scheduled(cron = "0 0 6 * * *", zone = TrendConfig.KOREA_ZONE)
