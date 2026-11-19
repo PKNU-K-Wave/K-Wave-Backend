@@ -13,6 +13,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -79,6 +81,10 @@ public class TrendItemCandidate {
     @Column(name = "mention_count", nullable = false)
     private Integer mentionCount;
 
+    // 떡볶이 대비 검색량 % (데이터랩으로 못 구하면 null)
+    @Column(name = "search_score", precision = 8, scale = 1)
+    private BigDecimal searchScore;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 10)
     private TrendCandidateStatus status;
@@ -118,6 +124,13 @@ public class TrendItemCandidate {
         this.lastSeenOn = seenOn;
         this.mentionCount += newMentions;
         this.evidence = mergedEvidence;
+    }
+
+    // 검색량 점수를 새로 구했을 때만 바꾼다 (못 구했으면 직전 값 유지)
+    public void updateSearchScore(Double score) {
+        if (score != null) {
+            this.searchScore = BigDecimal.valueOf(score).setScale(1, RoundingMode.HALF_UP);
+        }
     }
 
     public void attachImage(String imageUrl, String imageAuthor, String imageLicense, String imageSourceUrl) {

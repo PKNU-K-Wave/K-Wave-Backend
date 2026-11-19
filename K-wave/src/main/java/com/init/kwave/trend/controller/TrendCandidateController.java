@@ -4,10 +4,12 @@ import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
 import com.init.kwave.trend.dto.TrendCandidateApproveResult;
 import com.init.kwave.trend.dto.TrendCandidateCollectResult;
+import com.init.kwave.trend.dto.TrendCandidateRescoreResult;
 import com.init.kwave.trend.dto.TrendCandidateResponse;
 import com.init.kwave.trend.entity.TrendCandidateStatus;
 import com.init.kwave.trend.service.TrendCandidateApprover;
 import com.init.kwave.trend.service.TrendCandidateCollector;
+import com.init.kwave.trend.service.TrendCandidateRescorer;
 import com.init.kwave.trend.service.TrendCandidateService;
 import com.init.kwave.trend.service.TrendItemExportService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,7 @@ public class TrendCandidateController {
     private final TrendCandidateApprover approver;
     private final TrendCandidateCollector collector;
     private final TrendItemExportService exportService;
+    private final TrendCandidateRescorer rescorer;
 
     // 후보 목록 (기본 대기 중). 언급 많은 것, 최근에 잡힌 것부터
     @GetMapping("/candidates")
@@ -60,6 +63,12 @@ public class TrendCandidateController {
             @PathVariable Integer candidateId,
             @RequestBody(required = false) TrendCandidateApproveRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(approver.approve(candidateId, request)));
+    }
+
+    // 검색량 기준이 생기기 전에 쌓인 대기 후보 정리: 점수 없는 후보에 점수를 매기고 떡볶이 대비 50% 미만은 거절
+    @PostMapping("/candidates/rescore")
+    public ResponseEntity<ApiResponse<TrendCandidateRescoreResult>> rescore() {
+        return ResponseEntity.ok(ApiResponse.ok(rescorer.rescorePending()));
     }
 
     // 거절: 같은 이름은 다시 대기 목록에 올리지 않는다

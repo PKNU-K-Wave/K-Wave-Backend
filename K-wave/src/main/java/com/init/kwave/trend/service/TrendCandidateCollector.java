@@ -37,26 +37,29 @@ public class TrendCandidateCollector {
     private final GeminiTrendClient gemini;
     private final WikimediaImageClient wikimedia;
     private final TrendCandidateWriter writer;
+    private final TrendSearchScorer scorer;
     private final Clock clock;
 
     public TrendCandidateCollector(GoogleTrendsRssClient googleTrends, NaverNewsClient naverNews, GeminiTrendClient gemini,
-                                   WikimediaImageClient wikimedia, TrendCandidateWriter writer, Clock trendClock) {
+                                   WikimediaImageClient wikimedia, TrendCandidateWriter writer, TrendSearchScorer scorer,
+                                   Clock trendClock) {
         this.googleTrends = googleTrends;
         this.naverNews = naverNews;
         this.gemini = gemini;
         this.wikimedia = wikimedia;
         this.writer = writer;
+        this.scorer = scorer;
         this.clock = trendClock;
     }
 
     public TrendCandidateCollectResult collect() {
         if (!gemini.isEnabled()) {
-            return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, List.of("GEMINI_API_KEY 없음"));
+            return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, 0, List.of("GEMINI_API_KEY 없음"));
         }
         List<String> errors = new ArrayList<>();
         List<TrendSignal> signals = gatherSignals(errors);
         if (signals.isEmpty()) {
-            return new TrendCandidateCollectResult(true, 0, 0, 0, 0, 0, errors);
+            return new TrendCandidateCollectResult(true, 0, 0, 0, 0, 0, 0, errors);
         }
         List<CandidateDraft> drafts;
         try {
@@ -65,17 +68,28 @@ public class TrendCandidateCollector {
         } catch (Exception e) {
             log.warn("유행 후보 분류 실패: {}", e.getMessage());
             errors.add("gemini: " + e.getMessage());
-            return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, errors);
+            return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, 0, errors);
         }
         LocalDate today = LocalDate.now(clock);
-        int created = 0, updated = 0, skipped = 0;
+        int created = 0, updated = 0, skipped = 0, lowSearch = 0;
         for (CandidateDraft draft : drafts) {
+            TrendCandidateWriter.Known known = writer.known(draft.name());
+            if (known == TrendCandidateWriter.Known.ITEM) {
+                skipped++;
+                continue;
+            }
+            // 검색량 점수: 새 후보가 기준 미달이면 저장하지 않는다. 못 구하면(장애·키 없음) 저장하고 점수는 비운다
+            Optional<Double> score = scorer.score(draft.name(), draft.searchKeywords());
+            if (known == TrendCandidateWriter.Known.NEW && score.isPresent() && !TrendSearchScorer.passes(score.get())) {
+                lowSearch++;
+                continue;
+            }
             List<TrendCandidateEvidence> evidence = draft.evidenceIds().stream()
                     .map(signals::get)
                     .map(s -> new TrendCandidateEvidence(s.source(), s.title(), s.url()))
                     .toList();
-            Optional<Image> image = writer.isNew(draft.name()) ? findImage(draft, errors) : Optional.empty();
-            switch (writer.save(draft, evidence, image, today)) {
+            Optional<Image> image = known == TrendCandidateWriter.Known.NEW ? findImage(draft, errors) : Optional.empty();
+            switch (writer.save(draft, evidence, image, score.orElse(null), today)) {
                 case CREATED -> created++;
                 case UPDATED -> updated++;
                 case SKIPPED_EXISTING -> skipped++;
@@ -83,7 +97,7 @@ public class TrendCandidateCollector {
             }
         }
         TrendCandidateCollectResult result = new TrendCandidateCollectResult(true, signals.size(), drafts.size(),
-                created, updated, skipped, errors);
+                created, updated, skipped, lowSearch, errors);
         log.info("유행 후보 수집: {}", result);
         return result;
     }

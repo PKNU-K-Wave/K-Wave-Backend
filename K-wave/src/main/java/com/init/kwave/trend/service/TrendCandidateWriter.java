@@ -36,6 +36,9 @@ public class TrendCandidateWriter {
 
     public enum Outcome { CREATED, UPDATED, SKIPPED_EXISTING, SKIPPED_INVALID }
 
+    // 이름이 이미 어디에 있는지: 유행 아이템 / 후보(대기·승인·거절) / 처음
+    public enum Known { ITEM, CANDIDATE, NEW }
+
     private final TrendItemCandidateRepository candidateRepository;
     private final TrendItemRepository itemRepository;
     private final ObjectMapper mapper;
@@ -55,15 +58,19 @@ public class TrendCandidateWriter {
         return new KnownNames(skip, pending);
     }
 
-    /** 새 후보면 이미지를 찾아야 하는지 (이미 있는 아이템·후보면 false) **/
+    /** 이름이 이미 유행 아이템인지, 후보로 있는지, 처음인지 (검색량 점수·이미지 검색이 필요한지 판단용) **/
     @Transactional(readOnly = true)
-    public boolean isNew(String name) {
+    public Known known(String name) {
         String normalized = TrendItemCandidate.normalize(name);
-        return !existingItemNames().contains(normalized) && candidateRepository.findByNormalizedName(normalized).isEmpty();
+        if (existingItemNames().contains(normalized)) {
+            return Known.ITEM;
+        }
+        return candidateRepository.findByNormalizedName(normalized).isPresent() ? Known.CANDIDATE : Known.NEW;
     }
 
     @Transactional
-    public Outcome save(CandidateDraft draft, List<TrendCandidateEvidence> evidence, Optional<Image> image, LocalDate today) {
+    public Outcome save(CandidateDraft draft, List<TrendCandidateEvidence> evidence, Optional<Image> image, Double searchScore,
+                        LocalDate today) {
         String normalized = TrendItemCandidate.normalize(draft.name());
         if (existingItemNames().contains(normalized)) {
             return Outcome.SKIPPED_EXISTING;
@@ -77,6 +84,7 @@ public class TrendCandidateWriter {
             int newMentions = (int) evidence.stream().map(TrendCandidateWriter::key).distinct()
                     .filter(k -> !oldKeys.contains(k)).count();
             candidate.seenAgain(today, newMentions, writeEvidence(merge(old, evidence)));
+            candidate.updateSearchScore(searchScore);
             return Outcome.UPDATED;
         }
         TrendItemCategory category;
@@ -92,6 +100,7 @@ public class TrendCandidateWriter {
                 .evidence(writeEvidence(merge(List.of(), evidence))).mentionCount(evidence.size()).seenOn(today)
                 .build();
         image.ifPresent(i -> candidate.attachImage(i.url(), i.author(), i.license(), i.pageUrl()));
+        candidate.updateSearchScore(searchScore);
         candidateRepository.save(candidate);
         return Outcome.CREATED;
     }

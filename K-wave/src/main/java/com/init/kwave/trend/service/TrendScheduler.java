@@ -20,10 +20,17 @@ public class TrendScheduler {
     private final TrendChartCollector collector;
     private final TrendItemRefresher itemRefresher;
     private final TrendCandidateCollector candidateCollector;
+    private final TrendCandidateRescorer candidateRescorer;
 
-    // 매일 오전 8시. 뉴스·인기 검색어에서 유행 아이템 후보를 모은다 (관리 페이지에서 승인 대기)
+    // 매일 오전 8시. 점수 없는 대기 후보를 먼저 정리하고(검색량 기준 이전에 쌓인 후보, 데이터랩 장애로 점수를 못 구한 후보),
+    // 뉴스·인기 검색어에서 새 후보를 모은다 (관리 페이지에서 승인 대기). 정리가 실패해도 수집은 한다
     @Scheduled(cron = "0 0 8 * * *", zone = TrendConfig.KOREA_ZONE)
     public void collectCandidates() {
+        try {
+            log.info("대기 후보 검색량 정리: {}", candidateRescorer.rescorePending());
+        } catch (Exception e) {
+            log.warn("대기 후보 검색량 정리 실패: {}", e.getMessage());
+        }
         try {
             log.info("유행 아이템 후보 수집: {}", candidateCollector.collect());
         } catch (Exception e) {
