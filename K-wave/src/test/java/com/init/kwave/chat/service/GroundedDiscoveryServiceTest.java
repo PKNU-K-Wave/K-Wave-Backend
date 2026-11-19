@@ -45,6 +45,16 @@ class GroundedDiscoveryServiceTest {
         var result=service.answer("ingredients of this food","en",new ChatContextRequest("food",12,12,"Fake dish with gold")).orElseThrow();
         assertThat(result.answer()).contains("Cabbage\nSalt").doesNotContain("Fake","<br>");assertThat(result.suggestions().get(0).id()).isEqualTo("food-12");
     }
+    @Test void greetingsDoNotRepeatFoodOrRecipeFacts() {
+        assertThat(service.answer("hello","en",new ChatContextRequest("recipe",7,12,null))).isEmpty();
+        verifyNoInteractions(foods,recipes,trends,semantic);
+    }
+    @Test void newlyNamedDishOverridesStaleFoodContext()throws Exception {
+        when(foods.getFoods(any(),any(),eq("en"))).thenReturn(new PageImpl<>(List.of(dto("{\"foodId\":22,\"name\":\"Bibimbap\"}",FoodResponse.class))));
+        when(foods.getFood(22,"en")).thenReturn(dto("{\"foodId\":22,\"name\":\"Bibimbap\",\"ingredients\":\"Rice\"}",FoodDetailResponse.class));
+        var result=service.answer("ingredients of bibimbap","en",new ChatContextRequest("food",12,12,"Kimchi")).orElseThrow();
+        assertThat(result.answer()).contains("Bibimbap","Rice").doesNotContain("Kimchi");verify(foods,never()).getFood(12,"en");
+    }
     @Test void multipleRecipesAskForChoiceAndPreserveRecipeAndFoodIds()throws Exception {
         when(foods.getFood(12,"ja")).thenReturn(dto("{\"foodId\":12,\"name\":\"キムチ\",\"recipes\":[{\"recipeId\":7,\"foodId\":12,\"name\":\"Recipe A\"},{\"recipeId\":8,\"foodId\":12,\"name\":\"Recipe B\"}]}",FoodDetailResponse.class));
         var result=service.answer("レシピを教えて","ja",new ChatContextRequest("food",12,12,null)).orElseThrow();

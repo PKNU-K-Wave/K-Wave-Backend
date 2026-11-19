@@ -22,9 +22,13 @@ public class ChatService {
                 .map(turn -> new ChatTurnRequest(turn.role(), limit(turn.content(), 800))).toList();
         List<ChatTurnRequest> history = valid.subList(Math.max(0, valid.size() - 6), valid.size());
         String message = followup(request.message().strip(), history);
-        Optional<ChatResponse> grounded = discovery.answer(message, language, request.context());
+        ChatContextRequest context=request.context();
+        CatalogIntent intent=CatalogIntent.parse(message);
+        if(context!=null&&Set.of("food","recipe").contains(Objects.toString(context.contentType(),""))&&
+                (intent.domain()!=null||!intent.genres().isEmpty()||Set.of(CatalogIntent.Kind.CAST,CatalogIntent.Kind.DIRECTOR,CatalogIntent.Kind.OST,CatalogIntent.Kind.MEMBERS,CatalogIntent.Kind.AGENCY,CatalogIntent.Kind.GENERATION,CatalogIntent.Kind.EPISODES,CatalogIntent.Kind.RATING).contains(intent.kind())))context=null;
+        Optional<ChatResponse> grounded = discovery.answer(message, language, context);
         if (grounded.isPresent()) return grounded.get();
-        CatalogChatService.Decision decision = catalog.answer(message, language, request.context(), history);
+        CatalogChatService.Decision decision = catalog.answer(message, language, context, history);
         if (decision.complete() || !llm.isConfigured()) return decision.response();
         // Optional provider only for questions the database guide cannot answer. A missing key stays free.
         Map<String,Object> evidence = Map.of("message",message,"history",history,

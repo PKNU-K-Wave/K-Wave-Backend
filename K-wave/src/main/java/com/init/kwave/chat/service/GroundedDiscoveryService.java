@@ -40,6 +40,7 @@ public class GroundedDiscoveryService {
     public Optional<ChatResponse> answer(String message,String lang,ChatContextRequest context) {
         String q=message.toLowerCase(Locale.ROOT);
         CatalogIntent intent=CatalogIntent.parse(message);
+        if(Set.of(CatalogIntent.Kind.GREETING,CatalogIntent.Kind.THANKS,CatalogIntent.Kind.HELP).contains(intent.kind()))return Optional.empty();
         if(CatalogIntent.has(q,"trending|trends?|hot now|popular now|유행|트렌드|요즘.*인기|流行|趋势|趨勢|トレンド"))return Optional.of(trendAnswer(q,lang));
         boolean foodContext=context!=null&&Set.of("food","recipe").contains(Objects.toString(context.contentType(),""));
         if(foodContext||intent.domain()==null&&CatalogIntent.has(q,"foods?|recipes?|ingredients?|cook(?:ing)?|dishes|kimchi|bibimbap|tteokbokki|음식|레시피|요리|재료|김치|비빔밥|떡볶이|食谱|食譜|食材|菜谱|菜譜|料理|レシピ"))return Optional.of(foodAnswer(q,lang,context));
@@ -82,14 +83,18 @@ public class GroundedDiscoveryService {
     private ChatResponse foodAnswer(String q,String lang,ChatContextRequest context) {
         if(CatalogIntent.has(q,"allerg(?:y|ies|ic|ens?)|safe to eat|pregnan(?:t|cy)|diabet(?:es|ic)|알레르기|임산부|당뇨|过敏|過敏|妊娠|アレルギー"))return response(tr(lang,"Catalog labels cannot guarantee allergen safety or medical suitability. Check the actual ingredients with the restaurant or a qualified professional.","目录标签不能保证过敏或医疗安全，请向餐厅或专业人士核实实际配料。","登録情報だけでアレルギーや医学的な安全性は保証できません。実際の材料をお店や専門家に確認してください。"),List.of());
         try {
-            if(context!=null&&"recipe".equals(context.contentType())&&positive(context.domainId()))return recipeAnswer(recipes.getRecipe(context.domainId()),lang);
             FoodDetailResponse food=null;
-            if(context!=null&&"food".equals(context.contentType())&&positive(context.contentId()))food=foods.getFood(context.contentId(),lang);
-            if(food==null) {
+            boolean deictic=CatalogIntent.has(q,"this|that|it|its|이거|이 음식|이 요리|이 레시피|この|その|これ|それ|这个|這個|这道|這道");
+            if(context==null||!deictic) {
                 List<FoodResponse> rows=foodRows(lang);
                 List<FoodResponse> matched=rows.stream().filter(f->containsName(q,f.name())||containsName(q,f.nameKo())||containsName(q,f.nameRomanized())).toList();
                 if(matched.size()==1)food=foods.getFood(matched.get(0).foodId(),lang);
                 else if(matched.size()>1)return response(tr(lang,"Which dish do you mean?","您指的是哪道菜？","どの料理についてですか？"),matched.stream().limit(6).map(GroundedDiscoveryService::foodCard).toList());
+            }
+            if(food==null&&context!=null) {
+                if(!deictic&&CatalogIntent.has(q,"of|for|关于|關於|について"))return response(tr(lang,"Which dish do you mean? I couldn't match the newly named dish. Please give its exact name or open its detail card.","未找到新提到的菜品，请提供准确名称或打开详情卡片。","新しく指定された料理を特定できません。正確な名前を教えるか、詳細から質問してください。"),List.of());
+                if("recipe".equals(context.contentType())&&positive(context.domainId()))return recipeAnswer(recipes.getRecipe(context.domainId()),lang);
+                if("food".equals(context.contentType())&&positive(context.contentId()))food=foods.getFood(context.contentId(),lang);
             }
             if(food!=null) {
                 var card=foodCard(food);

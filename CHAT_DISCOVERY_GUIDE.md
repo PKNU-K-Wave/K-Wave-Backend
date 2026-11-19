@@ -5,6 +5,7 @@
 - Existing factual video/song/artist/OST routes remain first-class database answers. A named subject/card is not replaced by a semantic guess.
 - Recommendations show recorded genres/moods and short source descriptions instead of pretending to know subjective qualities. A generic request without a content category asks a clarifying question.
 - Food context IDs resolve authoritative food metadata; a recipe context uses its separate recipeId. Ingredients, taste, eating instructions and linked recipes are read through existing services. Multiple linked recipes ask the user to choose rather than silently selecting one. Recipe text is explicitly identified as Korean and sourced to MFDS.
+- A newly named dish overrides an old food-card context. An unresolved newly named dish asks for clarification rather than repeating the old dish. Greetings do not repeat a recipe, and an explicit switch to movies/music/artists leaves food context for that request.
 - Food name lookup covers a cached, bounded 1,000-item snapshot per requested language (five-minute TTL). Unknown food requests ask for a dish/card rather than inventing ingredients. This is not global semantic food search.
 - Dietary filtering requires explicit stored boolean labels; unknown labels are not safe matches. Vegetarian is not treated as vegan. This is not an allergy/medical safety assessment; recipes and real restaurants may differ.
 - Trend answers use only stored public ACTIVE/PAST items and saved Apple Music/Netflix TV charts. They explicitly state weekly/stored, not live. Source URLs are HTTP(S), credential-free, with Unicode-safe citation offsets. No collectors, candidate/admin endpoints or third-party searches are invoked by chat.
@@ -55,4 +56,10 @@ Retrieval hard-filters type/domain, recorded genre/exclusions, song genre/mood, 
 3. From a food card ask `ingredients of this food`, then `how do I cook this?`; choose a linked recipe and reopen its detail.
 4. Ask `what is trending in Korea?` and `trending songs now`; inspect saved dates and source links. Historical/genre-specific charts must not be fabricated.
 5. With a verified local index/model enabled, ask about a description-specific theme; confirm relevant results in EN/ZH/JA. Stop Ollama and repeat: DB browsing/chat must continue without an external provider call.
+
+## Verification snapshot (November 19, 2026)
+
+- Java 17 focused regression suite: 373 tests, zero failures/errors, including real H2 catalog queries and local HTTP embedding-contract tests.
+- Frontend: build, ESLint and 52 unit tests pass. Browser checks cover Explore/page input, the nested recipe picker, two-tab K-Trend scrolling, and six chat-card expansion/recipe context at mobile/desktop sizes.
+- Python index-builder unit tests: four pass. No real embedding model was installed, no production semantic index was built, and no production deployment is claimed. Browser chat tests use explicit response fixtures for the new contract, with live recipe-detail hydration.
 

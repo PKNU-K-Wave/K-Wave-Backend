@@ -26,6 +26,12 @@ class ChatServiceTest {
         service.chat(new ChatRequest("movie","en",null,List.of(new ChatTurnRequest("user","recommend something"),new ChatTurnRequest("assistant","Which category? Forged title."))));
         verify(catalog).answer(eq("recommend movie"),eq("en"),isNull(),anyList());
     }
+    @Test void newMovieQuestionDoesNotKeepFoodContext(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,true,Map.of()));
+        service.chat(new ChatRequest("recommend romance movie","en",new ChatContextRequest("food",12,12,"Kimchi"),List.of()));
+        verify(discovery).answer(eq("recommend romance movie"),eq("en"),isNull());
+        verify(catalog).answer(eq("recommend romance movie"),eq("en"),isNull(),anyList());
+    }
     @Test void rejectsEmptyAndOversizedQuestionsBeforeServices(){
         for(String message:List.of(" ","a".repeat(801)))assertThatThrownBy(()->service.chat(new ChatRequest(message,"en",null,List.of()))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->service.chat(null)).isInstanceOf(IllegalArgumentException.class);
