@@ -39,6 +39,9 @@
   .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
   .title h2 { font-size: 18px; margin: 0; }
   .chip { background: var(--chip); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+  .score { border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); }
+  .score.high { color: var(--ok); border-color: currentColor; }
+  .score.none { color: var(--muted); }
   .meta { color: var(--muted); font-size: 13px; }
   .example { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); }
   .evidence { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
@@ -69,6 +72,7 @@
   </div>
   <span class="spacer"></span>
   <button id="collect">지금 후보 모으기</button>
+  <button id="rescore" title="점수가 없는 대기 후보에 검색량 점수를 매기고 기준 미달은 거절">점수 없는 후보 정리</button>
   <a class="link-button" href="/api/v1/import/trends/items/export/items.csv">아이템 CSV</a>
   <a class="link-button" href="/api/v1/import/trends/items/export/translations.csv">번역 CSV</a>
 </header>
@@ -137,7 +141,8 @@
       el('div', { class: 'title' },
         el('h2', { text: c.name }),
         c.nameRomanized ? el('span', { class: 'meta', text: c.nameRomanized }) : null,
-        el('span', { class: 'chip', text: CATEGORIES[c.category] || c.category })),
+        el('span', { class: 'chip', text: CATEGORIES[c.category] || c.category }),
+        scoreBadge(c.searchScore)),
       el('div', { class: 'meta',
         text: `언급 ${c.mentionCount}회 · 처음 ${c.firstSeenOn} · 최근 ${c.lastSeenOn} · 검색어 ${c.searchKeywords.join(', ')}` }),
       c.description ? el('p', { text: c.description }) : null,
@@ -154,6 +159,15 @@
       form,
       result);
     return el('article', { class: 'card' }, thumb, info);
+  }
+
+  // 검색량 점수: 떡볶이 검색량 대비 %. 50 미만 새 후보는 서버가 저장하지 않는다
+  function scoreBadge(score) {
+    if (score === null || score === undefined) {
+      return el('span', { class: 'score none', text: '검색량 점수 없음', title: '데이터랩으로 점수를 못 구함' });
+    }
+    return el('span', { class: 'score' + (score >= 200 ? ' high' : ''), text: `떡볶이 대비 ${Number(score).toLocaleString()}%`,
+      title: '최근 8주 최고 검색량 ÷ 떡볶이 평균 검색량' });
   }
 
   function statusText(c) {
@@ -239,12 +253,31 @@
     try {
       const r = await call('/candidates/collect', { method: 'POST' });
       setStatus(r.enabled
-        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting})`
+        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting}, 검색량 미달 버림 ${r.skippedLowSearch})`
           + (r.errors.length ? '\n' + r.errors.join('\n') : '')
         : '건너뜀: ' + r.errors.join(', '));
       if (currentStatus === 'PENDING') await load();
     } catch (e) {
       setStatus('수집 실패: ' + e.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById('rescore').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    setStatus('점수 없는 대기 후보에 검색량 점수를 매기는 중…');
+    try {
+      const r = await call('/candidates/rescore', { method: 'POST' });
+      setStatus(r.enabled
+        ? `확인 ${r.checked}개 → 남김 ${r.kept}, 거절 ${r.rejected.length}` + (r.rejected.length ? ` (${r.rejected.join(', ')})` : '')
+          + (r.failed.length ? `
+점수 못 구함: ${r.failed.join(', ')}` : '')
+        : '건너뜀: 데이터랩 키 없음');
+      await load();
+    } catch (e) {
+      setStatus('정리 실패: ' + e.message);
     } finally {
       button.disabled = false;
     }
