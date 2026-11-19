@@ -84,6 +84,18 @@ class TrendClientParseTest {
     }
 
     @Test
+    void 데이터랩_비교는_첫_묶음이_대상_둘째가_기준() throws Exception {
+        var comparison = NaverDataLabClient.parseComparison(mapper.readTree("""
+                {"results":[
+                  {"title":"베스티","data":[{"period":"2026-11-09","ratio":100}]},
+                  {"title":"떡볶이","data":[{"period":"2026-11-02","ratio":11.2},{"period":"2026-11-09","ratio":11.6}]}]}"""));
+
+        assertThat(comparison.target()).containsExactly(new NaverDataLabClient.WeekPoint(LocalDate.of(2026, 11, 9), 100.0));
+        assertThat(comparison.anchor()).hasSize(2);
+        assertThat(NaverDataLabClient.parseComparison(mapper.readTree("{\"results\":[]}")).anchor()).isEmpty();
+    }
+
+    @Test
     void TMDB_는_영어_제목이_같은_작품을_고르고_한국어_원제와_간체_중국어를_쓴다() throws Exception {
         var results = mapper.readTree("""
                 [{"id":1,"name":"Dead End","origin_country":["US"]},
