@@ -66,21 +66,21 @@ class FoodRecipeControllerTest {
 
     @Test
     void 레시피_목록은_요리_종류_조리_방법_코드를_대소문자_무시하고_받는다() {
-        recipeController.getRecipes(0, 20, 501, "soup", "Boil");
+        recipeController.getRecipes(0, 20, 501, "soup", "Boil", null);
 
-        verify(recipeService).getRecipes(any(Pageable.class), eq(501), eq(RecipeDishType.SOUP), eq(RecipeCookingMethod.BOIL));
+        verify(recipeService).getRecipes(any(Pageable.class), eq(501), eq(RecipeDishType.SOUP), eq(RecipeCookingMethod.BOIL), eq("en"));
     }
 
     @Test
     void 레시피_조건을_안_보내면_전체() {
-        recipeController.getRecipes(0, 20, null, " ", null);
+        recipeController.getRecipes(0, 20, null, " ", null, "JA");
 
-        verify(recipeService).getRecipes(any(Pageable.class), isNull(), isNull(), isNull());
+        verify(recipeService).getRecipes(any(Pageable.class), isNull(), isNull(), isNull(), eq("ja"));
     }
 
     @Test
     void 모르는_요리_종류_코드는_거절한다() {
-        assertThatThrownBy(() -> recipeController.getRecipes(0, 20, null, "반찬", null))
+        assertThatThrownBy(() -> recipeController.getRecipes(0, 20, null, "반찬", null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("dishType");
     }

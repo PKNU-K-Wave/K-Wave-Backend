@@ -15,7 +15,6 @@ import com.init.kwave.food.repository.FoodCategoryRepository;
 import com.init.kwave.food.repository.FoodRepository;
 import com.init.kwave.food.repository.FoodSpecifications;
 import com.init.kwave.food.repository.FoodTranslationRepository;
-import com.init.kwave.food.repository.RecipeRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -43,7 +42,7 @@ public class FoodService {
     private final FoodCategoryRepository foodCategoryRepository;
     private final FoodTranslationRepository foodTranslationRepository;
     private final ContentTranslationRepository contentTranslationRepository;
-    private final RecipeRepository recipeRepository;
+    private final RecipeService recipeService;
     private final TranslatedTitleLoader translatedTitleLoader;
 
     /** 음식 목록 (분류·채식·재료 제외 조건, 이름은 요청 언어, 번역이 없으면 한국어) **/
@@ -79,9 +78,8 @@ public class FoodService {
             text = contentTranslationRepository.findByContentIdAndLanguage(foodId, resolvedLanguage).orElse(null);
         }
         FoodTranslation details = foodTranslationRepository.findByContentIdAndLanguage(foodId, resolvedLanguage).orElse(null);
-        List<RecipeSummaryResponse> recipes = recipeRepository.findByFood_ContentIdOrderByRecipeIdAsc(foodId).stream()
-                .map(RecipeSummaryResponse::from)
-                .toList();
+        // 레시피 이름·요리 종류도 요청 언어 (레시피 번역이 없으면 한국어)
+        List<RecipeSummaryResponse> recipes = recipeService.getRecipesOfFood(foodId, language);
         return FoodDetailResponse.from(food, text, details, resolvedLanguage, language, recipes);
     }
 

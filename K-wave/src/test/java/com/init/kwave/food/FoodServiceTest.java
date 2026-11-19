@@ -12,7 +12,7 @@ import com.init.kwave.food.entity.FoodTranslation;
 import com.init.kwave.food.repository.FoodCategoryRepository;
 import com.init.kwave.food.repository.FoodRepository;
 import com.init.kwave.food.repository.FoodTranslationRepository;
-import com.init.kwave.food.repository.RecipeRepository;
+import com.init.kwave.food.service.RecipeService;
 import com.init.kwave.food.service.FoodService;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ class FoodServiceTest {
     @Mock
     private ContentTranslationRepository contentTranslationRepository;
     @Mock
-    private RecipeRepository recipeRepository;
+    private RecipeService recipeService;
     @Mock
     private TranslatedTitleLoader translatedTitleLoader;
 
@@ -63,7 +63,6 @@ class FoodServiceTest {
                 .thenReturn(Optional.of(text("en", "Bibimbap", "Rice bowl")));
         when(foodTranslationRepository.findByContentIdAndLanguage(FOOD_ID, "en"))
                 .thenReturn(Optional.of(FoodTranslation.builder().contentId(FOOD_ID).language("en").taste("savory").build()));
-        when(recipeRepository.findByFood_ContentIdOrderByRecipeIdAsc(FOOD_ID)).thenReturn(List.of());
 
         FoodDetailResponse response = service.getFood(FOOD_ID, "en");
 
@@ -81,7 +80,6 @@ class FoodServiceTest {
         when(contentTranslationRepository.findByContentIdAndLanguage(FOOD_ID, "ko"))
                 .thenReturn(Optional.of(text("ko", "비빔밥", "밥 위에 나물을 올린 음식")));
         when(foodTranslationRepository.findByContentIdAndLanguage(FOOD_ID, "ko")).thenReturn(Optional.empty());
-        when(recipeRepository.findByFood_ContentIdOrderByRecipeIdAsc(FOOD_ID)).thenReturn(List.of());
 
         FoodDetailResponse response = service.getFood(FOOD_ID, "ja");
 
