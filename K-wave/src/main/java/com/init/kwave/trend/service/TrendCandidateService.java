@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -38,11 +39,36 @@ public class TrendCandidateService {
     private final TrendCandidateWriter writer;
     private final Clock trendClock;
 
+    // 검색량 점수 높은 순, 점수 없는 후보는 뒤로. 같으면 저장소 정렬(언급 많은 것, 최근에 잡힌 것) 유지
+    private static final Comparator<TrendItemCandidate> BY_SEARCH_SCORE = Comparator.comparing(
+            TrendItemCandidate::getSearchScore, Comparator.nullsLast(Comparator.reverseOrder()));
+
     @Transactional(readOnly = true)
     public List<TrendCandidateResponse> getCandidates(TrendCandidateStatus status) {
         return candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(status).stream()
+                .sorted(BY_SEARCH_SCORE)
                 .map(c -> TrendCandidateResponse.from(c, writer.readEvidence(c.getEvidence())))
                 .toList();
+    }
+
+    /** 점수가 없는 대기 후보 (기존 후보 정리 대상) **/
+    @Transactional(readOnly = true)
+    public List<TrendItemCandidate> pendingWithoutScore() {
+        return candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(TrendCandidateStatus.PENDING)
+                .stream().filter(c -> c.getSearchScore() == null).toList();
+    }
+
+    /** 점수를 저장하고, 기준 미달이면 거절한다 (같은 이름은 다시 올라오지 않음). 거절했으면 true **/
+    @Transactional
+    public boolean applyScore(Integer candidateId, double score) {
+        TrendItemCandidate candidate = candidateRepository.findById(candidateId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
+        candidate.updateSearchScore(score);
+        if (candidate.getStatus() == TrendCandidateStatus.PENDING && !TrendSearchScorer.passes(score)) {
+            candidate.reject(LocalDateTime.now(trendClock));
+            return true;
+        }
+        return false;
     }
 
     @Transactional

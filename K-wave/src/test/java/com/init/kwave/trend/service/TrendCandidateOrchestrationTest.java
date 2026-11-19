@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,7 +48,8 @@ class TrendCandidateOrchestrationTest {
     private final GeminiTrendClient gemini = mock(GeminiTrendClient.class);
     private final WikimediaImageClient wikimedia = mock(WikimediaImageClient.class);
     private final TrendCandidateWriter writer = mock(TrendCandidateWriter.class);
-    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, CLOCK);
+    private final TrendSearchScorer scorer = mock(TrendSearchScorer.class);
+    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer, CLOCK);
 
     @Test
     void Gemini_키가_없으면_아무것도_모으지_않는다() {
@@ -90,19 +92,58 @@ class TrendCandidateOrchestrationTest {
         CandidateDraft place = draft("스카프리오", "PLACE", 1);
         when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of()));
         when(gemini.classify(anyList(), anyList(), anyList())).thenReturn(List.of(food, place));
-        when(writer.isNew(anyString())).thenReturn(true);
+        when(writer.known(anyString())).thenReturn(TrendCandidateWriter.Known.NEW);
+        when(scorer.score(anyString(), anyList())).thenReturn(Optional.empty());
         when(wikimedia.findFirstFree("query")).thenReturn(Optional.empty());
-        when(writer.save(eq(food), anyList(), any(), any())).thenReturn(Outcome.CREATED);
-        when(writer.save(eq(place), anyList(), any(), any())).thenReturn(Outcome.UPDATED);
+        when(writer.save(eq(food), anyList(), any(), any(), any())).thenReturn(Outcome.CREATED);
+        when(writer.save(eq(place), anyList(), any(), any(), any())).thenReturn(Outcome.UPDATED);
 
         TrendCandidateCollectResult result = collector.collect();
 
         verify(wikimedia).findFirstFree("query");
         verify(writer).save(eq(food), eq(List.of(new TrendCandidateEvidence(TrendSignal.GOOGLE_TRENDS, "편의점 품절", "https://g/1"))),
-                eq(Optional.empty()), eq(LocalDate.of(2026, 11, 18)));
+                eq(Optional.empty()), isNull(), eq(LocalDate.of(2026, 11, 18)));
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.updated()).isEqualTo(1);
         assertThat(result.errors()).contains("네이버 키 없음, 뉴스 건너뜀");
+    }
+
+    @Test
+    void 새_후보는_검색량_미달이면_버리고_점수를_못_구하면_저장하고_이미_있던_후보는_점수만_갱신한다() {
+        when(gemini.isEnabled()).thenReturn(true);
+        when(naver.isEnabled()).thenReturn(false);
+        when(google.fetchKorea()).thenReturn(List.of(
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "a", "기사 a", null, "https://g/a"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "b", "기사 b", null, "https://g/b"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "c", "기사 c", null, "https://g/c"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "d", "기사 d", null, "https://g/d")));
+        CandidateDraft low = draft("K-뜨개", "MEME", 0);
+        CandidateDraft unknown = draft("데이터랩 장애", "ITEM", 1);
+        CandidateDraft existingLow = draft("주지훈 짤", "MEME", 2);
+        CandidateDraft item = draft("두쫀쿠", "FOOD", 3);
+        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of()));
+        when(gemini.classify(anyList(), anyList(), anyList())).thenReturn(List.of(low, unknown, existingLow, item));
+        when(writer.known("K-뜨개")).thenReturn(TrendCandidateWriter.Known.NEW);
+        when(writer.known("데이터랩 장애")).thenReturn(TrendCandidateWriter.Known.NEW);
+        when(writer.known("주지훈 짤")).thenReturn(TrendCandidateWriter.Known.CANDIDATE);
+        when(writer.known("두쫀쿠")).thenReturn(TrendCandidateWriter.Known.ITEM);
+        when(scorer.score(eq("K-뜨개"), anyList())).thenReturn(Optional.of(0.0));
+        when(scorer.score(eq("데이터랩 장애"), anyList())).thenReturn(Optional.empty());
+        when(scorer.score(eq("주지훈 짤"), anyList())).thenReturn(Optional.of(47.6));
+        when(writer.save(any(), anyList(), any(), any(), any())).thenReturn(Outcome.CREATED);
+        when(writer.save(eq(existingLow), anyList(), any(), any(), any())).thenReturn(Outcome.UPDATED);
+
+        TrendCandidateCollectResult result = collector.collect();
+
+        assertThat(result.skippedLowSearch()).isEqualTo(1);
+        assertThat(result.skippedExisting()).isEqualTo(1);
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.updated()).isEqualTo(1);
+        verify(writer, never()).save(eq(low), anyList(), any(), any(), any());
+        verify(writer).save(eq(unknown), anyList(), any(), isNull(), any());
+        verify(writer).save(eq(existingLow), anyList(), eq(Optional.empty()), eq(47.6), any());
+        // 이미 아이템인 이름은 점수도 구하지 않는다
+        verify(scorer, never()).score(eq("두쫀쿠"), anyList());
     }
 
     @Test

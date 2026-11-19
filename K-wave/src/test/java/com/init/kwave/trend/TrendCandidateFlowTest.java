@@ -2,6 +2,7 @@ package com.init.kwave.trend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.init.kwave.trend.client.GeminiTrendClient.CandidateDraft;
+import com.init.kwave.trend.client.NaverDataLabClient;
 import com.init.kwave.trend.client.GeminiTrendClient.TranslationDraft;
 import com.init.kwave.trend.client.WikimediaImageClient.Image;
 import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
@@ -17,6 +18,7 @@ import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemSearchPointRepository;
 import com.init.kwave.trend.repository.TrendItemTranslationRepository;
+import com.init.kwave.trend.service.TrendCandidateRescorer;
 import com.init.kwave.trend.service.TrendCandidateService;
 import com.init.kwave.trend.service.TrendCandidateService.ApprovedItem;
 import com.init.kwave.trend.service.TrendCandidateWriter;
@@ -24,6 +26,7 @@ import com.init.kwave.trend.service.TrendCandidateWriter.Outcome;
 import com.init.kwave.trend.service.TrendItemCsvImportService;
 import com.init.kwave.trend.service.TrendItemExportService;
 import com.init.kwave.trend.service.TrendItemService;
+import com.init.kwave.trend.service.TrendSearchScorer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +50,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 // 후보 저장 → 승인·거절 → 자동 번역 → 내보내기·다시 적재를 H2 에서 실제 쿼리로 확인한다
 @DataJpaTest(properties = {
@@ -81,8 +88,8 @@ class TrendCandidateFlowTest {
 
     @Test
     void 새_후보는_만들고_다시_잡히면_언급만_늘리며_근거는_링크로_합친다() {
-        assertThat(writer.save(draft("치이카와", "ITEM"), evidence("a", "b"), Optional.of(IMAGE), DAY1)).isEqualTo(Outcome.CREATED);
-        assertThat(writer.save(draft("치 이카와", "ITEM"), evidence("b", "c"), Optional.empty(), DAY2)).isEqualTo(Outcome.UPDATED);
+        assertThat(writer.save(draft("치이카와", "ITEM"), evidence("a", "b"), Optional.of(IMAGE), null, DAY1)).isEqualTo(Outcome.CREATED);
+        assertThat(writer.save(draft("치 이카와", "ITEM"), evidence("b", "c"), Optional.empty(), null, DAY2)).isEqualTo(Outcome.UPDATED);
         flushAndClear();
 
         TrendCandidateResponse candidate = service.getCandidates(TrendCandidateStatus.PENDING).get(0);
@@ -100,19 +107,19 @@ class TrendCandidateFlowTest {
         itemRepository.save(TrendItem.builder().externalItemId("T0001").name("두쫀쿠").category(TrendItemCategory.FOOD)
                 .searchKeywords("두쫀쿠").startedOn(DAY1).build());
 
-        assertThat(writer.save(draft("두 쫀쿠", "FOOD"), evidence("a"), Optional.empty(), DAY1)).isEqualTo(Outcome.SKIPPED_EXISTING);
-        assertThat(writer.save(draft("이상한 것", "DRINK"), evidence("a"), Optional.empty(), DAY1)).isEqualTo(Outcome.SKIPPED_INVALID);
+        assertThat(writer.save(draft("두 쫀쿠", "FOOD"), evidence("a"), Optional.empty(), null, DAY1)).isEqualTo(Outcome.SKIPPED_EXISTING);
+        assertThat(writer.save(draft("이상한 것", "DRINK"), evidence("a"), Optional.empty(), null, DAY1)).isEqualTo(Outcome.SKIPPED_INVALID);
         assertThat(candidateRepository.count()).isZero();
         assertThat(writer.knownNames().skip()).containsExactly("두쫀쿠");
-        assertThat(writer.isNew("두쫀쿠")).isFalse();
-        assertThat(writer.isNew("치이카와")).isTrue();
+        assertThat(writer.known("두쫀쿠")).isEqualTo(TrendCandidateWriter.Known.ITEM);
+        assertThat(writer.known("치이카와")).isEqualTo(TrendCandidateWriter.Known.NEW);
     }
 
     @Test
     void 근거는_최대_10개만_남긴다() {
         List<String> urls = new ArrayList<>();
         for (int i = 0; i < 15; i++) urls.add("u" + i);
-        writer.save(draft("치이카와", "ITEM"), evidence(urls.toArray(String[]::new)), Optional.empty(), DAY1);
+        writer.save(draft("치이카와", "ITEM"), evidence(urls.toArray(String[]::new)), Optional.empty(), null, DAY1);
         flushAndClear();
 
         assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).evidence()).hasSize(10);
@@ -120,7 +127,7 @@ class TrendCandidateFlowTest {
 
     @Test
     void 승인하면_고친_값으로_C_번호_아이템을_만들고_다시_검토할_수_없다() {
-        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.of(IMAGE), DAY1);
+        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.of(IMAGE), null, DAY1);
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
 
         ApprovedItem approved = service.register(id, new TrendCandidateApproveRequest(
@@ -147,7 +154,7 @@ class TrendCandidateFlowTest {
     void 이미_있는_아이템_이름으로_승인하면_거절하고_이미지는_기본으로_붙인다() {
         itemRepository.save(TrendItem.builder().externalItemId("T0001").name("두쫀쿠").category(TrendItemCategory.FOOD)
                 .searchKeywords("두쫀쿠").startedOn(DAY1).build());
-        writer.save(draft("생초코모찌", "FOOD"), evidence("a"), Optional.of(IMAGE), DAY1);
+        writer.save(draft("생초코모찌", "FOOD"), evidence("a"), Optional.of(IMAGE), null, DAY1);
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
 
         assertThatThrownBy(() -> service.register(id, new TrendCandidateApproveRequest("두쫀쿠", null, null, null, null, null, null, null)))
@@ -159,30 +166,30 @@ class TrendCandidateFlowTest {
 
     @Test
     void 거절한_후보는_다시_잡혀도_거절_상태로_남는다() {
-        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a"), Optional.empty(), DAY1);
+        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a"), Optional.empty(), null, DAY1);
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
         service.reject(id);
         flushAndClear();
 
-        assertThat(writer.save(draft("샤넬 팝업", "PLACE"), evidence("b"), Optional.empty(), DAY2)).isEqualTo(Outcome.UPDATED);
+        assertThat(writer.save(draft("샤넬 팝업", "PLACE"), evidence("b"), Optional.empty(), null, DAY2)).isEqualTo(Outcome.UPDATED);
         flushAndClear();
         assertThat(service.getCandidates(TrendCandidateStatus.PENDING)).isEmpty();
         // 거절한 후보는 Gemini 에 건너뛸 이름으로, 대기 중 후보는 같은 이름으로 받을 이름으로 넘긴다
-        writer.save(draft("치이카와", "ITEM"), evidence("c"), Optional.empty(), DAY2);
+        writer.save(draft("치이카와", "ITEM"), evidence("c"), Optional.empty(), null, DAY2);
         flushAndClear();
         assertThat(writer.knownNames().skip()).containsExactly("샤넬 팝업");
         assertThat(writer.knownNames().pending()).containsExactly("치이카와");
         assertThat(service.getCandidates(TrendCandidateStatus.REJECTED)).extracting(TrendCandidateResponse::mentionCount)
                 .containsExactly(2);
         // 같은 기사로 다시 잡히면 언급은 그대로
-        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a", "b"), Optional.empty(), DAY2);
+        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a", "b"), Optional.empty(), null, DAY2);
         flushAndClear();
         assertThat(service.getCandidates(TrendCandidateStatus.REJECTED).get(0).mentionCount()).isEqualTo(2);
     }
 
     @Test
     void 자동_번역은_검수_전으로_표시되고_내보낸_CSV_를_다시_적재해도_표시가_남는다() throws IOException {
-        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.empty(), DAY1);
+        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.empty(), null, DAY1);
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
         ApprovedItem approved = service.register(id, TrendCandidateApproveRequest.asIs());
         service.saveMachineTranslations(approved.trendItemId(),
@@ -208,6 +215,47 @@ class TrendCandidateFlowTest {
         assertThat(importer.importTranslations(translationsCsv).updated()).isEqualTo(1);
         flushAndClear();
         assertThat(itemService.getItems(TrendItemStatus.ACTIVE, "en").get(0).machineTranslated()).isTrue();
+    }
+
+    @Test
+    void 기존_대기_후보_정리는_점수를_매겨_50_미만은_거절하고_못_구한_후보는_남긴다() {
+        writer.save(draft("베스티", "PERSON"), evidence("a"), Optional.empty(), null, DAY1);
+        writer.save(draft("K-뜨개", "MEME"), evidence("b"), Optional.empty(), null, DAY1);
+        writer.save(draft("장애", "ITEM"), evidence("c"), Optional.empty(), null, DAY1);
+        writer.save(draft("이미 점수", "ITEM"), evidence("d"), Optional.empty(), 120.0, DAY1);
+        flushAndClear();
+        NaverDataLabClient dataLab = mock(NaverDataLabClient.class);
+        TrendSearchScorer scorer = mock(TrendSearchScorer.class);
+        when(dataLab.isEnabled()).thenReturn(true);
+        when(scorer.score(eq("베스티"), anyList())).thenReturn(Optional.of(873.9));
+        when(scorer.score(eq("K-뜨개"), anyList())).thenReturn(Optional.of(0.0));
+        when(scorer.score(eq("장애"), anyList())).thenReturn(Optional.empty());
+
+        var result = new TrendCandidateRescorer(service, scorer, dataLab).rescorePending();
+        flushAndClear();
+
+        assertThat(result.checked()).isEqualTo(3);
+        assertThat(result.kept()).isEqualTo(1);
+        assertThat(result.rejected()).containsExactly("K-뜨개");
+        assertThat(result.failed()).containsExactly("장애");
+        // 대기 목록은 점수 높은 순, 점수 없는 후보는 맨 뒤
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING)).extracting(TrendCandidateResponse::name)
+                .containsExactly("베스티", "이미 점수", "장애");
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).searchScore()).isEqualByComparingTo("873.9");
+        assertThat(service.getCandidates(TrendCandidateStatus.REJECTED)).extracting(TrendCandidateResponse::name)
+                .containsExactly("K-뜨개");
+    }
+
+    @Test
+    void 다시_잡힌_후보는_점수를_새로_구했을_때만_바꾼다() {
+        writer.save(draft("베스티", "PERSON"), evidence("a"), Optional.empty(), 500.0, DAY1);
+        writer.save(draft("베스티", "PERSON"), evidence("b"), Optional.empty(), null, DAY2);
+        flushAndClear();
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).searchScore()).isEqualByComparingTo("500.0");
+
+        writer.save(draft("베스티", "PERSON"), evidence("c"), Optional.empty(), 873.94, DAY2);
+        flushAndClear();
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).searchScore()).isEqualByComparingTo("873.9");
     }
 
     private void flushAndClear() {

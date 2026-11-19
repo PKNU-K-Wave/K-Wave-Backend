@@ -4,6 +4,7 @@ import com.init.kwave.trend.entity.TrendCandidateStatus;
 import com.init.kwave.trend.entity.TrendItemCandidate;
 import com.init.kwave.trend.entity.TrendItemCategory;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -26,6 +27,8 @@ public record TrendCandidateResponse(
         LocalDate firstSeenOn,
         LocalDate lastSeenOn,
         int mentionCount,
+        // 떡볶이 대비 검색량 % (못 구했으면 null)
+        BigDecimal searchScore,
         TrendCandidateStatus status,
         Integer trendItemId
 ) {
@@ -34,6 +37,6 @@ public record TrendCandidateResponse(
                 Arrays.stream(c.getSearchKeywords().split("\\|")).map(String::trim).filter(k -> !k.isEmpty()).toList(),
                 c.getDescription(), c.getExample(), c.getExampleRomanized(), evidence, c.getImageUrl(), c.getImageAuthor(),
                 c.getImageLicense(), c.getImageSourceUrl(), c.getFirstSeenOn(), c.getLastSeenOn(), c.getMentionCount(),
-                c.getStatus(), c.getTrendItemId());
+                c.getSearchScore(), c.getStatus(), c.getTrendItemId());
     }
 }
