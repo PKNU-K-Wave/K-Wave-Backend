@@ -33,6 +33,7 @@ class CatalogChatDatabaseTest {
     @MockitoBean VideoService videos;
     @MockitoBean ArtistService artists;
     @MockitoBean OpenAiChatClient llm;
+    @MockitoBean GroundedDiscoveryService discovery;
     private Subcategory subcategory;
     private Content content(){if(subcategory==null){var category=em.persist(Category.builder().code("MUSIC").build());subcategory=em.persist(Subcategory.builder().category(category).code("SONG").build());}return em.persist(Content.builder().subcategory(subcategory).build());}
     private Artist artist(){return em.persist(Artist.builder().content(content()).name("Artist").externalArtistId("Artist").isGroup(false).build());}
@@ -48,3 +49,4 @@ class CatalogChatDatabaseTest {
         assertThat(response.suggestions()).extracting(item->item.id()).containsExactly("song-"+other.getSongId());assertThat(response.suggestions().get(0).contentId()).isEqualTo(other.getContent().getContentId());assertThat(response.answer()).contains("Source").doesNotContain("Forged name");verifyNoInteractions(llm);
     }
 }
+

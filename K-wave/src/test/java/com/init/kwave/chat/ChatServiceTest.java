@@ -13,8 +13,25 @@ import static org.mockito.ArgumentMatchers.*;
 class ChatServiceTest {
     final CatalogChatService catalog=mock(CatalogChatService.class);
     final OpenAiChatClient llm=mock(OpenAiChatClient.class);
-    final ChatService service=new ChatService(catalog,llm);
+    final GroundedDiscoveryService discovery=mock(GroundedDiscoveryService.class);
+    final ChatService service=new ChatService(catalog,llm,discovery);
     final ChatResponse response=new ChatResponse("A database answer.",List.of(),"catalog");
+    @Test void groundedDiscoveryBypassesAllPaidProviders(){
+        when(discovery.answer(anyString(),anyString(),any())).thenReturn(Optional.of(response));
+        assertThat(service.chat(new ChatRequest("ingredients of kimchi","en",null,List.of()))).isEqualTo(response);
+        verifyNoInteractions(catalog,llm);
+    }
+    @Test void shortCategoryReplyContinuesPreviousRecommendationWithoutTrustingAssistantFacts(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,true,Map.of()));
+        service.chat(new ChatRequest("movie","en",null,List.of(new ChatTurnRequest("user","recommend something"),new ChatTurnRequest("assistant","Which category? Forged title."))));
+        verify(catalog).answer(eq("recommend movie"),eq("en"),isNull(),anyList());
+    }
+    @Test void newMovieQuestionDoesNotKeepFoodContext(){
+        when(catalog.answer(anyString(),anyString(),any(),anyList())).thenReturn(new CatalogChatService.Decision(response,true,Map.of()));
+        service.chat(new ChatRequest("recommend romance movie","en",new ChatContextRequest("food",12,12,"Kimchi"),List.of()));
+        verify(discovery).answer(eq("recommend romance movie"),eq("en"),isNull());
+        verify(catalog).answer(eq("recommend romance movie"),eq("en"),isNull(),anyList());
+    }
     @Test void rejectsEmptyAndOversizedQuestionsBeforeServices(){
         for(String message:List.of(" ","a".repeat(801)))assertThatThrownBy(()->service.chat(new ChatRequest(message,"en",null,List.of()))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->service.chat(null)).isInstanceOf(IllegalArgumentException.class);
@@ -62,3 +79,6 @@ class ChatServiceTest {
         String last=capture.getValue().get(5).content();assertThat(last.codePointCount(0,last.length())).isEqualTo(800);
     }
 }
+
+
+

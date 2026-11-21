@@ -38,6 +38,10 @@ class CatalogChatServiceTest {
     private ArtistResponse artist(){ArtistResponse a=mock(ArtistResponse.class);lenient().when(a.artistId()).thenReturn(21);lenient().when(a.contentId()).thenReturn(201);lenient().when(a.name()).thenReturn("aespa");lenient().when(a.isGroup()).thenReturn(true);lenient().when(a.resolvedLanguage()).thenReturn("en");lenient().doReturn(a).when(artists).getArtist(eq(21),anyString());return a;}
     private SongResponse song(int id){SongResponse s=mock(SongResponse.class);lenient().when(s.songId()).thenReturn(id);lenient().when(s.contentId()).thenReturn(1000+id);lenient().when(s.title()).thenReturn("Song "+id);lenient().when(s.artistName()).thenReturn("aespa");lenient().when(s.resolvedLanguage()).thenReturn("en");return s;}
     private ChatResponse ask(String message,ChatContextRequest ctx){return catalog.answer(message,"en",ctx,List.of()).response();}
+    @Test void genericRecommendationAsksForCategoryInsteadOfDefaultingToVideo(){
+        assertThat(ask("recommend something",null).answer()).contains("movie, drama, song, artist, or dish");
+        verifyNoInteractions(videos,songs,artists);
+    }
     @Test void greetingsAndThanksDoNotHitTheDatabase(){assertThat(ask("hello",null).answer()).contains("Hi!");assertThat(ask("thanks",null).suggestions()).isEmpty();verifyNoInteractions(videos,songs,artists);verify(search,never()).search(any(),any(),any(),any());}
     @Test void recommendsActualSimilarVideosAndExcludesSourceAndUnrelatedTitles(){video();doReturn(new PageImpl<>(List.of(candidate(77,"THRILLER"),candidate(88,"THRILLER"),candidate(99,"COMEDY")))).when(videos).getVideos(any(),eq("en"),any());var r=ask("please recommend me some video like this",context);assertThat(r.answer()).contains("Parasite","Film 88").doesNotContain("Untrusted");assertThat(r.suggestions()).extracting(x->x.contentId()).containsExactly(88);ArgumentCaptor<VideoListFilter> filter=ArgumentCaptor.forClass(VideoListFilter.class);ArgumentCaptor<Pageable> page=ArgumentCaptor.forClass(Pageable.class);verify(videos).getVideos(filter.capture(),eq("en"),page.capture());assertThat(filter.getValue().genres()).containsExactly("THRILLER");assertThat(page.getValue().getPageSize()).isEqualTo(24);verify(search,never()).search(any(),any(),any(),any());}
     @Test void similarWithoutAnAnchorAsksForOneInsteadOfReturningRandomItems(){var r=ask("recommend videos like this",null);assertThat(r.answer()).contains("starting point");assertThat(r.suggestions()).isEmpty();verifyNoInteractions(videos,songs,artists);}
@@ -70,3 +74,4 @@ class CatalogChatServiceTest {
     @Test void koreanFallbackIsDisclosed(){var v=video();when(v.description()).thenReturn("한국어 줄거리");when(v.resolvedLanguage()).thenReturn("ko");assertThat(ask("tell me about this movie",context).answer()).contains("한국어 줄거리","only available in Korean");}
     @Test void endingQuestionsDoNotBecomeHappyMusicOrRandomRecommendations(){video();assertThat(ask("does this movie have a happy ending",context).answer()).contains("not recorded");verify(videos,never()).getVideos(any(),any(),any());verifyNoInteractions(songs);}
 }
+
