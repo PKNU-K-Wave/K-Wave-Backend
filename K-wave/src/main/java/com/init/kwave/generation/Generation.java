@@ -2,6 +2,7 @@ package com.init.kwave.generation;
 
 import com.init.kwave.common.util.SupportedLanguage;
 
+import java.util.Arrays;
 import java.util.Map;
 
 // K-pop 세대 구분과 소개 문구. code 는 artist.generation 에 저장된 값과 같다
@@ -38,6 +39,9 @@ public enum Generation {
             "ja", "RIIZE、ZEROBASEONE、BABYMONSTER、ILLITなど2023年以降にデビューした世代。ショート動画のチャレンジで曲が広まり、バーチャルアイドル(PLAVE)のような新しい形のグループも登場した。",
             "zh", "RIIZE、ZEROBASEONE、BABYMONSTER、ILLIT等2023年以后出道的一代。歌曲通过短视频挑战传播，也出现了虚拟偶像（PLAVE）等新形态的团体。"));
 
+    private static final String[] ORDINAL_SUFFIXES = {"st", "nd", "rd", "th", "th"};
+    private static final String[] CHINESE_NUMBERS = {"一", "二", "三", "四", "五"};
+
     private final String code;
     private final int startYear;
     // 현재 진행 중인 세대는 null
@@ -66,6 +70,29 @@ public enum Generation {
     // 예: 2004~2011, 진행 중이면 2023~
     public String period() {
         return startYear + "~" + (endYear == null ? "" : endYear);
+    }
+
+    // 화면에 보여 줄 세대 이름. ko 는 저장값 그대로(4세대), en 4th Gen, ja 第4世代, zh 第四代
+    public String displayName(String language) {
+        int number = ordinal() + 1;
+        return switch (language == null ? "" : language) {
+            case "en" -> number + ORDINAL_SUFFIXES[number - 1] + " Gen";
+            case "ja" -> "第" + number + "世代";
+            case "zh" -> "第" + CHINESE_NUMBERS[number - 1] + "代";
+            default -> code;
+        };
+    }
+
+    // artist.generation 저장값(1세대 등)의 요청 언어 이름. 비었거나 모르는 값이면 저장값 그대로
+    public static String displayName(String code, String language) {
+        if (code == null) {
+            return null;
+        }
+        return Arrays.stream(values())
+                .filter(generation -> generation.code.equals(code))
+                .findFirst()
+                .map(generation -> generation.displayName(language))
+                .orElse(code);
     }
 
     // 4개 언어가 모두 있으므로 지원 언어면 항상 찾는다. 혹시 없으면 한국어
