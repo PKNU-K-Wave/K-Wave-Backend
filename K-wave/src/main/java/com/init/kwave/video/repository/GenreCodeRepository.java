@@ -34,6 +34,15 @@ public interface GenreCodeRepository extends JpaRepository<GenreCode, String> {
             """, nativeQuery = true)
     List<GenreCountRow> countVideosByCode(@Param("type") String type);
 
+    // 원본 장르 이름별 공통 장르 코드 (SF/판타지 처럼 코드가 둘이면 두 행), 코드 표시 순서대로
+    @Query(value = """
+            SELECT m.genre_name AS genreName, m.code AS code
+            FROM genre_code_map m
+            JOIN genre_code c ON c.code = m.code
+            ORDER BY c.sort_order
+            """, nativeQuery = true)
+    List<GenreNameCodeRow> findGenreNameCodes();
+
     // 영상 여러 건의 공통 장르 코드
     @Query(value = """
             SELECT DISTINCT vg.content_id AS contentId, m.code AS code

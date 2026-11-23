@@ -30,6 +30,7 @@ public class GenerationService {
         Page<ArtistResponse> artists = artistService.getPopularArtistsOfGeneration(generation.code(), limit, language);
         return new GenerationResponse(
                 generation.code(),
+                generation.displayName(language),
                 generation.startYear(),
                 generation.endYear(),
                 generation.period(),

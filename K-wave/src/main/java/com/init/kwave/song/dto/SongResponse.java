@@ -2,6 +2,7 @@ package com.init.kwave.song.dto;
 
 import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.song.service.SongGenreGroup;
 
 import java.time.LocalDate;
 import java.util.Collection;
@@ -21,6 +22,7 @@ public record SongResponse(
         Integer artistId,
         String artistName,
         String itunesTrackId,
+        // 대표 장르의 요청 언어 이름 (원본 K-Pop·팝·Pop 등을 K-POP·Pop 등으로 묶음, SongGenreGroup)
         String genre,
         String genreMain,
         String genreSub,
@@ -48,7 +50,7 @@ public record SongResponse(
                 song.getArtist().getArtistId(),
                 titles.getOrDefault(song.getArtist().getContent().getContentId(), song.getArtist().getName()),
                 song.getItunesTrackId(),
-                song.getGenre(),
+                SongGenreGroup.displayName(song.getGenre(), language),
                 song.getGenreMain(),
                 song.getGenreSub(),
                 song.getMoodMain(),

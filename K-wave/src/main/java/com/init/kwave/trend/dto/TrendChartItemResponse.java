@@ -8,7 +8,7 @@ public record TrendChartItemResponse(
         String title,
         // 실제로 보여 준 제목의 언어. 번역이 없으면 저장된 제목의 언어 (보통 ko, 한국어 제목을 못 찾은 Netflix 작품은 en)
         String resolvedLanguage,
-        // Apple 은 아티스트명, Netflix 는 시즌 (예: Season 2)
+        // Apple 은 아티스트명(연결된 아티스트면 요청 언어 이름), Netflix 는 시즌 (예: Season 2)
         String subtitle,
         String imageUrl,
         String externalUrl,
@@ -20,13 +20,14 @@ public record TrendChartItemResponse(
         Integer songId,
         Integer artistId
 ) {
-    public static TrendChartItemResponse from(TrendChartEntry entry, String language) {
-        String translated = entry.titleIn(language);
+    // songTitle·artistName 은 연결된 곡·아티스트의 요청 언어 번역 (TrendSongNameLoader). 없으면 null 이고 차트 원문을 쓴다
+    public static TrendChartItemResponse from(TrendChartEntry entry, String language, String songTitle, String artistName) {
+        String translated = entry.titleIn(language) != null ? entry.titleIn(language) : songTitle;
         return new TrendChartItemResponse(
                 entry.getRankNo(),
                 translated == null ? entry.getTitle() : translated,
                 translated == null ? entry.titleLanguage() : language,
-                entry.getSubtitle(),
+                artistName == null ? entry.getSubtitle() : artistName,
                 entry.getImageUrl(),
                 entry.getExternalUrl(),
                 entry.getWeeksInTop10(),

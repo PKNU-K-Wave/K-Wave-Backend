@@ -25,6 +25,7 @@ public class TrendService {
 
     private final TrendChartEntryRepository repository;
     private final TrendItemService itemService;
+    private final TrendSongNameLoader songNameLoader;
 
     public TrendsResponse getTrends(String language) {
         return new TrendsResponse(
@@ -41,12 +42,15 @@ public class TrendService {
                 .orElseGet(TrendChartSectionResponse::empty);
     }
 
-    private static TrendChartSectionResponse section(LocalDate period, int daysBeforeEnd,
-                                                     List<TrendChartEntry> entries, String language) {
+    private TrendChartSectionResponse section(LocalDate period, int daysBeforeEnd,
+                                              List<TrendChartEntry> entries, String language) {
+        TrendSongNameLoader.LinkedNames names = songNameLoader.load(entries, language);
         return new TrendChartSectionResponse(
                 period.minusDays(daysBeforeEnd),
                 period,
                 entries.isEmpty() ? null : entries.get(0).getFetchedAt(),
-                entries.stream().map(entry -> TrendChartItemResponse.from(entry, language)).toList());
+                entries.stream()
+                        .map(entry -> TrendChartItemResponse.from(entry, language, names.songTitle(entry), names.artistName(entry)))
+                        .toList());
     }
 }

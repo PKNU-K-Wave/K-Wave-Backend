@@ -19,7 +19,7 @@ class SeasonInfoParserTest {
         String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"2023-06-09\"},"
                 + " {\"no\": 2, \"name\": \"시즌 2\", \"eps\": 7, \"air\": \"2026-04-03\"}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).hasSize(2);
         assertThat(seasons.get(0)).isEqualTo(new SeasonResponse(1, null, 8, LocalDate.of(2023, 6, 9)));
@@ -27,26 +27,38 @@ class SeasonInfoParserTest {
     }
 
     @Test
+    void 리미티드_시리즈는_요청_언어로_바꾸고_작품_고유_시즌_이름은_원문_그대로다() {
+        String json = "[{\"no\": 1, \"name\": \"리미티드 시리즈\", \"eps\": 6},"
+                + " {\"no\": 2, \"name\": \"보이스 시즌 2: 혐오의 시대\", \"eps\": 12}]";
+
+        assertThat(parser.parse(json, "en")).extracting(SeasonResponse::name)
+                .containsExactly("Limited Series", "보이스 시즌 2: 혐오의 시대");
+        assertThat(parser.parse(json, "ja").get(0).name()).isEqualTo("リミテッドシリーズ");
+        assertThat(parser.parse(json, "zh").get(0).name()).isEqualTo("限定剧");
+        assertThat(parser.parse(json, "ko").get(0).name()).isEqualTo("리미티드 시리즈");
+    }
+
+    @Test
     void 값이_없으면_빈_목록을_돌려준다() {
-        assertThat(parser.parse(null)).isEmpty();
-        assertThat(parser.parse("  ")).isEmpty();
+        assertThat(parser.parse(null, "ko")).isEmpty();
+        assertThat(parser.parse("  ", "ko")).isEmpty();
     }
 
     @Test
     void 깨진_JSON이면_빈_목록을_돌려준다() {
-        assertThat(parser.parse("[{\"no\": 1")).isEmpty();
+        assertThat(parser.parse("[{\"no\": 1", "ko")).isEmpty();
     }
 
     @Test
     void 배열이_아니면_빈_목록을_돌려준다() {
-        assertThat(parser.parse("{\"no\": 1}")).isEmpty();
+        assertThat(parser.parse("{\"no\": 1}", "ko")).isEmpty();
     }
 
     @Test
     void 방영일이_없거나_형식이_틀리면_방영일만_비운다() {
         String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"미정\"}, {\"no\": 2, \"eps\": 6}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).hasSize(2);
         assertThat(seasons.get(0).airDate()).isNull();
@@ -61,7 +73,7 @@ class SeasonInfoParserTest {
                 + " {\"no\": 3, \"name\": \"Class 1\", \"eps\": 8},"
                 + " {\"no\": 4, \"name\": \"리미티드 시리즈\", \"eps\": 8}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).extracting(SeasonResponse::name)
                 .containsExactly(null, null, "Class 1", "리미티드 시리즈");

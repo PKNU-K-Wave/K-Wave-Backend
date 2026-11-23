@@ -54,13 +54,13 @@ class ActorServiceFilmographyTest {
         when(actorRepository.findById(196)).thenReturn(Optional.of(actor));
         when(videoActorRepository.findByActorId(196)).thenReturn(List.of(link));
         when(videoBatchLoader.translations(List.of(1351), "en")).thenReturn(Map.of(1351, translation));
-        when(videoBatchLoader.genres(List.of(1351))).thenReturn(Map.of(1351, List.of("드라마", "미스터리")));
+        when(videoBatchLoader.genres(List.of(1351), "en")).thenReturn(Map.of(1351, List.of("Drama", "Mystery")));
         when(videoRepository.findByContentIdIn(List.of(1351))).thenReturn(List.of(video));
 
         FilmographyItemResponse item = actorService.getFilmography(196, "en").get(0);
 
         assertThat(item.voteCount()).isEqualTo(17333);
-        assertThat(item.genres()).containsExactly("드라마", "미스터리");
+        assertThat(item.genres()).containsExactly("Drama", "Mystery");
         assertThat(item.resolvedLanguage()).isEqualTo("ko");
         assertThat(item.characterName()).isEqualTo("성기훈");
     }
