@@ -246,7 +246,7 @@ public class VideoService {
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getSeasonCount(),
                 video.getTotalEpisodes(),
-                seasonInfoParser.parse(video.getSeasonInfo()),
+                seasonInfoParser.parse(video.getSeasonInfo(), language),
                 videoBatchLoader.genres(List.of(contentId), language).getOrDefault(contentId, List.of()),
                 videoBatchLoader.genreCodes(List.of(contentId)).getOrDefault(contentId, List.of()),
                 actors,

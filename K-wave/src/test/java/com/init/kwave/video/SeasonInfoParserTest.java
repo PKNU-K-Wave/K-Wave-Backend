@@ -19,7 +19,7 @@ class SeasonInfoParserTest {
         String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"2023-06-09\"},"
                 + " {\"no\": 2, \"name\": \"시즌 2\", \"eps\": 7, \"air\": \"2026-04-03\"}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).hasSize(2);
         assertThat(seasons.get(0)).isEqualTo(new SeasonResponse(1, null, 8, LocalDate.of(2023, 6, 9)));
@@ -28,25 +28,25 @@ class SeasonInfoParserTest {
 
     @Test
     void 값이_없으면_빈_목록을_돌려준다() {
-        assertThat(parser.parse(null)).isEmpty();
-        assertThat(parser.parse("  ")).isEmpty();
+        assertThat(parser.parse(null, "ko")).isEmpty();
+        assertThat(parser.parse("  ", "ko")).isEmpty();
     }
 
     @Test
     void 깨진_JSON이면_빈_목록을_돌려준다() {
-        assertThat(parser.parse("[{\"no\": 1")).isEmpty();
+        assertThat(parser.parse("[{\"no\": 1", "ko")).isEmpty();
     }
 
     @Test
     void 배열이_아니면_빈_목록을_돌려준다() {
-        assertThat(parser.parse("{\"no\": 1}")).isEmpty();
+        assertThat(parser.parse("{\"no\": 1}", "ko")).isEmpty();
     }
 
     @Test
     void 방영일이_없거나_형식이_틀리면_방영일만_비운다() {
         String json = "[{\"no\": 1, \"name\": \"시즌 1\", \"eps\": 8, \"air\": \"미정\"}, {\"no\": 2, \"eps\": 6}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).hasSize(2);
         assertThat(seasons.get(0).airDate()).isNull();
@@ -61,7 +61,7 @@ class SeasonInfoParserTest {
                 + " {\"no\": 3, \"name\": \"Class 1\", \"eps\": 8},"
                 + " {\"no\": 4, \"name\": \"리미티드 시리즈\", \"eps\": 8}]";
 
-        List<SeasonResponse> seasons = parser.parse(json);
+        List<SeasonResponse> seasons = parser.parse(json, "ko");
 
         assertThat(seasons).extracting(SeasonResponse::name)
                 .containsExactly(null, null, "Class 1", "리미티드 시리즈");
