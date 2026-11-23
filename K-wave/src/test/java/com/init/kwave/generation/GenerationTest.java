@@ -45,6 +45,18 @@ class GenerationTest {
     }
 
     @Test
+    void 세대_이름은_요청_언어로_보여_주고_모르는_값은_저장값_그대로다() {
+        assertThat(List.of("1세대", "2세대", "3세대", "4세대", "5세대"))
+                .extracting(code -> Generation.displayName(code, "en"))
+                .containsExactly("1st Gen", "2nd Gen", "3rd Gen", "4th Gen", "5th Gen");
+        assertThat(Generation.displayName("4세대", "ja")).isEqualTo("第4世代");
+        assertThat(Generation.displayName("4세대", "zh")).isEqualTo("第四代");
+        assertThat(Generation.displayName("4세대", "ko")).isEqualTo("4세대");
+        assertThat(Generation.displayName("6세대", "en")).isEqualTo("6세대");
+        assertThat(Generation.displayName(null, "en")).isNull();
+    }
+
+    @Test
     void 세대_카드는_시대순이고_아티스트_수와_대표_아티스트를_담는다() {
         ArtistService artistService = mock(ArtistService.class);
         when(artistService.getPopularArtistsOfGeneration(anyString(), eq(3), eq("ja")))
@@ -58,6 +70,7 @@ class GenerationTest {
                 .containsExactly("1세대", "2세대", "3세대", "4세대", "5세대");
         assertThat(cards.get(2).artistCount()).isEqualTo(24);
         assertThat(cards.get(2).description()).isEqualTo(Generation.THIRD.description("ja"));
+        assertThat(cards.get(2).generationName()).isEqualTo("第3世代");
         assertThat(cards.get(0).artistCount()).isZero();
     }
 
