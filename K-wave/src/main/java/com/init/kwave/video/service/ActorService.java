@@ -59,7 +59,7 @@ public class ActorService {
 
         List<Integer> contentIds = links.stream().map(VideoActor::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
-        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
         Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         return videoRepository.findByContentIdIn(contentIds).stream()

@@ -22,7 +22,6 @@ import com.init.kwave.video.entity.VideoCulturalBackground;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
-import com.init.kwave.video.repository.GenreRepository;
 import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
@@ -77,7 +76,6 @@ public class VideoService {
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
     private final FamousLineTranslationRepository famousLineTranslationRepository;
-    private final GenreRepository genreRepository;
     private final VideoGenreRepository videoGenreRepository;
     private final VideoActorRepository videoActorRepository;
     private final ContentTranslationRepository contentTranslationRepository;
@@ -91,7 +89,7 @@ public class VideoService {
 
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
-        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
         Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
         Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
 
@@ -127,7 +125,7 @@ public class VideoService {
 
         List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
-        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds);
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
         Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
 
         List<VideoRankResponse> ranked = new ArrayList<>();
@@ -249,7 +247,7 @@ public class VideoService {
                 video.getSeasonCount(),
                 video.getTotalEpisodes(),
                 seasonInfoParser.parse(video.getSeasonInfo()),
-                loadGenres(contentId),
+                videoBatchLoader.genres(List.of(contentId), language).getOrDefault(contentId, List.of()),
                 videoBatchLoader.genreCodes(List.of(contentId)).getOrDefault(contentId, List.of()),
                 actors,
                 famousLines,
@@ -382,13 +380,6 @@ public class VideoService {
                 .or(() -> culturalBackgroundRepository.findByContentIdAndLanguage(contentId, "ko"))
                 .map(VideoCulturalBackground::getBackgroundText)
                 .orElse(null);
-    }
-
-    private List<String> loadGenres(Integer contentId) {
-        return genreRepository.findAllByContentId(contentId)
-                .stream()
-                .map(genre -> genre.getName())
-                .toList();
     }
 
     private List<FamousLineResponse> loadFamousLines(Integer contentId, String language) {

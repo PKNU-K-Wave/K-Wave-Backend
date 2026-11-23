@@ -110,6 +110,13 @@ public class SearchQueryRepository {
                 ) AS match_rank
             """;
 
+    // 영상 부제목의 장르 이름: 한국어는 원본 장르 이름, 그 외 언어는 공통 장르 코드의 요청 언어 이름 (코드가 없는 원본 장르는 원문)
+    private static final String GENRE_NAME = """
+            CASE WHEN :lang = 'ko' OR gc.code IS NULL THEN g.name
+                 WHEN :lang = 'ja' THEN gc.name_ja
+                 WHEN :lang = 'zh' THEN gc.name_zh
+                 ELSE gc.name_en END""";
+
     private static final String VIDEO_SELECT = """
             SELECT
                 'VIDEO' AS result_type,
@@ -122,8 +129,11 @@ public class SearchQueryRepository {
                     v.title
                 ) AS title,
                 (
-                    SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
-                    FROM video_genre vg JOIN genre g ON g.genre_id = vg.genre_id
+                    SELECT GROUP_CONCAT(DISTINCT {GENRE_NAME} ORDER BY {GENRE_NAME} SEPARATOR ', ')
+                    FROM video_genre vg
+                    JOIN genre g ON g.genre_id = vg.genre_id
+                    LEFT JOIN genre_code_map m ON m.genre_name = g.name
+                    LEFT JOIN genre_code gc ON gc.code = m.code
                     WHERE vg.content_id = v.content_id
                 ) AS subtitle,
                 v.poster_url AS image_url,
@@ -141,7 +151,7 @@ public class SearchQueryRepository {
                         WHERE ct.content_id = v.content_id
                     ), 4)
                 ) AS match_rank
-            """;
+            """.replace("{GENRE_NAME}", GENRE_NAME);
 
     private static final String SELECT_COLUMNS =
             "result_type, subtype, domain_id, content_id, title, subtitle, image_url";
