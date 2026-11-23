@@ -6,17 +6,33 @@ import java.util.Optional;
 
 // 레시피 조리 방법. DB 에는 식품안전나라 원본 값(label)을 저장하고, API 는 코드로 주고받는다
 public enum RecipeCookingMethod {
-    BOIL("끓이기"),
-    GRILL("굽기"),
-    STIR_FRY("볶기"),
-    STEAM("찌기"),
-    FRY("튀기기"),
-    ETC("기타");
+    BOIL("끓이기", "Boiling", "煮る", "煮"),
+    GRILL("굽기", "Grilling", "焼く", "烤"),
+    STIR_FRY("볶기", "Stir-frying", "炒める", "炒"),
+    STEAM("찌기", "Steaming", "蒸す", "蒸"),
+    FRY("튀기기", "Deep-frying", "揚げる", "炸"),
+    ETC("기타", "Other", "その他", "其他");
 
     private final String label;
+    private final String en;
+    private final String ja;
+    private final String zh;
 
-    RecipeCookingMethod(String label) {
+    RecipeCookingMethod(String label, String en, String ja, String zh) {
         this.label = label;
+        this.en = en;
+        this.ja = ja;
+        this.zh = zh;
+    }
+
+    // 요청 언어 조리 방법 이름 (ko 는 원본 값)
+    public String nameFor(String language) {
+        return switch (language) {
+            case "en" -> en;
+            case "ja" -> ja;
+            case "zh" -> zh;
+            default -> label;
+        };
     }
 
     public String label() {

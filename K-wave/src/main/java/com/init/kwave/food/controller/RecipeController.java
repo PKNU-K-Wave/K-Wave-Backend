@@ -1,6 +1,7 @@
 package com.init.kwave.food.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.food.dto.RecipeDetailResponse;
 import com.init.kwave.food.dto.RecipeSummaryResponse;
 import com.init.kwave.food.entity.RecipeCookingMethod;
@@ -26,6 +27,8 @@ public class RecipeController {
 
     private static final int MAX_PAGE_SIZE = 50;
     private static final long MAX_OFFSET = 10_000;
+    // lang 을 안 보내면 음식 API 와 같이 영어로 응답한다 (번역이 없으면 한국어)
+    private static final String DEFAULT_LANGUAGE = "en";
 
     private final RecipeService recipeService;
 
@@ -36,7 +39,8 @@ public class RecipeController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) Integer foodId,
             @RequestParam(required = false) String dishType,
-            @RequestParam(required = false) String cookingMethod
+            @RequestParam(required = false) String cookingMethod,
+            @RequestParam(required = false) String lang
     ) {
         int pageSize = clampSize(size);
         validatePage(page, pageSize);
@@ -44,12 +48,16 @@ public class RecipeController {
                 PageRequest.of(page, pageSize, Sort.by("recipeId")),
                 foodId,
                 dishType == null || dishType.isBlank() ? null : RecipeDishType.fromCode(dishType),
-                cookingMethod == null || cookingMethod.isBlank() ? null : RecipeCookingMethod.fromCode(cookingMethod))));
+                cookingMethod == null || cookingMethod.isBlank() ? null : RecipeCookingMethod.fromCode(cookingMethod),
+                SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     @GetMapping("/{recipeId}")
-    public ResponseEntity<ApiResponse<RecipeDetailResponse>> getRecipe(@PathVariable Integer recipeId) {
-        return ResponseEntity.ok(ApiResponse.ok(recipeService.getRecipe(recipeId)));
+    public ResponseEntity<ApiResponse<RecipeDetailResponse>> getRecipe(
+            @PathVariable Integer recipeId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(recipeService.getRecipe(recipeId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다
