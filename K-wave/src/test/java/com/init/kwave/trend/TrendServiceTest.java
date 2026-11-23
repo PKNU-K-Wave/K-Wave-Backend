@@ -1,5 +1,8 @@
 package com.init.kwave.trend;
 
+import com.init.kwave.artist.repository.ArtistRepository;
+import com.init.kwave.content.service.TranslatedTitleLoader;
+import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.trend.controller.TrendController;
 import com.init.kwave.trend.controller.TrendImportController;
 import com.init.kwave.trend.dto.TrendChartItemResponse;
@@ -9,6 +12,7 @@ import com.init.kwave.trend.entity.TrendSource;
 import com.init.kwave.trend.repository.TrendChartEntryRepository;
 import com.init.kwave.trend.service.TrendChartCollector;
 import com.init.kwave.trend.service.TrendService;
+import com.init.kwave.trend.service.TrendSongNameLoader;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -30,7 +34,9 @@ class TrendServiceTest {
     private static final LocalDateTime FETCHED = LocalDateTime.of(2026, 11, 17, 6, 0);
 
     private final TrendChartEntryRepository repository = mock(TrendChartEntryRepository.class);
-    private final TrendService service = new TrendService(repository, mock(com.init.kwave.trend.service.TrendItemService.class));
+    private final TrendSongNameLoader songNameLoader = new TrendSongNameLoader(
+            mock(SongRepository.class), mock(ArtistRepository.class), mock(TranslatedTitleLoader.class));
+    private final TrendService service = new TrendService(repository, mock(com.init.kwave.trend.service.TrendItemService.class), songNameLoader);
 
     @Test
     void 출처별_최근_기간을_보여_주고_Netflix_는_월요일부터_일요일까지다() {
