@@ -1,5 +1,6 @@
 package com.init.kwave.video;
 
+import com.init.kwave.video.service.ActorNameLoader;
 import com.init.kwave.content.entity.Content;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.Subcategory;
@@ -85,6 +86,11 @@ class VideoServiceVoteTest {
     private ContentRelationRepository contentRelationRepository;
     @Mock
     private VideoCulturalBackgroundRepository culturalBackgroundRepository;
+
+    @Mock
+
+    private ActorNameLoader actorNameLoader;
+
 
     @InjectMocks
     private VideoService videoService;

@@ -82,6 +82,7 @@ public class VideoService {
     private final ContentRelationRepository contentRelationRepository;
     private final SeasonInfoParser seasonInfoParser;
     private final VideoCulturalBackgroundRepository culturalBackgroundRepository;
+    private final ActorNameLoader actorNameLoader;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
@@ -219,9 +220,10 @@ public class VideoService {
                         "Video not found: " + contentId));
 
         Map<Integer, String> characterMap = loadCharacterMap(contentId);
-        List<ActorResponse> actors = actorRepository.findAllByContentId(contentId)
-                .stream()
-                .map(actor -> toActorResponse(actor, characterMap))
+        List<Actor> cast = actorRepository.findAllByContentId(contentId);
+        Map<Integer, String> actorNames = actorNameLoader.names(cast.stream().map(Actor::getActorId).toList(), language);
+        List<ActorResponse> actors = cast.stream()
+                .map(actor -> toActorResponse(actor, characterMap, actorNames))
                 .toList();
 
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
@@ -414,9 +416,11 @@ public class VideoService {
         return map;
     }
 
-    private ActorResponse toActorResponse(Actor actor, Map<Integer, String> characterMap) {
+    // 배우 이름은 요청 언어 이름(없으면 원문), 원문은 originalName 으로 같이 보낸다
+    private ActorResponse toActorResponse(Actor actor, Map<Integer, String> characterMap, Map<Integer, String> actorNames) {
         return new ActorResponse(
                 actor.getActorId(),
+                actorNames.getOrDefault(actor.getActorId(), actor.getName()),
                 actor.getName(),
                 actor.getProfileUrl(),
                 ImageUrls.profileThumb(actor.getProfileUrl()),

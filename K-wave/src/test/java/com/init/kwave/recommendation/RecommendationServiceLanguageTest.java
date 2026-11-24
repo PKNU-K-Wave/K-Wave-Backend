@@ -160,7 +160,7 @@ class RecommendationServiceLanguageTest {
     @Test
     void 관련작_추천은_요청_언어로_조회하고_설명도_요청_언어로_보여_준다() {
         RelatedContentResponse related = new RelatedContentResponse(30, "MOVIE", "非常宣言", null, null, "CO_STAR",
-                List.of(new SharedActorResponse(1, "임시완")));
+                List.of(new SharedActorResponse(1, "임시완", "임시완")));
         when(videoRepository.existsById(1351)).thenReturn(true);
         when(relatedVideoService.getRelated(eq(1351), eq("ja"), any())).thenReturn(new PageImpl<>(List.of(related)));
 

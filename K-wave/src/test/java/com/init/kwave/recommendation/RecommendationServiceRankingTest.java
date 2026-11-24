@@ -100,7 +100,7 @@ class RecommendationServiceRankingTest {
     void contentId_를_주면_같은_배우가_나온_작품을_추천한다() {
         RelatedContentResponse related = new RelatedContentResponse(30, "MOVIE", "비상선언",
                 "https://image.tmdb.org/t/p/original/a.jpg", "https://image.tmdb.org/t/p/w342/a.jpg", "CO_STAR",
-                List.of(new SharedActorResponse(1, "임시완"), new SharedActorResponse(2, "이병헌")));
+                List.of(new SharedActorResponse(1, "임시완", "임시완"), new SharedActorResponse(2, "이병헌", "이병헌")));
         when(videoRepository.existsById(1351)).thenReturn(true);
         when(relatedVideoService.getRelated(eq(1351), any(), any())).thenReturn(new PageImpl<>(List.of(related)));
 

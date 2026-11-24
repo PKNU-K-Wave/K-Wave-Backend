@@ -29,14 +29,17 @@ public class ActorService {
     private final VideoActorRepository videoActorRepository;
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
+    private final ActorNameLoader actorNameLoader;
 
-    // 배우 프로필과 출연작 수를 조회한다
-    public ActorProfileResponse getActorProfile(Integer actorId) {
+    // 배우 프로필과 출연작 수를 조회한다. 이름은 요청 언어(없으면 원문)
+    public ActorProfileResponse getActorProfile(Integer actorId, String language) {
         Actor actor = findActorOrThrow(actorId);
         long filmographyCount = videoActorRepository.countByActorId(actorId);
+        String name = actorNameLoader.names(List.of(actorId), language).getOrDefault(actorId, actor.getName());
 
         return new ActorProfileResponse(
                 actor.getActorId(),
+                name,
                 actor.getName(),
                 actor.getProfileUrl(),
                 ImageUrls.profileThumb(actor.getProfileUrl()),

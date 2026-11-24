@@ -23,12 +23,13 @@ public class ActorController {
 
     private final ActorService actorService;
 
-    // 배우 프로필을 조회한다
+    // 배우 프로필을 조회한다. 이름은 요청 언어 (lang 기본 en, 번역이 없으면 원문)
     @GetMapping("/{actorId}")
     public ResponseEntity<ApiResponse<ActorProfileResponse>> getActorProfile(
-            @PathVariable Integer actorId
+            @PathVariable Integer actorId,
+            @RequestParam(required = false) String lang
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(actorService.getActorProfile(actorId)));
+        return ResponseEntity.ok(ApiResponse.ok(actorService.getActorProfile(actorId, VideoRequestParams.language(lang))));
     }
 
     // 배우의 출연작 목록을 조회한다
