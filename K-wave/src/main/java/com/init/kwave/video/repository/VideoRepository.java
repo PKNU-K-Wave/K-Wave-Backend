@@ -29,6 +29,15 @@ public interface VideoRepository extends JpaRepository<Video, Integer>, JpaSpeci
     @EntityGraph(attributePaths = {"content", "content.subcategory"})
     List<Video> findByContentIdIn(List<Integer> contentIds);
 
+    // 카테고리 추천 후보용 영상 전체 (필요한 컬럼만, contentId 순)
+    @Query("""
+            SELECT new com.init.kwave.video.repository.VideoRecommendationRow(
+                v.contentId, v.title, v.director, sc.code, v.voteAverage, v.voteCount)
+            FROM Video v JOIN v.content c JOIN c.subcategory sc
+            ORDER BY v.contentId
+            """)
+    List<VideoRecommendationRow> findAllRecommendationRows();
+
     // 공개 연도별 영상 수 (공개일 없는 영상과 excludedIds 는 빼고, 연도 오름차순). excludedIds 는 비어 있으면 안 된다
     @Query("""
             SELECT YEAR(v.releaseDate) AS releaseYear, COUNT(v) AS total
