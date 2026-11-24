@@ -43,3 +43,12 @@ Follow a reference and check it supports the exact work/location. Check EN/ZH/JA
 Without provider access, no filming address should be invented.
 
 Official reference: https://developers.openai.com/api/docs/guides/tools-web-search
+
+## Optional Gemini DB-grounded generation (#111)
+
+See [CHAT_GEMINI_SETUP.md](CHAT_GEMINI_SETUP.md) for the independently disabled
+Gemini integration, free-tier limits, privacy requirements and bounded DB fallback.
+GEMINI_API_KEY alone does not enable chatbot generation. This route does not enable
+web search, does not generate catalog card IDs and does not replace retrieval rules.
+
+
