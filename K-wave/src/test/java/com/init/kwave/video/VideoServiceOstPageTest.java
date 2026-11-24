@@ -1,5 +1,6 @@
 package com.init.kwave.video;
 
+import com.init.kwave.video.service.ActorNameLoader;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.VideoService;
 import jakarta.persistence.EntityNotFoundException;
@@ -18,6 +19,11 @@ class VideoServiceOstPageTest {
 
     @Mock
     private VideoRepository videoRepository;
+
+    @Mock
+
+    private ActorNameLoader actorNameLoader;
+
 
     @InjectMocks
     private VideoService videoService;

@@ -36,6 +36,7 @@ public class RelatedVideoService {
     private final VideoActorRepository videoActorRepository;
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
+    private final ActorNameLoader actorNameLoader;
 
     // 기준 영상의 연관 작품을 한 페이지 조회한다 (함께 나온 배우 수 → 평점 순)
     public Page<RelatedContentResponse> getRelated(Integer contentId, String language, Pageable pageable) {
@@ -47,7 +48,7 @@ public class RelatedVideoService {
         Map<Integer, Video> videos = videoRepository.findByContentIdIn(relatedIds).stream()
                 .collect(Collectors.toMap(Video::getContentId, Function.identity()));
         Map<Integer, ContentTranslation> translations = videoBatchLoader.translations(relatedIds, language);
-        Map<Integer, List<SharedActorResponse>> sharedActors = loadSharedActors(contentId, relatedIds);
+        Map<Integer, List<SharedActorResponse>> sharedActors = loadSharedActors(contentId, relatedIds, language);
 
         List<RelatedContentResponse> content = new ArrayList<>();
         for (Integer relatedId : relatedIds) {
@@ -59,11 +60,16 @@ public class RelatedVideoService {
         return new PageImpl<>(content, pageable, rows.getTotalElements());
     }
 
-    private Map<Integer, List<SharedActorResponse>> loadSharedActors(Integer contentId, List<Integer> relatedIds) {
+    // 연관 작품별 공통 출연 배우. 이름은 요청 언어(없으면 원문)
+    private Map<Integer, List<SharedActorResponse>> loadSharedActors(Integer contentId, List<Integer> relatedIds,
+                                                                     String language) {
+        List<SharedActorRow> rows = videoActorRepository.findSharedActors(contentId, relatedIds);
+        Map<Integer, String> names = actorNameLoader.names(rows.stream().map(SharedActorRow::getActorId).toList(), language);
         Map<Integer, List<SharedActorResponse>> map = new HashMap<>();
-        for (SharedActorRow row : videoActorRepository.findSharedActors(contentId, relatedIds)) {
+        for (SharedActorRow row : rows) {
             map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>())
-                    .add(new SharedActorResponse(row.getActorId(), row.getName()));
+                    .add(new SharedActorResponse(row.getActorId(), names.getOrDefault(row.getActorId(), row.getName()),
+                            row.getName()));
         }
         return map;
     }

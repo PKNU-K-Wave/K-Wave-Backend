@@ -1,5 +1,6 @@
 package com.init.kwave.video;
 
+import com.init.kwave.video.service.ActorNameLoader;
 import com.init.kwave.content.entity.Content;
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.entity.Subcategory;
@@ -39,6 +40,11 @@ class ActorServiceFilmographyTest {
     private VideoRepository videoRepository;
     @Mock
     private VideoBatchLoader videoBatchLoader;
+
+    @Mock
+
+    private ActorNameLoader actorNameLoader;
+
 
     @InjectMocks
     private ActorService actorService;

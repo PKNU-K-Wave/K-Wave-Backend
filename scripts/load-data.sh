@@ -93,39 +93,40 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/28 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/28 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/28 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/28 출연 순서"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/28 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/28 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv_if_exists "7/28 명대사" videos/famous-lines K-Video/k_video_famous_line.csv
-import_csv "8/28 OST"            osts            K-Pop/k_ost.csv
-import_csv "9/28 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
-import_csv_if_exists "10/28 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
-import_csv_if_exists "11/28 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
-import_csv_if_exists "12/28 명대사 번역(en/zh/ja)" videos/famous-line-translations K-Video/k_video_famous_line_translation.csv
-import_csv_if_exists "13/28 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
-import_csv_if_exists "14/28 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
-import_csv_if_exists "15/28 아티스트 소개·팬덤 번역(en/zh/ja)" artists/description-translations K-Pop/k_artist_translation.csv
-import_csv_if_exists "16/28 곡 인기 지표(Last.fm)" songs/popularity K-Pop/k_song_popularity.csv
-import_csv_if_exists "17/28 아티스트 인기 지표(Last.fm)" artists/popularity K-Pop/k_artist_popularity.csv
-import_csv_if_exists "18/28 그룹 멤버·사진" artists/members K-Pop/k_music_member.csv
+import_csv "1/29 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/29 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/29 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/29 출연 순서"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/29 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/29 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv_if_exists "7/29 명대사" videos/famous-lines K-Video/k_video_famous_line.csv
+import_csv "8/29 OST"            osts            K-Pop/k_ost.csv
+import_csv "9/29 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv_if_exists "10/29 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
+import_csv_if_exists "11/29 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
+import_csv_if_exists "12/29 명대사 번역(en/zh/ja)" videos/famous-line-translations K-Video/k_video_famous_line_translation.csv
+import_csv_if_exists "13/29 배우 이름 번역(en/zh/ja)" videos/actor-translations K-Video/k_actor_name_translation.csv
+import_csv_if_exists "14/29 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
+import_csv_if_exists "15/29 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
+import_csv_if_exists "16/29 아티스트 소개·팬덤 번역(en/zh/ja)" artists/description-translations K-Pop/k_artist_translation.csv
+import_csv_if_exists "17/29 곡 인기 지표(Last.fm)" songs/popularity K-Pop/k_song_popularity.csv
+import_csv_if_exists "18/29 아티스트 인기 지표(Last.fm)" artists/popularity K-Pop/k_artist_popularity.csv
+import_csv_if_exists "19/29 그룹 멤버·사진" artists/members K-Pop/k_music_member.csv
 
-import_csv_if_exists "19/28 대표 음식" foods K-Food/k_food.csv
-import_csv_if_exists "20/28 음식 이름·소개(ko/en/zh/ja)" foods/translations K-Food/k_food_translation.csv
-import_csv_if_exists "21/28 레시피" recipes K-Food/k_recipe.csv
-import_csv_if_exists "22/28 레시피 조리 단계" recipes/steps K-Food/k_recipe_step.csv
-import_csv_if_exists "23/28 레시피 이름·재료·팁 번역(en/ja/zh)" recipes/translations K-Food/k_recipe_translation.csv
-import_csv_if_exists "24/28 조리 단계 번역(en/ja/zh)" recipes/steps/translations K-Food/k_recipe_step_translation.csv
+import_csv_if_exists "20/29 대표 음식" foods K-Food/k_food.csv
+import_csv_if_exists "21/29 음식 이름·소개(ko/en/zh/ja)" foods/translations K-Food/k_food_translation.csv
+import_csv_if_exists "22/29 레시피" recipes K-Food/k_recipe.csv
+import_csv_if_exists "23/29 레시피 조리 단계" recipes/steps K-Food/k_recipe_step.csv
+import_csv_if_exists "24/29 레시피 이름·재료·팁 번역(en/ja/zh)" recipes/translations K-Food/k_recipe_translation.csv
+import_csv_if_exists "25/29 조리 단계 번역(en/ja/zh)" recipes/steps/translations K-Food/k_recipe_step_translation.csv
 
-import_csv_if_exists "25/28 유행 아이템" trends/items K-Trend/k_trend_item.csv
-import_csv_if_exists "26/28 유행 아이템 번역(en/ja/zh)" trends/items/translations K-Trend/k_trend_item_translation.csv
+import_csv_if_exists "26/29 유행 아이템" trends/items K-Trend/k_trend_item.csv
+import_csv_if_exists "27/29 유행 아이템 번역(en/ja/zh)" trends/items/translations K-Trend/k_trend_item_translation.csv
 
-echo "[27/28 유행 아이템 검색 추이(네이버 데이터랩, 서버에 키 없으면 건너뜀)] trends/items/refresh"
+echo "[28/29 유행 아이템 검색 추이(네이버 데이터랩, 서버에 키 없으면 건너뜀)] trends/items/refresh"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/trends/items/refresh")"
 
-echo "[28/28 CO_STAR 관계] relations/co-star"
+echo "[29/29 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 echo
