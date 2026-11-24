@@ -14,7 +14,10 @@ public record VideoResponse(
         LocalDate releaseDate,
         BigDecimal voteAverage,
         Integer voteCount,
+        // 요청 언어 감독 이름 (번역이 없거나 한국어 요청이면 원문)
         String director,
+        // 원문 감독 이름 (대부분 한국어)
+        String originalDirector,
         String posterUrl,
         String posterThumbUrl,
         Integer seasonCount,

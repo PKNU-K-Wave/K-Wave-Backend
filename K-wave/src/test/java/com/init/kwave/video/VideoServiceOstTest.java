@@ -1,5 +1,7 @@
 package com.init.kwave.video;
 
+import com.init.kwave.video.service.CharacterNameLoader;
+import com.init.kwave.video.service.DirectorNameLoader;
 import com.init.kwave.video.service.ActorNameLoader;
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.content.entity.Content;
@@ -90,6 +92,20 @@ class VideoServiceOstTest {
     @Mock
 
     private ActorNameLoader actorNameLoader;
+
+
+    @Mock
+
+
+    private DirectorNameLoader directorNameLoader;
+
+
+
+    @Mock
+
+
+    private CharacterNameLoader characterNameLoader;
+
 
 
     @InjectMocks

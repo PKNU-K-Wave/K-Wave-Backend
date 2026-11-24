@@ -83,6 +83,8 @@ public class VideoService {
     private final SeasonInfoParser seasonInfoParser;
     private final VideoCulturalBackgroundRepository culturalBackgroundRepository;
     private final ActorNameLoader actorNameLoader;
+    private final DirectorNameLoader directorNameLoader;
+    private final CharacterNameLoader characterNameLoader;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
@@ -93,8 +95,10 @@ public class VideoService {
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
         Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
         Map<Integer, RelationSummary> relationMap = loadRelationMap(contentIds);
+        Map<Long, String> directorNames = directorNameLoader.names(
+                page.getContent().stream().map(Video::getDirectorTmdbId).toList(), language);
 
-        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, genreCodeMap, relationMap));
+        return page.map(video -> toSummaryResponse(video, translationMap, genreMap, genreCodeMap, relationMap, directorNames));
     }
 
     // 그해 공개된 드라마·영화를 투표 수(많이 본 순)로 limit 편까지 조회한다. 다큐는 빼고, 전체 개수는 totalElements
@@ -222,9 +226,13 @@ public class VideoService {
         Map<Integer, String> characterMap = loadCharacterMap(contentId);
         List<Actor> cast = actorRepository.findAllByContentId(contentId);
         Map<Integer, String> actorNames = actorNameLoader.names(cast.stream().map(Actor::getActorId).toList(), language);
+        Map<String, String> characterNames = characterNameLoader.names(characterMap.values(), language);
         List<ActorResponse> actors = cast.stream()
-                .map(actor -> toActorResponse(actor, characterMap, actorNames))
+                .map(actor -> toActorResponse(actor, characterMap, actorNames, characterNames))
                 .toList();
+        Long directorId = video.getDirectorTmdbId();
+        String director = directorId == null ? video.getDirector() : DirectorNameLoader.nameOf(
+                directorNameLoader.names(List.of(directorId), language), directorId, video.getDirector());
 
         List<FamousLineResponse> famousLines = loadFamousLines(contentId, language);
         ContentTranslation translation = findTranslation(contentId, language);
@@ -243,6 +251,7 @@ public class VideoService {
                 video.getReleaseDate(),
                 video.getVoteAverage(),
                 video.getVoteCount(),
+                director,
                 video.getDirector(),
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
@@ -304,7 +313,8 @@ public class VideoService {
             Map<Integer, ContentTranslation> translationMap,
             Map<Integer, List<String>> genreMap,
             Map<Integer, List<String>> genreCodeMap,
-            Map<Integer, RelationSummary> relationMap) {
+            Map<Integer, RelationSummary> relationMap,
+            Map<Long, String> directorNames) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
         String description = translation == null ? null : translation.getDescription();
@@ -320,6 +330,7 @@ public class VideoService {
                 video.getReleaseDate(),
                 video.getVoteAverage(),
                 video.getVoteCount(),
+                DirectorNameLoader.nameOf(directorNames, video.getDirectorTmdbId(), video.getDirector()),
                 video.getDirector(),
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
@@ -417,14 +428,17 @@ public class VideoService {
     }
 
     // 배우 이름은 요청 언어 이름(없으면 원문), 원문은 originalName 으로 같이 보낸다
-    private ActorResponse toActorResponse(Actor actor, Map<Integer, String> characterMap, Map<Integer, String> actorNames) {
+    private ActorResponse toActorResponse(Actor actor, Map<Integer, String> characterMap, Map<Integer, String> actorNames,
+                                          Map<String, String> characterNames) {
+        String character = characterMap.get(actor.getActorId());
         return new ActorResponse(
                 actor.getActorId(),
                 actorNames.getOrDefault(actor.getActorId(), actor.getName()),
                 actor.getName(),
                 actor.getProfileUrl(),
                 ImageUrls.profileThumb(actor.getProfileUrl()),
-                characterMap.get(actor.getActorId())
+                character == null ? null : characterNames.getOrDefault(character, character),
+                character
         );
     }
 }
