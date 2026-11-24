@@ -10,6 +10,7 @@ import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.recommendation.service.RecommendationService;
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.song.repository.SongRecommendationRow;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.SharedActorResponse;
@@ -17,6 +18,7 @@ import com.init.kwave.video.entity.GenreCode;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.video.repository.GenreCodeRepository;
 import com.init.kwave.video.repository.GenreNameCodeRow;
+import com.init.kwave.video.repository.VideoRecommendationRow;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.VideoBatchLoader;
@@ -75,8 +77,8 @@ class RecommendationServiceLanguageTest {
         Video video = Video.builder().content(content(VIDEO_ID, "DRAMA")).title("그대에게 드림")
                 .releaseDate(LocalDate.of(2026, 7, 13)).build();
         ReflectionTestUtils.setField(video, "contentId", VIDEO_ID);
-        when(videoRepository.findAll()).thenReturn(List.of(video));
-        when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
+        when(videoRepository.findAllRecommendationRows()).thenReturn(List.of(row(video)));
+        when(videoRepository.findByContentIdIn(anyList())).thenReturn(List.of(video));
         // 원본 장르는 한국어, 공통 장르 코드는 DRAMA·FANTASY·SF
         when(videoBatchLoader.genres(List.of(VIDEO_ID), "ko")).thenReturn(Map.of(VIDEO_ID, List.of("SF/판타지", "드라마")));
         when(videoBatchLoader.genres(List.of(VIDEO_ID), "en")).thenReturn(Map.of(VIDEO_ID, List.of("Fantasy", "Sci-Fi", "Drama")));
@@ -135,7 +137,8 @@ class RecommendationServiceLanguageTest {
         ReflectionTestUtils.setField(artist, "artistId", 21);
         Song song = Song.builder().content(content(301, "SONG")).artist(artist).title("링딩동").build();
         ReflectionTestUtils.setField(song, "songId", 31);
-        when(songRepository.findAll()).thenReturn(List.of(song));
+        when(songRepository.findAllRecommendationRows()).thenReturn(List.of(row(song)));
+        when(songRepository.findBySongIdIn(List.of(31))).thenReturn(List.of(song));
         when(artistRepository.findAll()).thenReturn(List.of(artist));
         when(songRepository.findDistinctArtistIds()).thenReturn(List.of(21));
         when(translatedTitleLoader.titles(anyCollection(), eq("en"))).thenReturn(Map.of(301, "Ring Ding Dong", 201, "SHINee"));
@@ -194,5 +197,16 @@ class RecommendationServiceLanguageTest {
         when(row.getGenreName()).thenReturn(genreName);
         when(row.getCode()).thenReturn(code);
         return row;
+    }
+    // 엔티티로 만든 테스트 영상을 추천 후보 행(프로젝션)으로 바꾼다
+    private static VideoRecommendationRow row(Video video) {
+        return new VideoRecommendationRow(video.getContentId(), video.getTitle(), video.getDirector(),
+                video.getContent().getSubcategory().getCode(), video.getVoteAverage(), video.getVoteCount());
+    }
+
+    // 엔티티로 만든 테스트 곡을 추천 후보 행(프로젝션)으로 바꾼다
+    private static SongRecommendationRow row(Song song) {
+        return new SongRecommendationRow(song.getSongId(), song.getTitle(), song.getFeaturing(),
+                song.getArtist().getArtistId(), song.getArtist().getName(), song.getArtist().getIsGroup());
     }
 }

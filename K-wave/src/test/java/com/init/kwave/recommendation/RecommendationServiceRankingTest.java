@@ -2,7 +2,6 @@ package com.init.kwave.recommendation;
 
 import com.init.kwave.artist.repository.ArtistRepository;
 import com.init.kwave.content.entity.Content;
-import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.entity.Subcategory;
 import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
@@ -13,6 +12,7 @@ import com.init.kwave.video.dto.SharedActorResponse;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.video.repository.GenreCodeRepository;
+import com.init.kwave.video.repository.VideoRecommendationRow;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.VideoBatchLoader;
@@ -30,6 +30,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -62,8 +63,7 @@ class RecommendationServiceRankingTest {
     @Test
     void 조건이_없으면_빈_결과_대신_영상을_추천한다() {
         Video drama = video(1, "가 드라마", "8.5", 500);
-        when(videoRepository.findAll()).thenReturn(List.of(drama));
-        when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
+        videos(drama);
 
         List<RecommendationResponse> result = recommendationService.recommend(null, null, 12);
 
@@ -75,8 +75,7 @@ class RecommendationServiceRankingTest {
         Video fewVotes = video(1, "#가나다", "9.5", 5);
         Video popularLow = video(2, "나 작품", "7.0", 900);
         Video popularHigh = video(3, "다 작품", "8.8", 400);
-        when(videoRepository.findAll()).thenReturn(List.of(fewVotes, popularLow, popularHigh));
-        when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
+        videos(fewVotes, popularLow, popularHigh);
 
         List<RecommendationResponse> result = recommendationService.recommend(List.of("video"), null, 12);
 
@@ -86,9 +85,9 @@ class RecommendationServiceRankingTest {
     @Test
     void 관계_이름은_태그로_나오지_않는다() {
         Video drama = video(1, "드라마", "8.0", 100);
-        ContentRelation coStar = ContentRelation.builder().sourceContentId(1).targetContentId(2).relationType("CO_STAR").build();
-        when(videoRepository.findAll()).thenReturn(List.of(drama));
-        when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of(coStar));
+        videos(drama);
+        // 1번 영상이 다른 콘텐츠와 CO_STAR 연관관계의 출발점
+        when(contentRelationRepository.findSourceContentIdsIn(anyCollection())).thenReturn(List.of(1));
 
         RecommendationResponse item = recommendationService.recommend(List.of("video"), null, 12).get(0);
 
@@ -133,5 +132,17 @@ class RecommendationServiceRankingTest {
         lenient().when(video.getVoteAverage()).thenReturn(new BigDecimal(voteAverage));
         lenient().when(video.getVoteCount()).thenReturn(voteCount);
         return video;
+    }
+    // 추천 후보(프로젝션 행)와 상위 결과 응답용 엔티티 조회를 함께 흉내 낸다
+    private void videos(Video... videos) {
+        List<VideoRecommendationRow> rows = java.util.Arrays.stream(videos).map(RecommendationServiceRankingTest::row).toList();
+        when(videoRepository.findAllRecommendationRows()).thenReturn(rows);
+        when(videoRepository.findByContentIdIn(anyList())).thenReturn(List.of(videos));
+    }
+
+    // 엔티티로 만든 테스트 영상을 추천 후보 행(프로젝션)으로 바꾼다
+    private static VideoRecommendationRow row(Video video) {
+        return new VideoRecommendationRow(video.getContentId(), video.getTitle(), video.getDirector(),
+                video.getContent().getSubcategory().getCode(), video.getVoteAverage(), video.getVoteCount());
     }
 }

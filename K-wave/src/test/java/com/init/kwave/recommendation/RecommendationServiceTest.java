@@ -9,10 +9,12 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.recommendation.service.RecommendationService;
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.song.repository.SongRecommendationRow;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.video.repository.GenreCodeRepository;
+import com.init.kwave.video.repository.VideoRecommendationRow;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.RelatedVideoService;
 import com.init.kwave.video.service.VideoBatchLoader;
@@ -70,10 +72,10 @@ class RecommendationServiceTest {
                 .build();
         ReflectionTestUtils.setField(video, "contentId", 101);
 
-        when(videoRepository.findAll()).thenReturn(List.of(video));
+        when(videoRepository.findAllRecommendationRows()).thenReturn(List.of(row(video)));
+        when(videoRepository.findByContentIdIn(List.of(101))).thenReturn(List.of(video));
         when(videoBatchLoader.genres(List.of(101), "ko")).thenReturn(Map.of(101, List.of("Thriller")));
         when(videoBatchLoader.genres(List.of(101), "en")).thenReturn(Map.of(101, List.of("Thriller")));
-        when(contentRelationRepository.findAllByContentIdIn(List.of(101))).thenReturn(List.of());
 
         List<RecommendationResponse> result = recommendationService.recommend(
                 List.of("video"),
@@ -112,7 +114,8 @@ class RecommendationServiceTest {
                 .build();
         ReflectionTestUtils.setField(song, "songId", 31);
 
-        when(songRepository.findAll()).thenReturn(List.of(song));
+        when(songRepository.findAllRecommendationRows()).thenReturn(List.of(row(song)));
+        when(songRepository.findBySongIdIn(List.of(31))).thenReturn(List.of(song));
         when(artistRepository.findAll()).thenReturn(List.of(artist));
         when(songRepository.findDistinctArtistIds()).thenReturn(List.of(21));
 
@@ -141,5 +144,16 @@ class RecommendationServiceTest {
         Content content = Content.builder().subcategory(subcategory).build();
         ReflectionTestUtils.setField(content, "contentId", contentId);
         return content;
+    }
+    // 엔티티로 만든 테스트 영상을 추천 후보 행(프로젝션)으로 바꾼다
+    private static VideoRecommendationRow row(Video video) {
+        return new VideoRecommendationRow(video.getContentId(), video.getTitle(), video.getDirector(),
+                video.getContent().getSubcategory().getCode(), video.getVoteAverage(), video.getVoteCount());
+    }
+
+    // 엔티티로 만든 테스트 곡을 추천 후보 행(프로젝션)으로 바꾼다
+    private static SongRecommendationRow row(Song song) {
+        return new SongRecommendationRow(song.getSongId(), song.getTitle(), song.getFeaturing(),
+                song.getArtist().getArtistId(), song.getArtist().getName(), song.getArtist().getIsGroup());
     }
 }
