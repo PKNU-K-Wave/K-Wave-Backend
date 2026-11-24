@@ -1,6 +1,8 @@
 package com.init.kwave.chat.service;
 
 import com.init.kwave.chat.client.OpenAiChatClient;
+import com.init.kwave.chat.client.GeminiChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.init.kwave.chat.dto.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,8 @@ public class ChatService {
     private final CatalogChatService catalog;
     private final OpenAiChatClient llm;
     private final GroundedDiscoveryService discovery;
+    @Autowired(required = false)
+    private GeminiChatClient gemini;
 
     public ChatResponse chat(ChatRequest request) {
         if (request == null || request.message() == null || request.message().isBlank() || request.message().length() > 800)
@@ -27,9 +31,9 @@ public class ChatService {
         if(context!=null&&Set.of("food","recipe").contains(Objects.toString(context.contentType(),""))&&
                 (intent.domain()!=null||!intent.genres().isEmpty()||Set.of(CatalogIntent.Kind.CAST,CatalogIntent.Kind.DIRECTOR,CatalogIntent.Kind.OST,CatalogIntent.Kind.MEMBERS,CatalogIntent.Kind.AGENCY,CatalogIntent.Kind.GENERATION,CatalogIntent.Kind.EPISODES,CatalogIntent.Kind.RATING).contains(intent.kind())))context=null;
         Optional<ChatResponse> grounded = discovery.answer(message, language, context);
-        if (grounded.isPresent()) return grounded.get();
+        if (grounded.isPresent()) return enrich(language, message, grounded.get());
         CatalogChatService.Decision decision = catalog.answer(message, language, context, history);
-        if (decision.complete() || !llm.isConfigured()) return decision.response();
+        if (decision.complete() || !llm.isConfigured()) return enrich(language, message, decision.response());
         // Optional provider only for questions the database guide cannot answer. A missing key stays free.
         Map<String,Object> evidence = Map.of("message",message,"history",history,
                 "catalogResults",decision.response().suggestions(),"details",decision.evidence());
@@ -39,6 +43,12 @@ public class ChatService {
         var value = answer.get();
         return new ChatResponse(value.text(),web ? List.of() : decision.response().suggestions(),
                 value.citations().isEmpty() ? "llm" : "web",value.citations());
+    }
+    private ChatResponse enrich(String language, String message, ChatResponse retrieved) {
+        if (gemini == null || ChatQueryPolicy.requiresWeb(message, List.of())) return retrieved;
+        return gemini.answer(language, message, retrieved)
+                .map(text -> new ChatResponse(text, retrieved.suggestions(), "llm", retrieved.citations()))
+                .orElse(retrieved);
     }
     private static String limit(String value,int points) {
         return value.codePointCount(0,value.length()) <= points ? value : value.substring(0,value.offsetByCodePoints(0,points));
@@ -60,6 +70,8 @@ public class ChatService {
         return message;
     }
 }
+
+
 
 
 

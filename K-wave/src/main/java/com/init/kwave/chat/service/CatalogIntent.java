@@ -28,8 +28,10 @@ public record CatalogIntent(Kind kind, String domain, String videoType, List<Str
     public static CatalogIntent parse(String raw) {
         String s=raw.strip().toLowerCase(Locale.ROOT);
         String domain=null, type=null;
+        if (has(s,"watch|watching|볼만한|볼 만한|何を見|看什么|看什麼")) domain="video";
+        if (has(s,"listen|listening|들을만한|何を聴|听什么|聽什麼")) domain="song";
         if (has(s,"movies?|films?|영화|映画|电影|電影")) {domain="video";type="MOVIE";}
-        if (has(s,"dramas?|series|드라마|ドラマ|电视剧|電視劇")) {type=domain==null?"DRAMA":null;domain="video";}
+        if (has(s,"dramas?|series|드라마|ドラマ|电视剧|電視劇")) {type="MOVIE".equals(type)?null:"DRAMA";domain="video";}
         if (has(s,"videos?|영상|ビデオ|视频|視頻")) {domain="video";type=null;}
         if (has(s,"songs?|tracks?|music|k[- ]?pop|soundtracks?|ost|노래|음악|楽曲|音楽|歌曲|音乐|音樂")) domain="song";
         if (has(s,"artists?|idols?|groups?|bands?|아티스트|아이돌|그룹|가수|アーティスト|アイドル|グループ|歌手|组合|組合|艺人|藝人")) domain="idol";
@@ -43,7 +45,7 @@ public record CatalogIntent(Kind kind, String domain, String videoType, List<Str
         boolean similar=has(s,"similar|like this|like that|like it|same (?:genre|mood|agency)|비슷|유사|같은|似て|似た|类似|類似|相似");
         boolean deictic=similar||has(s,"this|that|it|its|these|those|tell me more|more about|이거|이 작품|그 작품|이 영화|이 드라마|이 노래|더 알려|この|その|これ|それ|もっと|詳しく|这个|這個|这部|這部|它|更多");
         Kind kind=Kind.DETAILS;
-        if(has(s,"recommend(?:ation)?s?|suggest|what (?:should|can) i (?:watch|listen)|추천|おすすめ|勧め|推荐|推薦")||similar)kind=Kind.RECOMMEND;
+        if(has(s,"recommend(?:ation)?s?|suggest|what (?:should|can|could) i (?:watch|listen)|what to watch|추천|おすすめ|勧め|推荐|推薦")||similar)kind=Kind.RECOMMEND;
         else if(has(s,"cast|actors?|actresses|who (?:stars|plays)|출연|배우|出演|俳優|キャスト|演员|演員"))kind=Kind.CAST;
         else if(has(s,"director|directed|감독|監督|导演|導演"))kind=Kind.DIRECTOR;
         else if(has(s,"ost|soundtracks?|오에스티|사운드트랙|サウンドトラック|原声|原聲"))kind=Kind.OST;
@@ -77,6 +79,8 @@ public record CatalogIntent(Kind kind, String domain, String videoType, List<Str
         if(kind==Kind.RECOMMEND&&generation!=null&&!similar)query="";
         boolean groupsOnly=has(s,"groups?|bands?|그룹|グループ|组合|組合");
         boolean soloOnly=has(s,"solo|솔로|ソロ|独唱|獨唱");
+        // Browsing a category is not a title lookup (including the starter prompts).
+        if(query.isBlank()&&!deictic&&domain!=null&&(kind==Kind.DETAILS||kind==Kind.SONGS))kind=Kind.RECOMMEND;
         return new CatalogIntent(kind,domain,type,List.copyOf(tags),List.copyOf(excluded),songGenre,mood,generation,similar,deictic,withOst,groupsOnly&&!soloOnly,soloOnly&&!groupsOnly,query);
     }
     public static boolean has(String value,String aliases){
@@ -94,6 +98,7 @@ public record CatalogIntent(Kind kind, String domain, String videoType, List<Str
         return Pattern.compile(pattern,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(value).find();
     }
     private static String extractQuery(String raw,Kind kind,boolean deictic,List<String> genres,List<String> excluded,String songGenre,String mood){
+        if(raw.strip().matches("(?i)(?:what (?:should|can|could) i (?:watch|listen(?: to)?)(?: first| next| tonight| today)?|what to watch(?: first| next)?)[?! .]*"))return "";
         Matcher quoted=Pattern.compile("[\"“「『《]([^\"”」』》]{1,120})[\"”」』》]").matcher(raw);
         if(quoted.find())return quoted.group(1).strip();
         Matcher asian=Pattern.compile("^(.+?)(?:\\s*(?:와|과)?\\s*(?:비슷한|같은)|に似た)").matcher(raw);
@@ -116,13 +121,15 @@ public record CatalogIntent(Kind kind, String domain, String videoType, List<Str
         if(q.matches("(?i)(?:the|of|for|about|in|a|an)"))return "";
         if(deictic&&q.matches("(?i)(?:more|details|더|もっと|詳しく|更多)"))return "";
         if(has(q,"^(?:this|that|it|this movie|this drama|this song|이거|이 작품|이 영화|이 드라마|これ|それ|この作品|这个|這個|这部电影|這部電影)$"))return "";
-        if(q.matches("(?i)(?:(?:some|a few|any)\\s+)?(?:(?:good|korean|popular|k[- ]?pop)\\s+)?(?:videos?|movies?|films?|dramas?|songs?|music|artists?|groups?|idol groups?)(?:\\s+(?:to watch|to listen to|for me))?"))return "";
+        if(q.matches("(?i)(?:(?:some|a few|any|good|great|best|top|korean|popular|k[- ]?pop|idol|solo)\\s+)*(?:videos?|movies?|films?|dramas?|songs?|tracks?|music|artists?|groups?|bands?)(?:\\s+(?:to watch|to listen to|for me|for beginners))?"))return "";
         if(kind==Kind.RECOMMEND&&q.matches("(?i)k[- ]?pop"))return "";
         if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:some )?solo artists?"))return "";
         if(kind==Kind.RECOMMEND&&q.matches("(?:한국\\s*)?(?:영화|드라마|영상|노래|음악|아이돌|그룹)|(?:韩国|韓國)?(?:电影|電影|电视剧|電視劇|歌曲|音乐|音樂|组合|組合)|(?:韓国の)?(?:映画|ドラマ|曲|音楽|グループ)"))return "";
-        if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:something|anything|some|a few|몇 개|아무거나|何か|一些)"))return "";
+        if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:something|anything|some|a few|몇 개|아무거나|何か|一些)(?: (?:good|popular|for beginners|to start with|first))*"))return "";
         if(kind==Kind.RECOMMEND&&q.matches("(?i)(?:a |some )?(?:drama|movie|video|film)s? and (?:its|their)"))return "";
         return q.length()>120?q.substring(0,120):q;
     }
     private static String clean(String q){return q.replaceAll("[?？!！。]+$","").replaceAll("^[\\s:]+|[\\s:]+$","").replaceAll("\\s+"," ").strip();}
 }
+
+

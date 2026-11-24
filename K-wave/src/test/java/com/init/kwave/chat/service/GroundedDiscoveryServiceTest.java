@@ -63,9 +63,16 @@ class GroundedDiscoveryServiceTest {
         verifyNoInteractions(recipes);
     }
     @Test void recipeContextReturnsStoredStepsAndSourceWithoutClaimingTranslation()throws Exception {
-        when(recipes.getRecipe(7)).thenReturn(dto("{\"recipeId\":7,\"foodId\":12,\"name\":\"김치\",\"ingredients\":\"배추<br>소금\",\"steps\":[{\"order\":1,\"description\":\"씻는다\"}]}",RecipeDetailResponse.class));
+        when(recipes.getRecipe(7,"en")).thenReturn(dto("{\"recipeId\":7,\"foodId\":12,\"name\":\"김치\",\"ingredients\":\"배추<br>소금\",\"steps\":[{\"order\":1,\"description\":\"씻는다\"}]}",RecipeDetailResponse.class));
         var result=service.answer("how do I cook this?","en",new ChatContextRequest("recipe",7,12,"Fake")).orElseThrow();
         assertThat(result.answer()).contains("Korean","Food and Drug Safety","배추\n소금","1. 씻는다").doesNotContain("Fake");verifyNoInteractions(foods);
+    }
+    @Test void recipeContextRequestsSelectedLanguage()throws Exception {
+        when(recipes.getRecipe(8,"ja")).thenReturn(dto("{\"recipeId\":8,\"foodId\":12,\"name\":\"Translated recipe\",\"ingredients\":\"Translated ingredients\",\"resolvedLanguage\":\"ja\",\"steps\":[{\"order\":1,\"description\":\"Translated step\"}]}",RecipeDetailResponse.class));
+        var result=service.answer("how do I cook this?","ja",new ChatContextRequest("recipe",8,12,null)).orElseThrow();
+        assertThat(result.answer()).contains("Translated recipe","Translated ingredients","Translated step");
+        verify(recipes).getRecipe(8,"ja");
+        verify(recipes,never()).getRecipe(8);
     }
     @Test void allergiesNeverGetSafetyGuarantees() {
         var result=service.answer("Is this food safe for my allergy?","en",null).orElseThrow();assertThat(result.answer()).contains("cannot guarantee");verifyNoInteractions(foods,recipes,semantic);
@@ -101,4 +108,6 @@ class GroundedDiscoveryServiceTest {
         assertThat(service.answer("recommend romance movie without horror","en",null)).isEmpty();
     }
 }
+
+
 

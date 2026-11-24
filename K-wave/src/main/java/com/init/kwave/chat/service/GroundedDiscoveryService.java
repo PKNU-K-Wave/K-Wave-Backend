@@ -93,15 +93,15 @@ public class GroundedDiscoveryService {
             }
             if(food==null&&context!=null) {
                 if(!deictic&&CatalogIntent.has(q,"of|for|关于|關於|について"))return response(tr(lang,"Which dish do you mean? I couldn't match the newly named dish. Please give its exact name or open its detail card.","未找到新提到的菜品，请提供准确名称或打开详情卡片。","新しく指定された料理を特定できません。正確な名前を教えるか、詳細から質問してください。"),List.of());
-                if("recipe".equals(context.contentType())&&positive(context.domainId()))return recipeAnswer(recipes.getRecipe(context.domainId()),lang);
+                if("recipe".equals(context.contentType())&&positive(context.domainId()))return recipeAnswer(recipes.getRecipe(context.domainId(),lang),lang);
                 if("food".equals(context.contentType())&&positive(context.contentId()))food=foods.getFood(context.contentId(),lang);
             }
             if(food!=null) {
                 var card=foodCard(food);
                 if(CatalogIntent.has(q,"recipe|cook|how.*make|레시피|요리|만드|食谱|食譜|做法|作り方|レシピ")) {
                     List<RecipeSummaryResponse> linked=safe(food.recipes());
-                    if(linked.size()==1)return recipeAnswer(recipes.getRecipe(linked.get(0).recipeId()),lang);
-                    return response(linked.isEmpty()?tr(lang,"No recipe is linked to this dish yet.","此菜暂无关联食谱。","この料理に登録されたレシピはまだありません。"):tr(lang,"Choose a linked recipe. Recipes are currently stored in Korean:","请选择关联食谱，目前食谱为韩文：","関連するレシピを選んでください。レシピ本文は現在韓国語です："),linked.stream().limit(6).map(GroundedDiscoveryService::recipeCard).toList());
+                    if(linked.size()==1)return recipeAnswer(recipes.getRecipe(linked.get(0).recipeId(),lang),lang);
+                    return response(linked.isEmpty()?tr(lang,"No recipe is linked to this dish yet.","此菜暂无关联食谱。","この料理に登録されたレシピはまだありません。"):tr(lang,"Choose a linked recipe:","请选择关联食谱：","関連するレシピを選んでください："),linked.stream().limit(6).map(GroundedDiscoveryService::recipeCard).toList());
                 }
                 String detail=CatalogIntent.has(q,"ingredients|재료|材料|配料|食材")?food.ingredients():CatalogIntent.has(q,"taste|맛|味道|味")?food.taste():CatalogIntent.has(q,"how.*eat|먹는|食べ方|吃法")?food.howToEat():food.description();
                 return response(clean(food.name())+"\n"+(clean(detail).isBlank()?tr(lang,"This detail is not recorded.","尚未记录此信息。","この情報は登録されていません。"):clip(clean(detail),1000)),List.of(card));
@@ -128,7 +128,7 @@ public class GroundedDiscoveryService {
     }
     private ChatResponse recipeAnswer(RecipeDetailResponse r,String lang) {
         if(r==null)return response(tr(lang,"Recipe not found.","未找到食谱。","レシピが見つかりません。"),List.of());
-        String answer=tr(lang,"Recipe source: Ministry of Food and Drug Safety. The recorded recipe text is Korean.","食谱来源：韩国食品医药品安全处。原文为韩文。","出典：韓国食品医薬品安全処。レシピ原文は韓国語です。")+"\n"+clean(r.name())+"\n"+tr(lang,"Ingredients: ","配料：","材料：")+clip(clean(r.ingredients()),600)+"\n"+safe(r.steps()).stream().limit(8).map(step->step.order()+". "+clip(clean(step.description()),200)).collect(Collectors.joining("\n"));
+        String answer=tr(lang,"Recipe source: Ministry of Food and Drug Safety. Translations may fall back to the Korean original.","食谱来源：韩国食品医药品安全处。缺少翻译时显示韩文原文。","出典：韓国食品医薬品安全処。翻訳がない場合は韓国語の原文を表示します。")+"\n"+clean(r.name())+"\n"+tr(lang,"Ingredients: ","配料：","材料：")+clip(clean(r.ingredients()),600)+"\n"+safe(r.steps()).stream().limit(8).map(step->step.order()+". "+clip(clean(step.description()),200)).collect(Collectors.joining("\n"));
         return response(answer,List.of(new RecommendationResponse("food-recipe-"+r.recipeId(),"recipe",r.recipeId(),r.foodId(),clean(r.name()),"Recipe · 한국어",r.imageUrl(),List.of("Recipe"),"",1,List.of("MFDS recipe"))));
     }
     private ChatResponse trendAnswer(String q,String lang) {
@@ -177,4 +177,6 @@ public class GroundedDiscoveryService {
     private static <T> List<T> safe(List<T> value){return value==null?List.of():value;}
     private static String tr(String lang,String en,String zh,String ja){return switch(lang){case "zh"->zh;case "ja"->ja;default->en;};}
 }
+
+
 
