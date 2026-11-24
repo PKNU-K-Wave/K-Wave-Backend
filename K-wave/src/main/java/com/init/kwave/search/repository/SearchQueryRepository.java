@@ -92,7 +92,11 @@ public class SearchQueryRepository {
                     (SELECT title FROM content_translation WHERE content_id = s.content_id AND language = 'ko'),
                     s.title
                 ) AS title,
-                ar.name AS subtitle,
+                COALESCE(
+                    (SELECT title FROM content_translation WHERE content_id = ar.content_id AND language = :lang),
+                    (SELECT title FROM content_translation WHERE content_id = ar.content_id AND language = 'ko'),
+                    ar.name
+                ) AS subtitle,
                 s.album_img_url AS image_url,
                 LEAST(
                     CASE WHEN s.title = :q THEN 1
