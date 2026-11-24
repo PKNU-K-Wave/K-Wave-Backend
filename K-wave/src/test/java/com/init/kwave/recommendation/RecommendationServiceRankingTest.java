@@ -11,9 +11,11 @@ import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.SharedActorResponse;
 import com.init.kwave.video.entity.Video;
-import com.init.kwave.video.repository.GenreRepository;
+import com.init.kwave.content.service.TranslatedTitleLoader;
+import com.init.kwave.video.repository.GenreCodeRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.RelatedVideoService;
+import com.init.kwave.video.service.VideoBatchLoader;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,7 +42,11 @@ class RecommendationServiceRankingTest {
     @Mock
     private VideoRepository videoRepository;
     @Mock
-    private GenreRepository genreRepository;
+    private VideoBatchLoader videoBatchLoader;
+    @Mock
+    private GenreCodeRepository genreCodeRepository;
+    @Mock
+    private TranslatedTitleLoader translatedTitleLoader;
     @Mock
     private SongRepository songRepository;
     @Mock
@@ -57,7 +63,6 @@ class RecommendationServiceRankingTest {
     void 조건이_없으면_빈_결과_대신_영상을_추천한다() {
         Video drama = video(1, "가 드라마", "8.5", 500);
         when(videoRepository.findAll()).thenReturn(List.of(drama));
-        when(genreRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
         when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
 
         List<RecommendationResponse> result = recommendationService.recommend(null, null, 12);
@@ -71,7 +76,6 @@ class RecommendationServiceRankingTest {
         Video popularLow = video(2, "나 작품", "7.0", 900);
         Video popularHigh = video(3, "다 작품", "8.8", 400);
         when(videoRepository.findAll()).thenReturn(List.of(fewVotes, popularLow, popularHigh));
-        when(genreRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
         when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
 
         List<RecommendationResponse> result = recommendationService.recommend(List.of("video"), null, 12);
@@ -84,14 +88,13 @@ class RecommendationServiceRankingTest {
         Video drama = video(1, "드라마", "8.0", 100);
         ContentRelation coStar = ContentRelation.builder().sourceContentId(1).targetContentId(2).relationType("CO_STAR").build();
         when(videoRepository.findAll()).thenReturn(List.of(drama));
-        when(genreRepository.findAllByContentIdIn(anyList())).thenReturn(List.of());
         when(contentRelationRepository.findAllByContentIdIn(anyList())).thenReturn(List.of(coStar));
 
         RecommendationResponse item = recommendationService.recommend(List.of("video"), null, 12).get(0);
 
         assertThat(item.tags()).doesNotContain("Co Star", "Ost Of");
         assertThat(item.reasons()).contains("Connected culture");
-        assertThat(recommendationService.availableTags(List.of("video"))).doesNotContain("Co Star", "Ost Of");
+        assertThat(recommendationService.availableTags(List.of("video"), null)).doesNotContain("Co Star", "Ost Of");
     }
 
     @Test
@@ -102,7 +105,7 @@ class RecommendationServiceRankingTest {
         when(videoRepository.existsById(1351)).thenReturn(true);
         when(relatedVideoService.getRelated(eq(1351), any(), any())).thenReturn(new PageImpl<>(List.of(related)));
 
-        RecommendationResponse item = recommendationService.recommend(null, null, 5, 1351).get(0);
+        RecommendationResponse item = recommendationService.recommend(null, null, 5, 1351, "en").get(0);
 
         assertThat(item.contentId()).isEqualTo(30);
         assertThat(item.contentType()).isEqualTo("movie");
@@ -114,7 +117,7 @@ class RecommendationServiceRankingTest {
     void 영상이_아닌_contentId_면_404_예외() {
         when(videoRepository.existsById(99999999)).thenReturn(false);
 
-        assertThatThrownBy(() -> recommendationService.recommend(null, null, 5, 99999999))
+        assertThatThrownBy(() -> recommendationService.recommend(null, null, 5, 99999999, "en"))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
