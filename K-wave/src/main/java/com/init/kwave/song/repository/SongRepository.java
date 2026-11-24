@@ -53,6 +53,19 @@ public interface SongRepository extends JpaRepository<Song, Integer>, JpaSpecifi
             """)
     List<SongCandidateRow> findAllCandidateRows();
 
+    // 카테고리 추천 후보용 곡 전체 (필요한 컬럼만, 곡 ID 순)
+    @Query("""
+            SELECT new com.init.kwave.song.repository.SongRecommendationRow(
+                s.songId, s.title, s.featuring, a.artistId, a.name, a.isGroup)
+            FROM Song s JOIN s.artist a
+            ORDER BY s.songId
+            """)
+    List<SongRecommendationRow> findAllRecommendationRows();
+
+    // 곡 ID 들로 곡을 가수·콘텐츠와 함께 조회한다 (추천 상위 결과 응답용)
+    @EntityGraph(attributePaths = {"artist", "content"})
+    List<Song> findBySongIdIn(Collection<Integer> songIds);
+
     // CSV music_id → content_id 짝 전체 (번역 적재용)
     @Query("SELECT s.externalMusicId AS externalMusicId, s.content.contentId AS contentId FROM Song s")
     List<MusicIdContentId> findAllMusicIdContentIds();
