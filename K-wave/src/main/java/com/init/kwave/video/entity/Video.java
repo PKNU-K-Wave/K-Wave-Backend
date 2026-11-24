@@ -41,6 +41,10 @@ public class Video {
     @Column(name = "director", length = 100)
     private String director;
 
+    // 감독 TMDB 인물 ID (감독 이름 번역을 찾는 키, 기본 CSV 감독_ID)
+    @Column(name = "director_tmdb_id")
+    private Long directorTmdbId;
+
     @Column(name = "poster_url", columnDefinition = "TEXT")
     private String posterUrl;
 
@@ -61,7 +65,7 @@ public class Video {
 
     @Builder
     private Video(Content content, String type, String title, String genre,
-                  LocalDate releaseDate, String director, String posterUrl,
+                  LocalDate releaseDate, String director, Long directorTmdbId, String posterUrl,
                   Integer voteCount, BigDecimal voteAverage,
                   Integer seasonCount, Integer totalEpisodes, String seasonInfo) {
         this.seasonCount = seasonCount;
@@ -71,8 +75,18 @@ public class Video {
         this.title = title;
         this.releaseDate = releaseDate;
         this.director = director;
+        this.directorTmdbId = directorTmdbId;
         this.posterUrl = posterUrl;
         this.voteCount = voteCount;
         this.voteAverage = voteAverage;
+    }
+
+    // 비어 있을 때만 감독 TMDB 인물 ID 를 채운다 (기존 영상 보정용). 채웠으면 true
+    public boolean fillDirectorTmdbId(Long tmdbPersonId) {
+        if (directorTmdbId != null || tmdbPersonId == null) {
+            return false;
+        }
+        this.directorTmdbId = tmdbPersonId;
+        return true;
     }
 }
