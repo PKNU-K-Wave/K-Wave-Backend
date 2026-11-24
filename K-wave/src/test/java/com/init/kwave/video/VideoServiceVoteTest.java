@@ -1,5 +1,7 @@
 package com.init.kwave.video;
 
+import com.init.kwave.video.service.CharacterNameLoader;
+import com.init.kwave.video.service.DirectorNameLoader;
 import com.init.kwave.video.service.ActorNameLoader;
 import com.init.kwave.content.entity.Content;
 import com.init.kwave.content.entity.ContentRelation;
@@ -40,6 +42,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,6 +95,20 @@ class VideoServiceVoteTest {
     private ActorNameLoader actorNameLoader;
 
 
+    @Mock
+
+
+    private DirectorNameLoader directorNameLoader;
+
+
+
+    @Mock
+
+
+    private CharacterNameLoader characterNameLoader;
+
+
+
     @InjectMocks
     private VideoService videoService;
 
@@ -115,6 +132,29 @@ class VideoServiceVoteTest {
         lenient().when(subcategory.getCode()).thenReturn("DRAMA");
         lenient().when(video.getVoteAverage()).thenReturn(new BigDecimal("8.825"));
         lenient().when(video.getVoteCount()).thenReturn(151);
+    }
+
+    @Test
+    void 상세_응답의_감독과_배역은_요청_언어이고_원문도_같이_보낸다() {
+        when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));
+        when(video.getDirector()).thenReturn("황동혁");
+        when(video.getDirectorTmdbId()).thenReturn(1234L);
+        when(directorNameLoader.names(List.of(1234L), "en")).thenReturn(Map.of(1234L, "Hwang Dong-hyuk"));
+        com.init.kwave.video.entity.Actor actor = com.init.kwave.video.entity.Actor.builder()
+                .tmdbPersonId(1L).name("이정재").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(actor, "actorId", 10);
+        when(actorRepository.findAllByContentId(VIDEO_ID)).thenReturn(List.of(actor));
+        when(videoActorRepository.findByContentId(VIDEO_ID)).thenReturn(List.of(
+                com.init.kwave.video.entity.VideoActor.builder().actorId(10).contentId(VIDEO_ID).characterName("성기훈").castOrder(1).build()));
+        when(characterNameLoader.names(org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.eq("en")))
+                .thenReturn(Map.of("성기훈", "Seong Gi-hun"));
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "en");
+
+        assertThat(response.director()).isEqualTo("Hwang Dong-hyuk");
+        assertThat(response.originalDirector()).isEqualTo("황동혁");
+        assertThat(response.actors().get(0).characterName()).isEqualTo("Seong Gi-hun");
+        assertThat(response.actors().get(0).originalCharacterName()).isEqualTo("성기훈");
     }
 
     @Test

@@ -58,7 +58,7 @@ class ActorNameLanguageTest {
         ActorRepository actorRepository = mock(ActorRepository.class);
         VideoActorRepository videoActorRepository = mock(VideoActorRepository.class);
         ActorService actorService = new ActorService(actorRepository, videoActorRepository, mock(VideoRepository.class),
-                mock(VideoBatchLoader.class), loader);
+                mock(VideoBatchLoader.class), loader, mock(com.init.kwave.video.service.CharacterNameLoader.class));
         Actor actor = Actor.builder().tmdbPersonId(1234L).name("서현진").build();
         ReflectionTestUtils.setField(actor, "actorId", 1);
         when(actorRepository.findById(1)).thenReturn(Optional.of(actor));

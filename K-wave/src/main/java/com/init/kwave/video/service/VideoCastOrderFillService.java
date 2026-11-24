@@ -21,7 +21,8 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-// 이미 적재된 DB 의 출연 행에 CSV 배우1~배우5 순서를 출연 순서로 채운다 (DB 를 비우지 않고 보정)
+// 이미 적재된 DB 의 출연 행에 CSV 배우1~배우5 순서를 출연 순서로 채운다 (DB 를 비우지 않고 보정).
+// 같은 CSV 의 감독_ID 로 비어 있는 영상의 감독 TMDB 인물 ID 도 채운다 (#116)
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -35,13 +36,13 @@ public class VideoCastOrderFillService {
 
     // 집계용 가변 카운터
     private static final class Counts {
-        private int totalRows, filled, unchanged, skippedNoVideo, skippedNoActor;
+        private int totalRows, filled, unchanged, skippedNoVideo, skippedNoActor, directorsFilled;
     }
 
     // CSV 를 읽어 순서가 비어 있는 출연 행만 채운다. 이미 순서가 있으면 건드리지 않아 여러 번 실행해도 안전하다
     @Transactional
     public CastOrderFillResult fillCastOrder(Path csvPath) {
-        Map<Long, Integer> contentIdByTmdbId = loadContentIdByTmdbId();
+        Map<Long, Video> videoByTmdbId = loadVideoByTmdbId();
         Map<Long, Integer> actorIdByTmdbId = loadActorIdByTmdbId();
         Counts counts = new Counts();
 
@@ -51,7 +52,7 @@ public class VideoCastOrderFillService {
                 Map<String, String> row;
                 while ((row = csvReader.readMap()) != null) {
                     counts.totalRows++;
-                    fillRow(row, contentIdByTmdbId, actorIdByTmdbId, counts);
+                    fillRow(row, videoByTmdbId, actorIdByTmdbId, counts);
                 }
             }
         } catch (IOException | CsvValidationException e) {
@@ -59,18 +60,22 @@ public class VideoCastOrderFillService {
         }
 
         CastOrderFillResult result = new CastOrderFillResult(counts.totalRows, counts.filled,
-                counts.unchanged, counts.skippedNoVideo, counts.skippedNoActor);
+                counts.unchanged, counts.skippedNoVideo, counts.skippedNoActor, counts.directorsFilled);
         log.info("출연 순서 보정 완료: {}", result);
         return result;
     }
 
     // 한 행(작품)의 배우1~배우5 에 순서 1~5 를 채운다
-    private void fillRow(Map<String, String> row, Map<Long, Integer> contentIdByTmdbId,
+    private void fillRow(Map<String, String> row, Map<Long, Video> videoByTmdbId,
                          Map<Long, Integer> actorIdByTmdbId, Counts counts) {
-        Integer contentId = contentIdByTmdbId.get(parseId(row.get("ID")));
-        if (contentId == null) {
+        Video video = videoByTmdbId.get(parseId(row.get("ID")));
+        if (video == null) {
             counts.skippedNoVideo++;
             return;
+        }
+        Integer contentId = video.getContentId();
+        if (video.fillDirectorTmdbId(parseId(row.get("감독_ID")))) {
+            counts.directorsFilled++;
         }
         for (int order = 1; order <= MAX_CAST; order++) {
             if (isBlank(row.get("배우" + order + "_이름"))) {
@@ -87,12 +92,12 @@ public class VideoCastOrderFillService {
         }
     }
 
-    private Map<Long, Integer> loadContentIdByTmdbId() {
-        Map<Long, Integer> map = new HashMap<>();
+    private Map<Long, Video> loadVideoByTmdbId() {
+        Map<Long, Video> map = new HashMap<>();
         for (Video video : videoRepository.findAll()) {
             Long tmdbId = video.getContent().getTmdbId();
             if (tmdbId != null) {
-                map.put(tmdbId, video.getContentId());
+                map.put(tmdbId, video);
             }
         }
         return map;

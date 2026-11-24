@@ -30,6 +30,7 @@ public class ActorService {
     private final VideoRepository videoRepository;
     private final VideoBatchLoader videoBatchLoader;
     private final ActorNameLoader actorNameLoader;
+    private final CharacterNameLoader characterNameLoader;
 
     // 배우 프로필과 출연작 수를 조회한다. 이름은 요청 언어(없으면 원문)
     public ActorProfileResponse getActorProfile(Integer actorId, String language) {
@@ -64,9 +65,10 @@ public class ActorService {
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
         Map<Integer, List<String>> genreCodeMap = videoBatchLoader.genreCodes(contentIds);
+        Map<String, String> characterNames = characterNameLoader.names(characterMap.values(), language);
 
         return videoRepository.findByContentIdIn(contentIds).stream()
-                .map(video -> toFilmographyItem(video, characterMap, translationMap, genreMap, genreCodeMap))
+                .map(video -> toFilmographyItem(video, characterMap, characterNames, translationMap, genreMap, genreCodeMap))
                 .sorted(Comparator.comparing(
                         FilmographyItemResponse::releaseDate,
                         Comparator.nullsLast(Comparator.reverseOrder())))
@@ -76,11 +78,13 @@ public class ActorService {
     private FilmographyItemResponse toFilmographyItem(
             Video video,
             Map<Integer, String> characterMap,
+            Map<String, String> characterNames,
             Map<Integer, ContentTranslation> translationMap,
             Map<Integer, List<String>> genreMap,
             Map<Integer, List<String>> genreCodeMap) {
         Integer contentId = video.getContentId();
         ContentTranslation translation = translationMap.get(contentId);
+        String character = characterMap.get(contentId);
 
         return new FilmographyItemResponse(
                 contentId,
@@ -89,7 +93,8 @@ public class ActorService {
                 ImageUrls.posterThumb(video.getPosterUrl()),
                 video.getReleaseDate(),
                 video.getContent().getSubcategory().getCode(),
-                characterMap.get(contentId),
+                character == null ? null : characterNames.getOrDefault(character, character),
+                character,
                 video.getVoteAverage(),
                 video.getVoteCount(),
                 genreMap.getOrDefault(contentId, List.of()),
