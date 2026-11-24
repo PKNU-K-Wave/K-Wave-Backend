@@ -6,10 +6,12 @@ import com.init.kwave.video.dto.BackgroundImportResult;
 import com.init.kwave.video.dto.CastOrderFillResult;
 import com.init.kwave.video.dto.FamousLineImportResult;
 import com.init.kwave.video.dto.FamousLineTranslationImportResult;
+import com.init.kwave.video.dto.NameTranslationImportResult;
 import com.init.kwave.video.dto.TranslationImportResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.service.ActorTranslationCsvImportService;
+import com.init.kwave.video.service.CrewNameTranslationCsvImportService;
 import com.init.kwave.video.service.FamousLineCsvImportService;
 import com.init.kwave.video.service.FamousLineTranslationCsvImportService;
 import com.init.kwave.video.service.VideoBackgroundCsvImportService;
@@ -39,6 +41,7 @@ public class VideoCsvImportController {
     private final FamousLineCsvImportService famousLineCsvImportService;
     private final FamousLineTranslationCsvImportService famousLineTranslationCsvImportService;
     private final ActorTranslationCsvImportService actorTranslationCsvImportService;
+    private final CrewNameTranslationCsvImportService crewNameTranslationCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -93,6 +96,22 @@ public class VideoCsvImportController {
     ) {
         ActorTranslationImportResult result = actorTranslationCsvImportService.importTranslationCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result));
+    }
+
+    // 감독 이름 번역 CSV(k_director_name_translation.csv, en/zh/ja). 감독은 video.director_tmdb_id 로 이어진다
+    @PostMapping("/director-translations")
+    public ResponseEntity<ApiResponse<NameTranslationImportResult>> importDirectorTranslationCsv(
+            @RequestParam String path
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(crewNameTranslationCsvImportService.importDirectorCsv(Path.of(path))));
+    }
+
+    // 배역 이름 영문 표기 CSV(k_character_name_translation.csv). en·ja·zh 화면 모두 이 표기를 쓴다
+    @PostMapping("/character-translations")
+    public ResponseEntity<ApiResponse<NameTranslationImportResult>> importCharacterTranslationCsv(
+            @RequestParam String path
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(crewNameTranslationCsvImportService.importCharacterCsv(Path.of(path))));
     }
 
     @PostMapping("/translations")

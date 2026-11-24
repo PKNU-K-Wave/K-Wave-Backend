@@ -6,6 +6,8 @@ public record CastOrderFillResult(
         int filled,
         int unchanged,
         int skippedNoVideo,
-        int skippedNoActor
+        int skippedNoActor,
+        // 비어 있던 영상의 감독 TMDB 인물 ID 를 채운 수 (#116)
+        int directorsFilled
 ) {
 }

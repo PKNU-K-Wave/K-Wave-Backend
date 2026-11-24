@@ -166,6 +166,7 @@ public class VideoCsvImportService {
                             .title(required(row, "제목"))
                             .releaseDate(parseDate(row.get("개봉_방영일")))
                             .director(emptyToNull(row.get("감독_이름")))
+                            .directorTmdbId(parseOptionalLong(row.get("감독_ID")))
                             .posterUrl(emptyToNull(row.get("포스터")))
                             .voteCount(parseInteger(emptyToNull(row.get("투표수"))))
                             .voteAverage(parseBigDecimal(emptyToNull(row.get("점수"))))
@@ -315,6 +316,15 @@ public class VideoCsvImportService {
 
     private static Long parseLong(String value) {
         return Long.valueOf(value);
+    }
+
+    // 숫자가 아니거나 비어 있으면 null
+    private static Long parseOptionalLong(String value) {
+        String trimmed = emptyToNull(value);
+        if (trimmed == null || !trimmed.trim().chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        return Long.valueOf(trimmed.trim());
     }
 
     private static Integer parseInteger(String value) {

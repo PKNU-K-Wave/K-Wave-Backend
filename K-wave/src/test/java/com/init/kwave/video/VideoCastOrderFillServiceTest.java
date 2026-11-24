@@ -68,7 +68,7 @@ class VideoCastOrderFillServiceTest {
 
         verify(videoActorRepository).fillCastOrder(10, 1351, 1);
         verify(videoActorRepository).fillCastOrder(20, 1351, 2);
-        assertThat(result).isEqualTo(new CastOrderFillResult(1, 2, 0, 0, 0));
+        assertThat(result).isEqualTo(new CastOrderFillResult(1, 2, 0, 0, 0, 0));
     }
 
     @Test
@@ -77,7 +77,7 @@ class VideoCastOrderFillServiceTest {
 
         CastOrderFillResult result = service.fillCastOrder(csv("93405,오징어 게임,이정재,1,,,,,,,,\n"));
 
-        assertThat(result).isEqualTo(new CastOrderFillResult(1, 0, 1, 0, 0));
+        assertThat(result).isEqualTo(new CastOrderFillResult(1, 0, 1, 0, 0, 0));
     }
 
     @Test
@@ -85,7 +85,7 @@ class VideoCastOrderFillServiceTest {
         CastOrderFillResult result = service.fillCastOrder(csv(
                 "11111,없는작품,누군가,1,,,,,,,,\n" + "93405,오징어 게임,모르는배우,999,,,,,,,,\n"));
 
-        assertThat(result).isEqualTo(new CastOrderFillResult(2, 0, 0, 1, 1));
+        assertThat(result).isEqualTo(new CastOrderFillResult(2, 0, 0, 1, 1, 0));
     }
 
     private Actor actor(int actorId, long tmdbPersonId) {
