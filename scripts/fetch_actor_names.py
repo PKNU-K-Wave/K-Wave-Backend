@@ -1,9 +1,11 @@
-"""TMDB 에서 배우 이름의 en/zh/ja 표기를 받아 배우 이름 번역 CSV 로 저장한다 (#114).
+"""TMDB 에서 배우·감독 이름의 en/zh/ja 표기를 받아 이름 번역 CSV 로 저장한다 (배우 #114, 감독 #116).
 
 사용법:
-    python scripts/fetch_actor_names.py <k_video_base.csv> <출력 CSV>
+    python scripts/fetch_actor_names.py <k_video_base.csv> <출력 CSV> [--director]
 예시:
     python scripts/fetch_actor_names.py ../K-Wave-Data/K-Video/k_video_base.csv ../K-Wave-Data/K-Video/k_actor_name_translation.csv
+    python scripts/fetch_actor_names.py ../K-Wave-Data/K-Video/k_video_base.csv ../K-Wave-Data/K-Video/k_director_name_translation.csv --director
+    (--director 를 주면 배우1~N 대신 감독_ID·감독_이름 열을 읽는다. 출력 형식과 언어 규칙은 같다)
 
 준비:
     - TMDB "API Read Access Token" 을 환경변수 TMDB_READ_TOKEN 에 넣는다. 토큰을 코드나 git 에 넣지 않는다.
@@ -41,7 +43,9 @@ TO_SIMPLIFIED = opencc.OpenCC("t2s")
 
 
 def main():
-    if len(sys.argv) != 3:
+    args = [arg for arg in sys.argv[1:] if arg != "--director"]
+    director = "--director" in sys.argv[1:]
+    if len(args) != 2:
         print(__doc__, file=sys.stderr)
         sys.exit(1)
     token = os.environ.get("TMDB_READ_TOKEN", "").strip()
@@ -49,10 +53,10 @@ def main():
         print("환경변수 TMDB_READ_TOKEN 이 비어 있습니다.", file=sys.stderr)
         sys.exit(1)
 
-    actors = read_actors(sys.argv[1])
-    rows, failures, no_english = collect_rows(actors, token)
-    write_rows(sys.argv[2], rows)
-    print_summary(len(actors), rows, failures, no_english)
+    people = read_directors(args[0]) if director else read_actors(args[0])
+    rows, failures, no_english = collect_rows(people, token)
+    write_rows(args[1], rows)
+    print_summary(len(people), rows, failures, no_english, "감독" if director else "배우")
 
 
 # 기본 CSV 의 배우1~N 열에서 (TMDB 인물 ID, 한국어 이름) 을 중복 없이 모은다 (처음 나온 이름 기준)
@@ -66,6 +70,18 @@ def read_actors(path):
                 if person_id.isdigit() and name and person_id not in actors:
                     actors[person_id] = name
     return sorted(actors.items(), key=lambda item: int(item[0]))
+
+
+# 기본 CSV 의 감독_ID·감독_이름 열에서 (TMDB 인물 ID, 한국어 이름) 을 중복 없이 모은다 (처음 나온 이름 기준)
+def read_directors(path):
+    directors = {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            person_id = (row.get("감독_ID") or "").strip()
+            name = (row.get("감독_이름") or "").strip()
+            if person_id.isdigit() and name and person_id not in directors:
+                directors[person_id] = name
+    return sorted(directors.items(), key=lambda item: int(item[0]))
 
 
 def collect_rows(actors, token):
@@ -152,8 +168,8 @@ def write_rows(path, rows):
         writer.writerows(rows)
 
 
-def print_summary(actor_count, rows, failures, no_english):
-    print(f"배우 {actor_count}명 → 번역 행 {len(rows)}개", file=sys.stderr)
+def print_summary(actor_count, rows, failures, no_english, role="배우"):
+    print(f"{role} {actor_count}명 → 번역 행 {len(rows)}개", file=sys.stderr)
     for language in ("en", "zh", "ja"):
         sources = {}
         for row in rows:
@@ -161,10 +177,10 @@ def print_summary(actor_count, rows, failures, no_english):
                 sources[row[4]] = sources.get(row[4], 0) + 1
         print(f"  {language}: {dict(sorted(sources.items(), key=lambda kv: -kv[1]))}", file=sys.stderr)
     if no_english:
-        print(f"영어 이름이 없어 뺀 배우 {len(no_english)}명: {', '.join(no_english[:20])}"
+        print(f"영어 이름이 없어 뺀 {role} {len(no_english)}명: {', '.join(no_english[:20])}"
               + (" ..." if len(no_english) > 20 else ""), file=sys.stderr)
     if failures:
-        print(f"TMDB 에서 찾지 못한 배우 {len(failures)}명: {', '.join(failures[:20])}"
+        print(f"TMDB 에서 찾지 못한 {role} {len(failures)}명: {', '.join(failures[:20])}"
               + (" ..." if len(failures) > 20 else ""), file=sys.stderr)
 
 
