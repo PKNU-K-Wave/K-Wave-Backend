@@ -1,27 +1,33 @@
 package com.init.kwave.recommendation.service;
 
 import com.init.kwave.artist.entity.Artist;
-import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.artist.repository.ArtistRepository;
+import com.init.kwave.common.util.ImageUrls;
+import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.content.entity.ContentRelation;
 import com.init.kwave.content.repository.ContentRelationRepository;
+import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.SharedActorResponse;
+import com.init.kwave.video.entity.GenreCode;
 import com.init.kwave.video.entity.Video;
-import com.init.kwave.video.repository.GenreRepository;
+import com.init.kwave.video.repository.GenreCodeRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.RelatedVideoService;
+import com.init.kwave.video.service.VideoBatchLoader;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,8 +35,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+// 카테고리·취향 태그로 영상·곡·아티스트를 추천한다.
+// 점수와 정렬은 원본 데이터로 하고, 상위 limit 개만 요청 언어 응답으로 만든다 (곡 1만여 건을 매번 번역 조회하지 않게)
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -40,81 +50,77 @@ public class RecommendationService {
     private static final String DEFAULT_LANGUAGE = "en";
     // 점수가 같으면 투표가 충분한 작품 → 평점 → 제목 순 (투표 몇 표로 평점이 튀는 작품이 위로 오지 않게)
     private static final int VOTE_FLOOR = 30;
-    private static final Comparator<RecommendationResponse> RANKING =
-            Comparator.comparingInt(RecommendationResponse::score).reversed()
-                    .thenComparing(r -> r.voteCount() != null && r.voteCount() >= VOTE_FLOOR, Comparator.reverseOrder())
-                    .thenComparing(RecommendationResponse::voteAverage, Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(RecommendationResponse::title, String.CASE_INSENSITIVE_ORDER);
+    private static final Comparator<Candidate> RANKING =
+            Comparator.comparingInt(Candidate::score).reversed()
+                    .thenComparing(c -> c.voteCount() != null && c.voteCount() >= VOTE_FLOOR, Comparator.reverseOrder())
+                    .thenComparing(Candidate::voteAverage, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Candidate::title, String.CASE_INSENSITIVE_ORDER);
 
     private final VideoRepository videoRepository;
-    private final GenreRepository genreRepository;
     private final SongRepository songRepository;
     private final ArtistRepository artistRepository;
     private final ContentRelationRepository contentRelationRepository;
     private final RelatedVideoService relatedVideoService;
+    private final VideoBatchLoader videoBatchLoader;
+    private final GenreCodeRepository genreCodeRepository;
+    private final TranslatedTitleLoader translatedTitleLoader;
 
-    public List<RecommendationResponse> recommend(
-            List<String> categories,
-            List<String> preferredTags,
-            int requestedLimit
-    ) {
-        return recommend(categories, preferredTags, requestedLimit, null);
+    public List<RecommendationResponse> recommend(List<String> categories, List<String> preferredTags, int requestedLimit) {
+        return recommend(categories, preferredTags, requestedLimit, null, DEFAULT_LANGUAGE);
     }
 
-    // contentId 를 주면 그 영상과 같은 배우가 나온 작품을, 아무 조건도 없으면 영상 인기작을 추천한다
+    // contentId 를 주면 그 영상과 같은 배우가 나온 작품을, 아무 조건도 없으면 영상 인기작을 추천한다.
+    // 제목·장르·설명·추천 이유는 language 로 (번역이 없으면 원문)
     public List<RecommendationResponse> recommend(
             List<String> categories,
             List<String> preferredTags,
             int requestedLimit,
-            Integer contentId
+            Integer contentId,
+            String language
     ) {
+        String lang = language == null || language.isBlank() ? DEFAULT_LANGUAGE : language;
         int limit = Math.max(1, Math.min(requestedLimit, MAX_LIMIT));
         if (contentId != null) {
-            return relatedRecommendations(contentId, limit);
+            return relatedRecommendations(contentId, limit, lang);
         }
         Set<String> normalizedCategories = normalizeValues(categories);
-        List<String> tags = splitValues(preferredTags);
+        List<PreferredTag> tags = preferredTags(splitValues(preferredTags));
         if (normalizedCategories.isEmpty() && tags.isEmpty()) {
             normalizedCategories = Set.of("video");
         }
 
         boolean includeAllForTagSearch = normalizedCategories.isEmpty();
-        List<RecommendationResponse> candidates = new ArrayList<>();
-
+        List<Candidate> candidates = new ArrayList<>();
         if (includeAllForTagSearch || includesVideo(normalizedCategories)) {
-            candidates.addAll(videoRecommendations(normalizedCategories, tags));
+            candidates.addAll(videoCandidates(normalizedCategories, tags));
         }
         if (includeAllForTagSearch || includesSongs(normalizedCategories)) {
-            candidates.addAll(songRecommendations(tags));
+            candidates.addAll(songCandidates(tags));
         }
         if (includeAllForTagSearch || includesArtists(normalizedCategories)) {
-            candidates.addAll(artistRecommendations(tags));
+            candidates.addAll(artistCandidates(tags));
         }
 
-        return candidates.stream()
+        List<Candidate> top = candidates.stream()
                 .filter(candidate -> candidate.score() > 0)
-                .filter(candidate -> tags.isEmpty() || candidate.tags().stream()
-                        .anyMatch(tag -> normalizeValues(tags).contains(normalize(tag))))
+                .filter(candidate -> tags.isEmpty() || candidate.scoring().tagMatched())
                 .sorted(RANKING)
                 .limit(limit)
                 .toList();
+        return toResponses(top, lang);
     }
 
     // 영상과 같은 배우가 나온 작품을 관련도 순으로 추천한다. 영상이 아니면 404
-    private List<RecommendationResponse> relatedRecommendations(Integer contentId, int limit) {
+    private List<RecommendationResponse> relatedRecommendations(Integer contentId, int limit, String language) {
         if (!videoRepository.existsById(contentId)) {
             throw new EntityNotFoundException("Video not found: " + contentId);
         }
-        List<RelatedContentResponse> related = relatedVideoService
-                .getRelated(contentId, DEFAULT_LANGUAGE, PageRequest.of(0, limit)).getContent();
-        List<RecommendationResponse> result = new ArrayList<>();
-        for (RelatedContentResponse item : related) {
-            result.add(toRelatedRecommendation(item));
-        }
-        return result;
+        return relatedVideoService.getRelated(contentId, language, PageRequest.of(0, limit)).getContent().stream()
+                .map(item -> toRelatedRecommendation(item, language))
+                .toList();
     }
 
-    private RecommendationResponse toRelatedRecommendation(RelatedContentResponse item) {
+    private RecommendationResponse toRelatedRecommendation(RelatedContentResponse item, String language) {
         List<String> actorNames = item.sharedActors().stream().map(SharedActorResponse::name).toList();
         return new RecommendationResponse(
                 "video-" + item.contentId(),
@@ -122,11 +128,11 @@ public class RecommendationService {
                 item.contentId(),
                 item.contentId(),
                 item.title(),
-                toDisplayLabel(item.type()),
+                RecommendationTexts.videoType(item.type(), language),
                 item.posterUrl(),
                 item.posterThumbUrl(),
-                List.of("K-Video", toDisplayLabel(item.type())),
-                "Shares actors: " + String.join(", ", actorNames),
+                List.of("K-Video", RecommendationTexts.titleCase(item.type())),
+                RecommendationTexts.sharedActors(String.join(", ", actorNames), language),
                 7 + actorNames.size() * 4,
                 actorNames.stream().limit(3).toList(),
                 null,
@@ -134,231 +140,272 @@ public class RecommendationService {
         );
     }
 
-    public List<String> availableTags(List<String> categories) {
+    // 취향 태그 선택지: 영상은 장르 이름, 곡·아티스트는 Group/Solo. 카테고리 자체를 나타내는 고정 태그(K-Video, Drama 등)는 넣지 않는다.
+    // language 가 없으면 원본 장르 이름 그대로 (프론트에 저장된 취향 태그 호환), 있으면 요청 언어 장르 이름
+    // (영어 장르 Drama 가 종류 태그 Drama 와 이름이 같아도 빠지지 않게 이름으로 거르지 않는다)
+    public List<String> availableTags(List<String> categories, String language) {
         Set<String> selected = normalizeValues(categories);
-        List<RecommendationResponse> candidates = new ArrayList<>();
-        if (includesVideo(selected)) candidates.addAll(videoRecommendations(selected, List.of()));
-        if (includesSongs(selected)) candidates.addAll(songRecommendations(List.of()));
-        if (includesArtists(selected)) candidates.addAll(artistRecommendations(List.of()));
-        Set<String> excluded = Set.of("kvideo", "kpop", "movie", "drama", "song", "idol");
-        return candidates.stream().flatMap(item -> item.tags().stream())
-                .filter(tag -> !normalize(tag).isBlank() && !excluded.contains(normalize(tag)))
-                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-    }
-
-    private List<RecommendationResponse> videoRecommendations(
-            Set<String> categories,
-            List<String> preferredTags
-    ) {
-        List<Video> videos = videoRepository.findAll().stream()
-                .filter(video -> matchesRequestedVideoType(video, categories))
-                .toList();
-        List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
-        Map<Integer, List<String>> genreMap = loadGenreNames(contentIds);
-        Map<Integer, List<ContentRelation>> relationMap = loadRelationsByContent(contentIds);
-
-        return videos.stream()
-                .map(video -> toVideoRecommendation(video, preferredTags, genreMap, relationMap))
-                .toList();
-    }
-
-    private RecommendationResponse toVideoRecommendation(
-            Video video,
-            List<String> preferredTags,
-            Map<Integer, List<String>> genreMap,
-            Map<Integer, List<ContentRelation>> relationMap
-    ) {
-        Integer contentId = video.getContentId();
-        String type = video.getContent().getSubcategory().getCode();
-        List<ContentRelation> relations = relationMap.getOrDefault(contentId, List.of());
-        List<String> candidateTags = new ArrayList<>();
-        candidateTags.add("K-Video");
-        candidateTags.add(toDisplayLabel(type));
-        candidateTags.addAll(genreMap.getOrDefault(contentId, List.of()));
-
-        Scoring scoring = score(
-                candidateTags,
-                video.getTitle() + " " + nullToEmpty(video.getDirector()),
-                preferredTags,
-                "K-Video",
-                !relations.isEmpty()
-        );
-
-        String contentType = type.toLowerCase(Locale.ROOT);
-        String subtitle = toDisplayLabel(type);
-        if (video.getReleaseDate() != null) {
-            subtitle += " | " + video.getReleaseDate().getYear();
+        String genreLanguage = language == null || language.isBlank() ? SupportedLanguage.KOREAN : language;
+        List<String> tags = new ArrayList<>();
+        if (includesVideo(selected)) {
+            List<Integer> contentIds = videos(selected).stream().map(Video::getContentId).toList();
+            videoBatchLoader.genres(contentIds, genreLanguage).values().forEach(tags::addAll);
         }
+        if (includesSongs(selected) || includesArtists(selected)) {
+            Set<Integer> artistIds = includesArtists(selected) ? null : new HashSet<>(songRepository.findDistinctArtistIds());
+            artistRepository.findAll().stream()
+                    .filter(artist -> artistIds == null || artistIds.contains(artist.getArtistId()))
+                    .forEach(artist -> tags.add(groupTag(artist)));
+        }
+        return tags.stream()
+                .filter(tag -> !normalize(tag).isBlank())
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+    }
 
+    private List<Candidate> videoCandidates(Set<String> categories, List<PreferredTag> preferredTags) {
+        List<Video> videos = videos(categories);
+        List<Integer> contentIds = videos.stream().map(Video::getContentId).toList();
+        // 매칭은 원본 장르 이름과 공통 장르 코드로 한다 (요청 언어 이름은 상위 결과에만 붙인다)
+        Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, SupportedLanguage.KOREAN);
+        Map<Integer, List<String>> codeMap = videoBatchLoader.genreCodes(contentIds);
+        Set<Integer> connected = connectedContentIds(contentIds);
+
+        return videos.stream().map(video -> {
+            Integer contentId = video.getContentId();
+            List<String> tags = new ArrayList<>(List.of("K-Video", RecommendationTexts.titleCase(typeOf(video))));
+            tags.addAll(genreMap.getOrDefault(contentId, List.of()));
+            Scoring scoring = score(tags, codeMap.getOrDefault(contentId, List.of()),
+                    video.getTitle() + " " + nullToEmpty(video.getDirector()), preferredTags, "K-Video",
+                    connected.contains(contentId));
+            return Candidate.ofVideo(video, scoring);
+        }).toList();
+    }
+
+    private List<Candidate> songCandidates(List<PreferredTag> preferredTags) {
+        // 곡은 모두 아티스트와 이어져 있어 연관 콘텐츠로 본다 (기존 점수 기준 유지)
+        return songRepository.findAll().stream().map(song -> {
+            Artist artist = song.getArtist();
+            Scoring scoring = score(List.of("K-POP", "Song", groupTag(artist)), List.of(),
+                    song.getTitle() + " " + artist.getName() + " " + nullToEmpty(song.getFeaturing()),
+                    preferredTags, "K-POP", true);
+            return Candidate.ofSong(song, scoring);
+        }).toList();
+    }
+
+    private List<Candidate> artistCandidates(List<PreferredTag> preferredTags) {
+        Set<Integer> artistIdsWithSongs = new HashSet<>(songRepository.findDistinctArtistIds());
+        return artistRepository.findAll().stream().map(artist -> {
+            Scoring scoring = score(List.of("K-POP", "Idol", groupTag(artist)), List.of(),
+                    artist.getName() + " " + nullToEmpty(artist.getFandomName()), preferredTags, "K-POP",
+                    artistIdsWithSongs.contains(artist.getArtistId()));
+            return Candidate.ofArtist(artist, scoring);
+        }).toList();
+    }
+
+    // 취향 태그가 후보 태그와 같거나(대소문자·기호 무시) 같은 공통 장르 코드를 가리키면 +4, 제목 등에 들어 있으면 +1
+    private Scoring score(List<String> candidateTags, List<String> genreCodes, String searchableText,
+                          List<PreferredTag> preferredTags, String categoryReason, boolean connected) {
+        int score = 7;
+        List<Reason> reasons = new ArrayList<>();
+        reasons.add(Reason.text(categoryReason));
+        boolean tagMatched = false;
+
+        Set<String> normalizedCandidateTags = normalizeValues(candidateTags);
+        String normalizedText = normalize(searchableText + " " + String.join(" ", candidateTags));
+        for (PreferredTag tag : preferredTags) {
+            List<String> matchedCodes = tag.genreCodes().stream().filter(genreCodes::contains).toList();
+            if (normalizedCandidateTags.contains(tag.key()) || !matchedCodes.isEmpty()) {
+                score += 4;
+                tagMatched = true;
+                reasons.add(new Reason(tag.text(), matchedCodes.isEmpty() ? null : matchedCodes.get(0), false));
+            } else if (normalizedText.contains(tag.key())) {
+                score += 1;
+                reasons.add(Reason.text(tag.text()));
+            }
+        }
+        if (connected) {
+            score += 2;
+            reasons.add(Reason.CONNECTED);
+        }
+        return new Scoring(score, reasons, tagMatched);
+    }
+
+    // 상위 후보만 요청 언어 응답으로 만든다 (제목 번역·장르 이름을 한 번에 조회)
+    private List<RecommendationResponse> toResponses(List<Candidate> top, String language) {
+        if (top.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> titleIds = new ArrayList<>();
+        List<Integer> videoIds = new ArrayList<>();
+        for (Candidate candidate : top) {
+            if (candidate.video() != null) {
+                videoIds.add(candidate.video().getContentId());
+                titleIds.add(candidate.video().getContentId());
+            } else if (candidate.song() != null) {
+                titleIds.add(candidate.song().getContent().getContentId());
+                titleIds.add(candidate.song().getArtist().getContent().getContentId());
+            } else {
+                titleIds.add(candidate.artist().getContent().getContentId());
+            }
+        }
+        Map<Integer, String> titles = translatedTitleLoader.titles(titleIds, language);
+        Map<Integer, List<String>> genres = videoBatchLoader.genres(videoIds, language);
+        Map<String, String> genreNames = genreNames(top, language);
+
+        return top.stream().map(candidate -> {
+            List<String> reasons = candidate.scoring().reasons().stream()
+                    .map(reason -> reason.display(language, genreNames))
+                    .distinct()
+                    .limit(3)
+                    .toList();
+            if (candidate.video() != null) {
+                return videoResponse(candidate, titles, genres, reasons, language);
+            }
+            if (candidate.song() != null) {
+                return songResponse(candidate, titles, reasons, language);
+            }
+            return artistResponse(candidate, titles, reasons, language);
+        }).toList();
+    }
+
+    private RecommendationResponse videoResponse(Candidate candidate, Map<Integer, String> titles,
+                                                 Map<Integer, List<String>> genres, List<String> reasons, String language) {
+        Video video = candidate.video();
+        Integer contentId = video.getContentId();
+        String type = typeOf(video);
+        String title = titles.getOrDefault(contentId, video.getTitle());
+        String subtitle = RecommendationTexts.videoType(type, language)
+                + (video.getReleaseDate() == null ? "" : " | " + video.getReleaseDate().getYear());
+        List<String> tags = new ArrayList<>(List.of("K-Video", RecommendationTexts.titleCase(type)));
+        tags.addAll(genres.getOrDefault(contentId, List.of()));
         return new RecommendationResponse(
                 "video-" + contentId,
-                contentType,
+                type.toLowerCase(Locale.ROOT),
                 contentId,
                 contentId,
-                video.getTitle(),
+                title,
                 subtitle,
                 video.getPosterUrl(),
                 ImageUrls.posterThumb(video.getPosterUrl()),
-                distinct(candidateTags),
-                video.getTitle() + " is selected from the K-Video catalog based on your preferences.",
-                scoring.score(),
-                scoring.reasons(),
+                distinct(tags),
+                RecommendationTexts.videoDescription(title, language),
+                candidate.score(),
+                reasons,
                 video.getVoteAverage(),
                 video.getVoteCount()
         );
     }
 
-    private List<RecommendationResponse> songRecommendations(List<String> preferredTags) {
-        List<Song> songs = songRepository.findAll();
-        List<Integer> contentIds = songs.stream()
-                .map(song -> song.getContent().getContentId())
-                .toList();
-        Map<Integer, List<ContentRelation>> relationMap = loadRelationsByContent(contentIds);
-
-        return songs.stream()
-                .map(song -> toSongRecommendation(song, preferredTags, relationMap))
-                .toList();
-    }
-
-    private RecommendationResponse toSongRecommendation(
-            Song song,
-            List<String> preferredTags,
-            Map<Integer, List<ContentRelation>> relationMap
-    ) {
+    private RecommendationResponse songResponse(Candidate candidate, Map<Integer, String> titles,
+                                                List<String> reasons, String language) {
+        Song song = candidate.song();
         Artist artist = song.getArtist();
         Integer contentId = song.getContent().getContentId();
-        List<ContentRelation> relations = relationMap.getOrDefault(contentId, List.of());
-        List<String> candidateTags = new ArrayList<>(List.of(
-                "K-POP",
-                "Song",
-                Boolean.TRUE.equals(artist.getIsGroup()) ? "Group" : "Solo"
-        ));
-
-        Scoring scoring = score(
-                candidateTags,
-                song.getTitle() + " " + artist.getName() + " " + nullToEmpty(song.getFeaturing()),
-                preferredTags,
-                "K-POP",
-                true
-        );
-
+        String title = titles.getOrDefault(contentId, song.getTitle());
+        String artistName = titles.getOrDefault(artist.getContent().getContentId(), artist.getName());
         return new RecommendationResponse(
                 "song-" + song.getSongId(),
                 "song",
                 song.getSongId(),
                 contentId,
-                song.getTitle(),
-                artist.getName(),
+                title,
+                artistName,
                 song.getAlbumImgUrl(),
                 ImageUrls.posterThumb(song.getAlbumImgUrl()),
-                distinct(candidateTags),
-                song.getTitle() + " connects you with " + artist.getName() + " and the K-POP catalog.",
-                scoring.score(),
-                scoring.reasons(),
+                List.of("K-POP", "Song", groupTag(artist)),
+                RecommendationTexts.songDescription(title, artistName, language),
+                candidate.score(),
+                reasons,
                 null,
                 null
         );
     }
 
-    private List<RecommendationResponse> artistRecommendations(List<String> preferredTags) {
-        Set<Integer> artistIdsWithSongs = new HashSet<>(songRepository.findDistinctArtistIds());
-        return artistRepository.findAll().stream()
-                .map(artist -> toArtistRecommendation(artist, preferredTags, artistIdsWithSongs))
-                .toList();
-    }
-
-    private RecommendationResponse toArtistRecommendation(
-            Artist artist,
-            List<String> preferredTags,
-            Set<Integer> artistIdsWithSongs
-    ) {
-        boolean isGroup = Boolean.TRUE.equals(artist.getIsGroup());
-        boolean hasSongs = artistIdsWithSongs.contains(artist.getArtistId());
-        List<String> candidateTags = new ArrayList<>(List.of(
-                "K-POP",
-                "Idol",
-                isGroup ? "Group" : "Solo"
-        ));
-
-        Scoring scoring = score(
-                candidateTags,
-                artist.getName() + " " + nullToEmpty(artist.getFandomName()),
-                preferredTags,
-                "K-POP",
-                hasSongs
-        );
-
+    private RecommendationResponse artistResponse(Candidate candidate, Map<Integer, String> titles,
+                                                  List<String> reasons, String language) {
+        Artist artist = candidate.artist();
+        String name = titles.getOrDefault(artist.getContent().getContentId(), artist.getName());
         return new RecommendationResponse(
                 "artist-" + artist.getArtistId(),
                 "idol",
                 artist.getArtistId(),
                 artist.getContent().getContentId(),
-                artist.getName(),
-                isGroup ? "K-POP group" : "K-POP artist",
+                name,
+                RecommendationTexts.artistKind(Boolean.TRUE.equals(artist.getIsGroup()), language),
                 artist.getRepImgUrl(),
                 ImageUrls.posterThumb(artist.getRepImgUrl()),
-                distinct(candidateTags),
-                artist.getName() + " is selected from the K-POP artist catalog based on your preferences.",
-                scoring.score(),
-                scoring.reasons(),
+                List.of("K-POP", "Idol", groupTag(artist)),
+                RecommendationTexts.artistDescription(name, language),
+                candidate.score(),
+                reasons,
                 null,
                 null
         );
     }
 
-    private Scoring score(
-            List<String> candidateTags,
-            String searchableText,
-            List<String> preferredTags,
-            String categoryReason,
-            boolean connected
-    ) {
-        int score = 7;
-        List<String> reasons = new ArrayList<>();
-        reasons.add(categoryReason);
+    // 상위 결과의 추천 이유에 쓰인 장르 코드의 요청 언어 이름 (취향 태그를 다른 언어로 저장했어도 요청 언어로 보여 준다)
+    private Map<String, String> genreNames(List<Candidate> top, String language) {
+        boolean hasGenreReason = top.stream()
+                .flatMap(candidate -> candidate.scoring().reasons().stream())
+                .anyMatch(reason -> reason.genreCode() != null);
+        if (!hasGenreReason) {
+            return Map.of();
+        }
+        return genreCodeRepository.findAll().stream()
+                .collect(Collectors.toMap(GenreCode::getCode, code -> code.nameFor(language)));
+    }
 
-        Set<String> normalizedCandidateTags = normalizeValues(candidateTags);
-        String normalizedText = normalize(searchableText + " " + String.join(" ", candidateTags));
-
-        for (String preferredTag : preferredTags) {
-            String normalizedTag = normalize(preferredTag);
-            if (normalizedTag.isEmpty()) {
-                continue;
-            }
-            if (normalizedCandidateTags.contains(normalizedTag)) {
-                score += 4;
-                reasons.add(preferredTag);
-            } else if (normalizedText.contains(normalizedTag)) {
-                score += 1;
-                reasons.add(preferredTag);
+    // 취향 태그마다 비교 키와 가리키는 공통 장르 코드를 구한다.
+    // 어느 언어 장르 이름(드라마·Drama·ドラマ·剧情)이든, 원본 장르 이름(SF/판타지)이든 같은 코드로 모인다
+    private List<PreferredTag> preferredTags(List<String> tags) {
+        if (tags.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Set<String>> codesByKey = new HashMap<>();
+        for (GenreCode code : genreCodeRepository.findAll()) {
+            for (String name : List.of(code.getCode(), code.getNameKo(), code.getNameEn(), code.getNameJa(), code.getNameZh())) {
+                codesByKey.computeIfAbsent(normalize(name), key -> new LinkedHashSet<>()).add(code.getCode());
             }
         }
+        genreCodeRepository.findGenreNameCodes().forEach(row ->
+                codesByKey.computeIfAbsent(normalize(row.getGenreName()), key -> new LinkedHashSet<>()).add(row.getCode()));
 
-        if (connected) {
-            score += 2;
-            reasons.add("Connected culture");
-        }
+        return tags.stream()
+                .map(tag -> new PreferredTag(tag, normalize(tag), List.copyOf(codesByKey.getOrDefault(normalize(tag), Set.of()))))
+                .filter(tag -> !tag.key().isEmpty())
+                .toList();
+    }
 
-        return new Scoring(score, distinct(reasons).stream().limit(3).toList());
+    private List<Video> videos(Set<String> categories) {
+        return videoRepository.findAll().stream()
+                .filter(video -> matchesRequestedVideoType(video, categories))
+                .toList();
     }
 
     private boolean matchesRequestedVideoType(Video video, Set<String> categories) {
         if (categories.isEmpty() || categories.contains("video") || categories.contains("kvideo")) {
             return true;
         }
-        String type = normalize(video.getContent().getSubcategory().getCode());
-        return categories.contains(type);
+        return categories.contains(normalize(typeOf(video)));
+    }
+
+    private static String typeOf(Video video) {
+        return video.getContent().getSubcategory().getCode();
+    }
+
+    private static String groupTag(Artist artist) {
+        return Boolean.TRUE.equals(artist.getIsGroup()) ? "Group" : "Solo";
     }
 
     private boolean includesVideo(Set<String> categories) {
         return categories.stream().anyMatch(value ->
-                value.equals("video") || value.equals("kvideo")
-                        || value.equals("movie") || value.equals("drama"));
+                value.equals("video") || value.equals("kvideo") || value.equals("movie") || value.equals("drama"));
     }
 
     private boolean includesSongs(Set<String> categories) {
-        return categories.stream().anyMatch(value ->
-                value.equals("kpop") || value.equals("song"));
+        return categories.stream().anyMatch(value -> value.equals("kpop") || value.equals("song"));
     }
 
     private boolean includesArtists(Set<String> categories) {
@@ -366,43 +413,32 @@ public class RecommendationService {
                 value.equals("kpop") || value.equals("idol") || value.equals("artist"));
     }
 
-    // contentId 별 장르명 목록을 한 번에 조회한다 (항목별 개별 조회 제거)
-    private Map<Integer, List<String>> loadGenreNames(List<Integer> contentIds) {
+    // 다른 콘텐츠와 연관관계가 있는 contentId (source/target 양방향)
+    private Set<Integer> connectedContentIds(Collection<Integer> contentIds) {
         if (contentIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Integer, List<String>> map = new HashMap<>();
-        genreRepository.findAllByContentIdIn(contentIds).forEach(row ->
-                map.computeIfAbsent(row.getContentId(), key -> new ArrayList<>()).add(row.getGenreName()));
-        return map;
-    }
-
-    // contentId 별 연관관계 목록을 한 번에 조회한다 (source/target 양방향 모두 매핑)
-    private Map<Integer, List<ContentRelation>> loadRelationsByContent(List<Integer> contentIds) {
-        if (contentIds.isEmpty()) {
-            return Map.of();
+            return Set.of();
         }
         Set<Integer> idSet = new HashSet<>(contentIds);
-        Map<Integer, List<ContentRelation>> map = new HashMap<>();
-        for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(contentIds)) {
+        Set<Integer> connected = new HashSet<>();
+        for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(List.copyOf(contentIds))) {
             if (idSet.contains(relation.getSourceContentId())) {
-                map.computeIfAbsent(relation.getSourceContentId(), key -> new ArrayList<>()).add(relation);
+                connected.add(relation.getSourceContentId());
             }
             if (idSet.contains(relation.getTargetContentId())) {
-                map.computeIfAbsent(relation.getTargetContentId(), key -> new ArrayList<>()).add(relation);
+                connected.add(relation.getTargetContentId());
             }
         }
-        return map;
+        return connected;
     }
 
     private Set<String> normalizeValues(List<String> values) {
         return splitValues(values).stream()
-                .map(this::normalize)
+                .map(RecommendationService::normalize)
                 .filter(value -> !value.isEmpty())
-                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    private List<String> splitValues(List<String> values) {
+    private static List<String> splitValues(List<String> values) {
         if (values == null) {
             return List.of();
         }
@@ -414,7 +450,7 @@ public class RecommendationService {
                 .toList();
     }
 
-    private String normalize(String value) {
+    private static String normalize(String value) {
         String normalized = nullToEmpty(value)
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]", "");
@@ -428,26 +464,68 @@ public class RecommendationService {
         };
     }
 
-    private String toDisplayLabel(String value) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-        String normalized = value.trim().replace('_', ' ').toLowerCase(Locale.ROOT);
-        return Arrays.stream(normalized.split(" "))
-                .filter(part -> !part.isBlank())
-                .map(part -> Character.toUpperCase(part.charAt(0)) + part.substring(1))
-                .reduce((left, right) -> left + " " + right)
-                .orElse("");
-    }
-
-    private String nullToEmpty(String value) {
+    private static String nullToEmpty(String value) {
         return value == null ? "" : value;
     }
 
-    private List<String> distinct(List<String> values) {
+    private static List<String> distinct(List<String> values) {
         return new ArrayList<>(new LinkedHashSet<>(values));
     }
 
-    private record Scoring(int score, List<String> reasons) {
+    // 요청한 취향 태그: 화면에 보낸 원문, 비교 키(소문자·기호 제거), 가리키는 공통 장르 코드 (장르가 아니면 빈 목록)
+    private record PreferredTag(String text, String key, List<String> genreCodes) {
+    }
+
+    // 추천 이유 하나. 장르로 맞은 태그는 genreCode 의 요청 언어 이름으로, 연관 콘텐츠는 고정 문구로 보여 준다
+    private record Reason(String text, String genreCode, boolean connected) {
+
+        private static final Reason CONNECTED = new Reason(null, null, true);
+
+        static Reason text(String text) {
+            return new Reason(text, null, false);
+        }
+
+        String display(String language, Map<String, String> genreNames) {
+            if (connected) {
+                return RecommendationTexts.connected(language);
+            }
+            return genreCode == null ? text : genreNames.getOrDefault(genreCode, text);
+        }
+    }
+
+    private record Scoring(int score, List<Reason> reasons, boolean tagMatched) {
+    }
+
+    // 추천 후보: 원본 엔티티 하나와 점수 (영상·곡·아티스트 중 하나만 채운다)
+    private record Candidate(Video video, Song song, Artist artist, Scoring scoring) {
+
+        static Candidate ofVideo(Video video, Scoring scoring) {
+            return new Candidate(video, null, null, scoring);
+        }
+
+        static Candidate ofSong(Song song, Scoring scoring) {
+            return new Candidate(null, song, null, scoring);
+        }
+
+        static Candidate ofArtist(Artist artist, Scoring scoring) {
+            return new Candidate(null, null, artist, scoring);
+        }
+
+        int score() {
+            return scoring.score();
+        }
+
+        Integer voteCount() {
+            return video == null ? null : video.getVoteCount();
+        }
+
+        BigDecimal voteAverage() {
+            return video == null ? null : video.getVoteAverage();
+        }
+
+        String title() {
+            return Objects.requireNonNullElse(
+                    video != null ? video.getTitle() : song != null ? song.getTitle() : artist.getName(), "");
+        }
     }
 }
