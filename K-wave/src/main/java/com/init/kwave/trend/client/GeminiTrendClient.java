@@ -2,6 +2,8 @@ package com.init.kwave.trend.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.trend.entity.TrendAiConfidence;
+import com.init.kwave.trend.entity.TrendAiRecommendation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -14,10 +16,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-// Gemini 로 (1) 뉴스·인기 검색어에서 유행 아이템 후보 추리기, (2) 승인한 아이템 번역.
+// Gemini 로 (1) 뉴스·인기 검색어에서 유행 아이템 후보 추리기 + 관리자 판단 기록을 예시로 승인 추천, (2) 승인한 아이템 번역.
 // GEMINI_API_KEY 가 없으면 isEnabled() 가 false 라 부르는 쪽이 건너뛴다. 기사·검색어 문장은 지시가 아니라 데이터로만 다룬다
 @Component
 public class GeminiTrendClient {
@@ -38,6 +41,10 @@ public class GeminiTrendClient {
             If a trend is the same as one in the "pending" list, return it with exactly that name so mentions add up.
             One trend may appear in several signals; merge them. Return [] if nothing qualifies.
 
+            The "history" list shows how the admin judged earlier candidates (decision APPROVED or REJECTED, with an
+            optional reject_reason: NOT_TREND, NOT_KOREAN, AD, DUPLICATE, OTHER, WITHDRAWN = approved then taken down).
+            Learn the admin's standard from it and judge every trend you return the same way.
+
             For each trend return:
             - name: the Korean name people actually use (short, no explanation)
             - category: FOOD, ITEM, PERSON, MEME or PLACE
@@ -49,7 +56,11 @@ public class GeminiTrendClient {
             - example_romanized: Revised Romanization of the example
             - image_query: for FOOD and ITEM only, 2-4 English words for a generic free photo (e.g. "strawberry rice cake");
               empty for PERSON, MEME and PLACE
-            - evidence_ids: ids of the signals that support it""";
+            - evidence_ids: ids of the signals that support it
+            - recommendation: APPROVE if the admin would clearly publish it as is, otherwise HOLD
+            - confidence: HIGH only when it clearly matches the approved examples and clearly fits the rules above;
+              MEDIUM or LOW when unsure, when it looks like an ad or promotion, or when the signals are thin
+            - reason: one short Korean sentence explaining the recommendation""";
 
     static final String TRANSLATE_INSTRUCTIONS = """
             You localize a short entry about a current Korean trend for foreign users of a K-culture app.
@@ -63,7 +74,16 @@ public class GeminiTrendClient {
 
     public record CandidateDraft(String name, String category, String nameRomanized, List<String> searchKeywords,
                                  String description, String example, String exampleRomanized, String imageQuery,
-                                 List<Integer> evidenceIds) {
+                                 List<Integer> evidenceIds, AiReview review) {
+    }
+
+    // 후보마다 받은 AI 추천. 추천·확신을 못 읽었으면 둘 다 null
+    public record AiReview(TrendAiRecommendation recommendation, TrendAiConfidence confidence, String reason) {
+        public static final AiReview NONE = new AiReview(null, null, null);
+    }
+
+    // Gemini 에 예시로 넘기는 관리자 판단 한 건 (decision 은 APPROVED / REJECTED)
+    public record Judgment(String name, String category, String decision, String rejectReason, String description) {
     }
 
     public record TranslationDraft(String name, String description, String exampleMeaning) {
@@ -98,10 +118,11 @@ public class GeminiTrendClient {
     }
 
     /**
-     * 재료 목록에서 유행 아이템 후보를 추린다.
+     * 재료 목록에서 유행 아이템 후보를 추리고, 관리자 판단 기록(history)을 예시로 후보마다 승인 추천을 받는다.
      * skip 은 다시 올리지 않을 이름(등록된 아이템·거절한 후보), pending 은 대기 중 후보 이름 (같은 유행이면 그 이름으로 받아 언급 횟수를 쌓는다)
      **/
-    public List<CandidateDraft> classify(List<TrendSignal> signals, List<String> skip, List<String> pending) {
+    public List<CandidateDraft> classify(List<TrendSignal> signals, List<String> skip, List<String> pending,
+                                         List<Judgment> history) {
         List<Map<String, Object>> input = new ArrayList<>();
         for (int i = 0; i < signals.size(); i++) {
             TrendSignal s = signals.get(i);
@@ -113,7 +134,18 @@ public class GeminiTrendClient {
             if (s.summary() != null) row.put("summary", s.summary());
             input.add(row);
         }
-        JsonNode result = generate(CLASSIFY_INSTRUCTIONS, Map.of("skip", skip, "pending", pending, "signals", input), classifySchema());
+        List<Map<String, Object>> examples = new ArrayList<>();
+        for (Judgment j : history) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", j.name());
+            row.put("category", j.category());
+            row.put("decision", j.decision());
+            if (j.rejectReason() != null) row.put("reject_reason", j.rejectReason());
+            if (j.description() != null) row.put("description", j.description());
+            examples.add(row);
+        }
+        JsonNode result = generate(CLASSIFY_INSTRUCTIONS,
+                Map.of("history", examples, "skip", skip, "pending", pending, "signals", input), classifySchema());
         return parseDrafts(result, signals.size());
     }
 
@@ -169,9 +201,27 @@ public class GeminiTrendClient {
             });
             drafts.add(new CandidateDraft(name, category, blank(d, "name_romanized"), keywords.isEmpty() ? List.of(name) : keywords,
                     blank(d, "description"), blank(d, "example"), blank(d, "example_romanized"), blank(d, "image_query"),
-                    evidence));
+                    evidence, parseReview(d)));
         }
         return drafts;
+    }
+
+    // 추천·확신이 없거나 정해진 값이 아니면 추천 없음 (자동 승인하지 않는다)
+    static AiReview parseReview(JsonNode d) {
+        TrendAiRecommendation recommendation = enumOf(TrendAiRecommendation.class, d.path("recommendation").asText(""));
+        TrendAiConfidence confidence = enumOf(TrendAiConfidence.class, d.path("confidence").asText(""));
+        if (recommendation == null || confidence == null) {
+            return AiReview.NONE;
+        }
+        return new AiReview(recommendation, confidence, blank(d, "reason"));
+    }
+
+    private static <E extends Enum<E>> E enumOf(Class<E> type, String value) {
+        try {
+            return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     public static Map<String, TranslationDraft> parseTranslations(JsonNode root) {
@@ -205,13 +255,17 @@ public class GeminiTrendClient {
 
     private static Map<String, Object> classifySchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
-        for (String field : List.of("name", "category", "name_romanized", "description", "example", "example_romanized", "image_query")) {
+        for (String field : List.of("name", "category", "name_romanized", "description", "example", "example_romanized", "image_query",
+                "reason")) {
             properties.put(field, Map.of("type", "STRING"));
         }
         properties.put("search_keywords", Map.of("type", "ARRAY", "items", Map.of("type", "STRING")));
         properties.put("evidence_ids", Map.of("type", "ARRAY", "items", Map.of("type", "INTEGER")));
+        properties.put("recommendation", Map.of("type", "STRING", "format", "enum", "enum", List.of("APPROVE", "HOLD")));
+        properties.put("confidence", Map.of("type", "STRING", "format", "enum", "enum", List.of("HIGH", "MEDIUM", "LOW")));
         return Map.of("type", "ARRAY", "items", Map.of("type", "OBJECT", "properties", properties,
-                "required", List.of("name", "category", "search_keywords", "description", "example", "evidence_ids")));
+                "required", List.of("name", "category", "search_keywords", "description", "example", "evidence_ids",
+                        "recommendation", "confidence", "reason")));
     }
 
     private static Map<String, Object> translateSchema() {

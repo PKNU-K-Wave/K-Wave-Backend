@@ -265,7 +265,7 @@ class TrendCandidateFlowTest {
 
     private static CandidateDraft draft(String name, String category) {
         return new CandidateDraft(name, category, "romanized", List.of(name.replace(" ", ""), "검색어"), "설명", "예문",
-                "yemun", "query", List.of(0));
+                "yemun", "query", List.of(0), null);
     }
 
     private static List<TrendCandidateEvidence> evidence(String... ids) {

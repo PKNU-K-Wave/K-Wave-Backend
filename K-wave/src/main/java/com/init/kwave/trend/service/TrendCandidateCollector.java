@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// 매일 뉴스·인기 검색어를 모아 Gemini 로 유행 아이템 후보를 추리고 저장한다.
+// 매일 뉴스·인기 검색어를 모아 Gemini 로 유행 아이템 후보를 추리고(관리자 판단 기록을 예시로 승인 추천까지) 저장한다.
 // 한 재료가 실패해도 나머지로 계속하고, Gemini 키가 없으면 아무것도 하지 않는다
 @Slf4j
 @Service
@@ -64,7 +64,7 @@ public class TrendCandidateCollector {
         List<CandidateDraft> drafts;
         try {
             TrendCandidateWriter.KnownNames known = writer.knownNames();
-            drafts = gemini.classify(signals, known.skip(), known.pending());
+            drafts = gemini.classify(signals, known.skip(), known.pending(), known.history());
         } catch (Exception e) {
             log.warn("유행 후보 분류 실패: {}", e.getMessage());
             errors.add("gemini: " + e.getMessage());
