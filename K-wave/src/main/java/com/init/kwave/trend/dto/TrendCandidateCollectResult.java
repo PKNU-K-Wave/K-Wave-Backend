@@ -14,8 +14,10 @@ public record TrendCandidateCollectResult(
         int updated,
         // 이미 유행 아이템이라 건너뛴 수
         int skippedExisting,
-        // 검색량 점수가 기준(떡볶이 대비 50%) 미달이라 저장하지 않은 새 후보 수
+        // 검색 관심도가 기준(50점) 미달이라 저장하지 않은 새 후보 수
         int skippedLowSearch,
+        // 자동 승인한 후보 이름 (KWAVE_TREND_AUTO_APPROVE=false 면 비어 있음)
+        List<String> autoApproved,
         List<String> errors
 ) {
 }

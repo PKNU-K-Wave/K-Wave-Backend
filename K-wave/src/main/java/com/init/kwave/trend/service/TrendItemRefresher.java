@@ -55,6 +55,10 @@ public class TrendItemRefresher {
         int updated = 0, rising = 0, fading = 0, past = 0;
         List<String> failed = new ArrayList<>();
         for (TrendItem item : itemRepository.findAll()) {
+            // 내린 아이템은 검색 추이를 다시 구하지 않는다
+            if (item.isHidden()) {
+                continue;
+            }
             try {
                 TrendBadgeCalculator.Result result = refresh(item, end);
                 updated++;

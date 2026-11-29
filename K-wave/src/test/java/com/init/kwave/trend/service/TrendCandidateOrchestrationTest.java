@@ -49,7 +49,9 @@ class TrendCandidateOrchestrationTest {
     private final WikimediaImageClient wikimedia = mock(WikimediaImageClient.class);
     private final TrendCandidateWriter writer = mock(TrendCandidateWriter.class);
     private final TrendSearchScorer scorer = mock(TrendSearchScorer.class);
-    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer, CLOCK);
+    private final TrendCandidateAutoApprover autoApprover = mock(TrendCandidateAutoApprover.class);
+    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer,
+            autoApprover, CLOCK);
 
     @Test
     void Gemini_키가_없으면_아무것도_모으지_않는다() {
@@ -151,7 +153,7 @@ class TrendCandidateOrchestrationTest {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
         TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
-        when(service.register(eq(3), any())).thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
+        when(service.register(eq(3), any(), eq(false))).thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);
         when(gemini.translate(anyString(), anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("429"));
         when(refresher.refreshOne(7)).thenReturn(Optional.empty());
@@ -170,7 +172,7 @@ class TrendCandidateOrchestrationTest {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
         TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
-        when(service.register(eq(3), any(TrendCandidateApproveRequest.class)))
+        when(service.register(eq(3), any(TrendCandidateApproveRequest.class), eq(false)))
                 .thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);
         Map<String, TranslationDraft> translations = Map.of("en", new TranslationDraft("Chiikawa", "d", "m"),

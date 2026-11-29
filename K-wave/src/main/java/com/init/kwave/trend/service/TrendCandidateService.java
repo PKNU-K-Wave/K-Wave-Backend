@@ -34,6 +34,10 @@ public class TrendCandidateService {
                                String description, String example) {
     }
 
+    // 자동 승인할 대기 후보
+    public record AutoApprovable(Integer candidateId, String name) {
+    }
+
     private final TrendItemCandidateRepository candidateRepository;
     private final TrendItemRepository itemRepository;
     private final TrendItemTranslationRepository translationRepository;
@@ -72,16 +76,56 @@ public class TrendCandidateService {
         return false;
     }
 
+    /** 자동 승인 조건을 만족하는 대기 후보 (검색 관심도 높은 순) **/
+    @Transactional(readOnly = true)
+    public List<AutoApprovable> autoApprovable() {
+        return candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(TrendCandidateStatus.PENDING)
+                .stream()
+                .filter(TrendAutoApprovePolicy::eligible)
+                .sorted(BY_SEARCH_SCORE)
+                .map(c -> new AutoApprovable(c.getTrendItemCandidateId(), c.getName()))
+                .toList();
+    }
+
     @Transactional
     public TrendCandidateResponse reject(Integer candidateId) {
+        return reject(candidateId, null);
+    }
+
+    /** 거절한다. 이유는 비워도 되고, 사람이 고를 수 있는 이유만 받는다 (다음 Gemini 판단의 예시가 된다) **/
+    @Transactional
+    public TrendCandidateResponse reject(Integer candidateId, TrendRejectReason reason) {
+        if (reason != null && !reason.selectable()) {
+            throw new IllegalArgumentException("거절 이유로 고를 수 없는 값입니다: " + reason);
+        }
         TrendItemCandidate candidate = pending(candidateId);
-        candidate.reject(LocalDateTime.now(trendClock), null);
+        candidate.reject(LocalDateTime.now(trendClock), reason);
         return TrendCandidateResponse.from(candidate, writer.readEvidence(candidate.getEvidence()));
     }
 
-    /** 고친 값을 반영하고 유행 아이템으로 등록한다. 같은 이름의 아이템이 이미 있으면 거절 **/
+    /** 승인한 후보를 내린다: 아이템은 숨기고(공개 API 에서 빠짐) 후보는 거절(WITHDRAWN)로 바꾼다 **/
+    @Transactional
+    public TrendCandidateResponse withdraw(Integer candidateId) {
+        TrendItemCandidate candidate = candidateRepository.findById(candidateId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
+        if (candidate.getStatus() != TrendCandidateStatus.APPROVED) {
+            throw new IllegalArgumentException("승인한 후보만 내릴 수 있습니다: " + candidate.getStatus());
+        }
+        if (candidate.getTrendItemId() != null) {
+            itemRepository.findById(candidate.getTrendItemId()).ifPresent(TrendItem::hide);
+        }
+        candidate.withdraw(LocalDateTime.now(trendClock));
+        return TrendCandidateResponse.from(candidate, writer.readEvidence(candidate.getEvidence()));
+    }
+
     @Transactional
     public ApprovedItem register(Integer candidateId, TrendCandidateApproveRequest request) {
+        return register(candidateId, request, false);
+    }
+
+    /** 고친 값을 반영하고 유행 아이템으로 등록한다. 같은 이름의 아이템이 이미 있으면 거절. auto 는 자동 승인 여부 **/
+    @Transactional
+    public ApprovedItem register(Integer candidateId, TrendCandidateApproveRequest request, boolean auto) {
         TrendItemCandidate candidate = pending(candidateId);
         candidate.edit(request.name(), request.category(), request.nameRomanized(), request.searchKeywords(),
                 request.description(), request.example(), request.exampleRomanized());
@@ -104,7 +148,7 @@ public class TrendCandidateService {
                 .imageSourceUrl(withImage ? candidate.getImageSourceUrl() : null)
                 .startedOn(candidate.getFirstSeenOn())
                 .build());
-        candidate.approve(item.getTrendItemId(), LocalDateTime.now(trendClock), false);
+        candidate.approve(item.getTrendItemId(), LocalDateTime.now(trendClock), auto);
         return new ApprovedItem(item.getTrendItemId(), item.getExternalItemId(), item.getName(), item.getCategory().name(),
                 item.getDescription(), item.getExample());
     }

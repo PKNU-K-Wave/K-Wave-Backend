@@ -26,7 +26,13 @@ public class TrendCandidateApprover {
     private final TrendItemRefresher refresher;
 
     public TrendCandidateApproveResult approve(Integer candidateId, TrendCandidateApproveRequest request) {
-        ApprovedItem item = candidateService.register(candidateId, request == null ? TrendCandidateApproveRequest.asIs() : request);
+        return approve(candidateId, request, false);
+    }
+
+    /** auto 는 자동 승인 여부 (사람이 누른 승인과 같은 과정, 후보에 자동 승인으로 기록) **/
+    public TrendCandidateApproveResult approve(Integer candidateId, TrendCandidateApproveRequest request, boolean auto) {
+        ApprovedItem item = candidateService.register(candidateId,
+                request == null ? TrendCandidateApproveRequest.asIs() : request, auto);
         List<String> warnings = new ArrayList<>();
 
         List<String> translated = List.of();
