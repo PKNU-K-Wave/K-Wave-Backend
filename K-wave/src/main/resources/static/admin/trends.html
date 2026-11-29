@@ -42,6 +42,11 @@
   .score { border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); }
   .score.high { color: var(--ok); border-color: currentColor; }
   .score.none { color: var(--muted); }
+  .chip.auto { background: var(--accent); color: #fff; font-weight: 700; }
+  .ai { margin: 6px 0 0; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--chip); }
+  .ai.approve { color: var(--ok); } .ai.hold { color: var(--warn); } .ai.none { color: var(--muted); }
+  .actions select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+                    background: var(--card); color: var(--text); }
   .meta { color: var(--muted); font-size: 13px; }
   .example { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); }
   .evidence { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
@@ -72,7 +77,7 @@
   </div>
   <span class="spacer"></span>
   <button id="collect">지금 후보 모으기</button>
-  <button id="rescore" title="점수가 없는 대기 후보에 검색량 점수를 매기고 기준 미달은 거절">점수 없는 후보 정리</button>
+  <button id="rescore" title="점수가 없는 대기 후보에 검색 관심도를 매기고 50점 미만은 거절">점수 없는 후보 정리</button>
   <a class="link-button" href="/api/v1/import/trends/items/export/items.csv">아이템 CSV</a>
   <a class="link-button" href="/api/v1/import/trends/items/export/translations.csv">번역 CSV</a>
 </header>
@@ -85,6 +90,9 @@
   const API = '/api/v1/import/trends';
   const CATEGORIES = { FOOD: '음식', ITEM: '아이템', PERSON: '인물', MEME: '밈', PLACE: '핫플' };
   const EMOJI = { FOOD: '🍡', ITEM: '🧸', PERSON: '🎤', MEME: '💬', PLACE: '📍' };
+  const REJECT_REASONS = { NOT_TREND: '유행 아님', NOT_KOREAN: '한국 것 아님', AD: '광고·홍보', DUPLICATE: '중복', OTHER: '기타',
+                           LOW_SEARCH: '검색 관심도 미달', WITHDRAWN: '승인 후 내림' };
+  const CONFIDENCE = { HIGH: '확신 높음', MEDIUM: '확신 보통', LOW: '확신 낮음' };
   let currentStatus = 'PENDING';
 
   // 기사·검색어에서 온 글은 외부 데이터라 innerHTML 을 쓰지 않고 textContent 로만 넣는다
@@ -142,6 +150,7 @@
         el('h2', { text: c.name }),
         c.nameRomanized ? el('span', { class: 'meta', text: c.nameRomanized }) : null,
         el('span', { class: 'chip', text: CATEGORIES[c.category] || c.category }),
+        c.autoApproved ? el('span', { class: 'chip auto', text: '자동', title: 'AI 추천·검색 관심도·언급 일수 조건으로 자동 승인함' }) : null,
         scoreBadge(c.searchScore)),
       el('div', { class: 'meta',
         text: `언급 ${c.mentionCount}회 · 처음 ${c.firstSeenOn} · 최근 ${c.lastSeenOn} · 검색어 ${c.searchKeywords.join(', ')}` }),
@@ -149,29 +158,62 @@
       c.example ? el('div', { class: 'example' },
         el('div', { text: '💬 ' + c.example }),
         c.exampleRomanized ? el('div', { class: 'meta', text: c.exampleRomanized }) : null) : null,
+      aiLine(c),
       evidenceList(c.evidence),
       imageUrl ? el('div', { class: 'credit' },
         el('span', { text: `이미지: ${c.imageAuthor || 'unknown'} · ${c.imageLicense || ''} · ` }),
         safeUrl(c.imageSourceUrl) ? el('a', { href: safeUrl(c.imageSourceUrl), target: '_blank', rel: 'noopener', text: '원본' }) : null)
         : el('div', { class: 'credit', text: (c.category === 'FOOD' || c.category === 'ITEM')
             ? '자유 라이선스 이미지를 못 찾았어요' : '음식·아이템만 이미지를 자동으로 찾아요' }),
-      c.status === 'PENDING' ? actions(c, form, result) : el('div', { class: 'meta', text: statusText(c) }),
+      c.status === 'PENDING' ? actions(c, form, result)
+        : c.status === 'APPROVED' ? approvedActions(c, result)
+        : el('div', { class: 'meta', text: statusText(c) }),
       form,
       result);
     return el('article', { class: 'card' }, thumb, info);
   }
 
-  // 검색량 점수: 떡볶이 검색량 대비 %. 50 미만 새 후보는 서버가 저장하지 않는다
+  // 검색 관심도: 꾸준히 검색되는 기준 검색어를 100점으로 본 점수. 50점 미만 새 후보는 서버가 저장하지 않고,
+  // 100점 이상이어야 자동 승인 대상이 된다
   function scoreBadge(score) {
     if (score === null || score === undefined) {
-      return el('span', { class: 'score none', text: '검색량 점수 없음', title: '데이터랩으로 점수를 못 구함' });
+      return el('span', { class: 'score none', text: '검색 관심도 없음', title: '데이터랩으로 점수를 못 구함' });
     }
-    return el('span', { class: 'score' + (score >= 200 ? ' high' : ''), text: `떡볶이 대비 ${Number(score).toLocaleString()}%`,
-      title: '최근 8주 최고 검색량 ÷ 떡볶이 평균 검색량' });
+    return el('span', { class: 'score' + (score >= 200 ? ' high' : ''),
+      text: `검색 관심도 ${Math.floor(Number(score)).toLocaleString()}점`,
+      title: '꾸준히 검색되는 기준 검색어를 100점으로 봤을 때 최근 8주 최고 검색량 (50점 미만은 저장 안 함, 100점 이상이면 자동 승인 대상)' });
+  }
+
+  // Gemini 가 관리자 판단 기록을 보고 낸 추천
+  function aiLine(c) {
+    if (!c.aiRecommendation) {
+      return c.status === 'PENDING' ? el('div', { class: 'ai none', text: '🤖 AI 추천 없음' }) : null;
+    }
+    const approve = c.aiRecommendation === 'APPROVE';
+    return el('div', { class: 'ai ' + (approve ? 'approve' : 'hold'),
+      text: `🤖 AI 추천: ${approve ? '승인' : '보류'} · ${CONFIDENCE[c.aiConfidence] || c.aiConfidence}`
+        + (c.aiReason ? ' · ' + c.aiReason : '') });
   }
 
   function statusText(c) {
-    return c.status === 'APPROVED' ? `승인함 → 아이템 #${c.trendItemId}` : '거절함';
+    if (c.status === 'APPROVED') return `${c.autoApproved ? '자동 승인함' : '승인함'} → 아이템 #${c.trendItemId}`;
+    return '거절함' + (c.rejectReason ? ` · ${REJECT_REASONS[c.rejectReason] || c.rejectReason}` : '');
+  }
+
+  // 승인함: 공개된 아이템을 내리면 공개 화면에서 빠지고, 거절(승인 후 내림)로 남아 다음 AI 판단의 예시가 된다
+  function approvedActions(c, result) {
+    const button = el('button', { class: 'danger', text: '내리기', onclick: async () => {
+      if (!confirm(`'${c.name}' 을(를) 공개 화면에서 내릴까요?`)) return;
+      button.disabled = true;
+      try {
+        await call(`/candidates/${c.candidateId}/withdraw`, { method: 'POST' });
+        result.className = 'result'; result.textContent = '내림';
+        setTimeout(load, 800);
+      } catch (e) {
+        result.className = 'result err'; result.textContent = e.message; button.disabled = false;
+      }
+    } });
+    return el('div', { class: 'actions' }, el('span', { class: 'meta', text: statusText(c) }), button);
   }
 
   function evidenceList(evidence) {
@@ -198,13 +240,19 @@
         + (r.warnings.length ? '\n' + r.warnings.join('\n') : '');
       setTimeout(load, 2500);
     });
+    // 거절 이유는 선택. 고르면 다음 AI 판단의 예시로 쓰인다
+    const reason = el('select', { title: '거절 이유 (AI 가 다음 판단 때 참고)' },
+      el('option', { value: '', text: '거절 이유 (선택)' }),
+      ...['NOT_TREND', 'NOT_KOREAN', 'AD', 'DUPLICATE', 'OTHER'].map(value => el('option', { value, text: REJECT_REASONS[value] })));
     buttons.push(
       el('button', { class: 'primary', text: '승인', onclick: () => approve({ withImage: true }) }),
       el('button', { text: '이미지 없이 승인', onclick: () => approve({ withImage: false }) }),
       el('button', { text: '수정 후 승인', onclick: () => form.classList.toggle('open') }),
+      reason,
       el('button', { class: 'danger', text: '거절', onclick: () => run('거절', async () => {
-        await call(`/candidates/${c.candidateId}/reject`, { method: 'POST' });
-        result.className = 'result'; result.textContent = '거절함';
+        await call(`/candidates/${c.candidateId}/reject`, { method: 'POST',
+          body: JSON.stringify({ reason: reason.value || null }) });
+        result.className = 'result'; result.textContent = '거절함' + (reason.value ? ' · ' + REJECT_REASONS[reason.value] : '');
         setTimeout(load, 800);
       }) }));
     form.addEventListener('submit', (event) => {
@@ -249,11 +297,12 @@
   document.getElementById('collect').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    setStatus('뉴스·인기 검색어를 모아 Gemini 로 추리는 중… (1분 정도)');
+    setStatus('뉴스·인기 검색어를 모아 AI 로 추리고 자동 승인까지 하는 중… (1~2분)');
     try {
       const r = await call('/candidates/collect', { method: 'POST' });
       setStatus(r.enabled
-        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting}, 검색량 미달 버림 ${r.skippedLowSearch})`
+        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting}, 검색 관심도 미달 버림 ${r.skippedLowSearch})`
+          + (r.autoApproved.length ? `\n자동 승인 ${r.autoApproved.length}개: ${r.autoApproved.join(', ')}` : '')
           + (r.errors.length ? '\n' + r.errors.join('\n') : '')
         : '건너뜀: ' + r.errors.join(', '));
       if (currentStatus === 'PENDING') await load();
@@ -267,7 +316,7 @@
   document.getElementById('rescore').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    setStatus('점수 없는 대기 후보에 검색량 점수를 매기는 중…');
+    setStatus('점수 없는 대기 후보에 검색 관심도를 매기는 중…');
     try {
       const r = await call('/candidates/rescore', { method: 'POST' });
       setStatus(r.enabled
