@@ -4,6 +4,7 @@ import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
 import com.init.kwave.trend.dto.TrendCandidateApproveResult;
 import com.init.kwave.trend.dto.TrendCandidateCollectResult;
+import com.init.kwave.trend.dto.TrendCandidateRejectRequest;
 import com.init.kwave.trend.dto.TrendCandidateRescoreResult;
 import com.init.kwave.trend.dto.TrendCandidateResponse;
 import com.init.kwave.trend.entity.TrendCandidateStatus;
@@ -65,16 +66,25 @@ public class TrendCandidateController {
         return ResponseEntity.ok(ApiResponse.ok(approver.approve(candidateId, request)));
     }
 
-    // 검색량 기준이 생기기 전에 쌓인 대기 후보 정리: 점수 없는 후보에 점수를 매기고 떡볶이 대비 50% 미만은 거절
+    // 검색량 기준이 생기기 전에 쌓인 대기 후보 정리: 점수 없는 후보에 점수를 매기고 검색 관심도 50점 미만은 거절
     @PostMapping("/candidates/rescore")
     public ResponseEntity<ApiResponse<TrendCandidateRescoreResult>> rescore() {
         return ResponseEntity.ok(ApiResponse.ok(rescorer.rescorePending()));
     }
 
-    // 거절: 같은 이름은 다시 대기 목록에 올리지 않는다
+    // 거절: 같은 이름은 다시 대기 목록에 올리지 않는다. 본문 reason(NOT_TREND, NOT_KOREAN, AD, DUPLICATE, OTHER)은 선택
     @PostMapping("/candidates/{candidateId}/reject")
-    public ResponseEntity<ApiResponse<TrendCandidateResponse>> reject(@PathVariable Integer candidateId) {
-        return ResponseEntity.ok(ApiResponse.ok(candidateService.reject(candidateId)));
+    public ResponseEntity<ApiResponse<TrendCandidateResponse>> reject(
+            @PathVariable Integer candidateId,
+            @RequestBody(required = false) TrendCandidateRejectRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(candidateService.reject(candidateId,
+                request == null ? null : request.reasonOrNull())));
+    }
+
+    // 내리기: 승인한 후보의 아이템을 공개 화면에서 빼고 후보는 거절(WITHDRAWN)로 남긴다 (다음 AI 판단의 예시)
+    @PostMapping("/candidates/{candidateId}/withdraw")
+    public ResponseEntity<ApiResponse<TrendCandidateResponse>> withdraw(@PathVariable Integer candidateId) {
+        return ResponseEntity.ok(ApiResponse.ok(candidateService.withdraw(candidateId)));
     }
 
     // DB 의 아이템을 k_trend_item.csv 형식으로 내려받는다 (데이터 저장소 백업)

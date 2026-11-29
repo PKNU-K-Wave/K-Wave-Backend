@@ -1,7 +1,9 @@
 package com.init.kwave.trend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.trend.client.GeminiTrendClient.AiReview;
 import com.init.kwave.trend.client.GeminiTrendClient.CandidateDraft;
+import com.init.kwave.trend.client.GeminiTrendClient.Judgment;
 import com.init.kwave.trend.client.NaverDataLabClient;
 import com.init.kwave.trend.client.GeminiTrendClient.TranslationDraft;
 import com.init.kwave.trend.client.WikimediaImageClient.Image;
@@ -9,11 +11,14 @@ import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
 import com.init.kwave.trend.dto.TrendCandidateEvidence;
 import com.init.kwave.trend.dto.TrendCandidateResponse;
 import com.init.kwave.trend.dto.TrendItemResponse;
+import com.init.kwave.trend.entity.TrendAiConfidence;
+import com.init.kwave.trend.entity.TrendAiRecommendation;
 import com.init.kwave.trend.entity.TrendCandidateStatus;
 import com.init.kwave.trend.entity.TrendItem;
 import com.init.kwave.trend.entity.TrendItemCategory;
 import com.init.kwave.trend.entity.TrendItemSource;
 import com.init.kwave.trend.entity.TrendItemStatus;
+import com.init.kwave.trend.entity.TrendRejectReason;
 import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemSearchPointRepository;
@@ -258,14 +263,124 @@ class TrendCandidateFlowTest {
         assertThat(service.getCandidates(TrendCandidateStatus.PENDING).get(0).searchScore()).isEqualByComparingTo("873.9");
     }
 
+    @Test
+    void AI_추천은_새_후보와_다시_잡힌_대기_후보에_저장되고_조건을_만족한_후보만_자동_승인_대상이다() {
+        writer.save(draft("치이카와", "ITEM", review(TrendAiRecommendation.APPROVE, TrendAiConfidence.MEDIUM)),
+                evidence("a"), Optional.empty(), 150.0, DAY1);
+        writer.save(draft("말랑이", "ITEM", review(TrendAiRecommendation.APPROVE, TrendAiConfidence.HIGH)),
+                evidence("b"), Optional.empty(), 150.0, DAY1);
+        // 다음 날 다시 잡히면서 확신이 높아짐 → 이틀 언급 + 확신 높음
+        writer.save(draft("치이카와", "ITEM", review(TrendAiRecommendation.APPROVE, TrendAiConfidence.HIGH)),
+                evidence("c"), Optional.empty(), null, DAY2);
+        flushAndClear();
+
+        assertThat(service.getCandidates(TrendCandidateStatus.PENDING)).filteredOn(c -> c.name().equals("치이카와"))
+                .singleElement().satisfies(c -> {
+                    assertThat(c.aiConfidence()).isEqualTo(TrendAiConfidence.HIGH);
+                    assertThat(c.aiReason()).isEqualTo("이유");
+                });
+        // 말랑이는 하루만 언급돼 대기
+        assertThat(service.autoApprovable()).extracting(TrendCandidateService.AutoApprovable::name).containsExactly("치이카와");
+
+        Integer id = service.autoApprovable().get(0).candidateId();
+        service.register(id, TrendCandidateApproveRequest.asIs(), true);
+        flushAndClear();
+        assertThat(service.getCandidates(TrendCandidateStatus.APPROVED)).singleElement()
+                .satisfies(c -> assertThat(c.autoApproved()).isTrue());
+    }
+
+    @Test
+    void 내리면_아이템은_공개_API_와_내보내기에서_빠지고_후보는_승인_후_내림으로_거절된다() {
+        writer.save(draft("치이카와", "ITEM"), evidence("a"), Optional.empty(), null, DAY1);
+        Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
+        ApprovedItem approved = service.register(id, TrendCandidateApproveRequest.asIs(), true);
+        flushAndClear();
+
+        TrendCandidateResponse withdrawn = service.withdraw(id);
+        flushAndClear();
+
+        assertThat(withdrawn.status()).isEqualTo(TrendCandidateStatus.REJECTED);
+        assertThat(withdrawn.rejectReason()).isEqualTo(TrendRejectReason.WITHDRAWN);
+        assertThat(itemRepository.findById(approved.trendItemId()).orElseThrow().getStatus()).isEqualTo(TrendItemStatus.HIDDEN);
+        TrendItemService itemService = new TrendItemService(itemRepository, translationRepository, pointRepository);
+        assertThat(itemService.getItems(TrendItemStatus.ACTIVE, "en")).isEmpty();
+        assertThatThrownBy(() -> itemService.getItem(approved.trendItemId(), "en")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new TrendItemExportService(itemRepository, translationRepository).itemsCsv()).doesNotContain("치이카와");
+        // 같은 이름은 다시 후보로 올리지 않고, 두 번 내릴 수 없다
+        assertThat(writer.knownNames().skip()).contains("치이카와");
+        assertThatThrownBy(() -> service.withdraw(id)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("승인한 후보만");
+    }
+
+    @Test
+    void 거절_이유는_사람이_고를_수_있는_값만_받는다() {
+        writer.save(draft("샤넬 팝업", "PLACE"), evidence("a"), Optional.empty(), null, DAY1);
+        writer.save(draft("K-뜨개", "MEME"), evidence("b"), Optional.empty(), null, DAY1);
+        flushAndClear();
+        Integer chanel = candidateRepository.findByNormalizedName("샤넬팝업").orElseThrow().getTrendItemCandidateId();
+        Integer knit = candidateRepository.findByNormalizedName("k-뜨개").orElseThrow().getTrendItemCandidateId();
+
+        assertThat(service.reject(chanel, TrendRejectReason.AD).rejectReason()).isEqualTo(TrendRejectReason.AD);
+        assertThatThrownBy(() -> service.reject(knit, TrendRejectReason.WITHDRAWN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.reject(knit, TrendRejectReason.LOW_SEARCH)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 판단_예시는_사람이_한_승인_거절_내림만_최근_순으로_최대_30건_넘긴다() {
+        writer.save(draft("직접 승인", "ITEM"), evidence("a"), Optional.empty(), null, DAY1);
+        writer.save(draft("자동 승인", "ITEM"), evidence("b"), Optional.empty(), null, DAY1);
+        writer.save(draft("광고", "PLACE"), evidence("c"), Optional.empty(), null, DAY1);
+        writer.save(draft("검색 미달", "MEME"), evidence("d"), Optional.empty(), null, DAY1);
+        writer.save(draft("내린 것", "FOOD"), evidence("e"), Optional.empty(), null, DAY1);
+        flushAndClear();
+        service.register(idOf("직접승인"), TrendCandidateApproveRequest.asIs(), false);
+        service.register(idOf("자동승인"), TrendCandidateApproveRequest.asIs(), true);
+        service.reject(idOf("광고"), TrendRejectReason.AD);
+        service.applyScore(idOf("검색미달"), 10.0);
+        service.register(idOf("내린것"), TrendCandidateApproveRequest.asIs(), true);
+        service.withdraw(idOf("내린것"));
+        flushAndClear();
+
+        List<Judgment> history = writer.knownNames().history();
+
+        // 검토 시각이 같으면 나중 후보가 앞. 자동 승인·검색량 미달 자동 거절은 빠진다
+        assertThat(history).extracting(Judgment::name).containsExactly("내린 것", "광고", "직접 승인");
+        assertThat(history.get(0).rejectReason()).isEqualTo("WITHDRAWN");
+        assertThat(history.get(1).decision()).isEqualTo("REJECTED");
+        assertThat(history.get(2).decision()).isEqualTo("APPROVED");
+        assertThat(history.get(2).description()).isEqualTo("설명");
+
+        for (int i = 0; i < 31; i++) {
+            writer.save(draft("거절" + i, "MEME"), evidence("r" + i), Optional.empty(), null, DAY1);
+        }
+        flushAndClear();
+        candidateRepository.findAll().stream().filter(c -> c.getName().startsWith("거절"))
+                .forEach(c -> service.reject(c.getTrendItemCandidateId(), TrendRejectReason.NOT_TREND));
+        flushAndClear();
+        assertThat(writer.knownNames().history()).hasSize(30).first()
+                .satisfies(j -> assertThat(j.name()).isEqualTo("거절30"));
+    }
+
+    private Integer idOf(String normalizedName) {
+        return candidateRepository.findByNormalizedName(normalizedName).orElseThrow().getTrendItemCandidateId();
+    }
+
+    private static AiReview review(TrendAiRecommendation recommendation, TrendAiConfidence confidence) {
+        return new AiReview(recommendation, confidence, "이유");
+    }
+
     private void flushAndClear() {
         em.flush();
         em.clear();
     }
 
     private static CandidateDraft draft(String name, String category) {
+        return draft(name, category, null);
+    }
+
+    private static CandidateDraft draft(String name, String category, AiReview review) {
         return new CandidateDraft(name, category, "romanized", List.of(name.replace(" ", ""), "검색어"), "설명", "예문",
-                "yemun", "query", List.of(0));
+                "yemun", "query", List.of(0), review);
     }
 
     private static List<TrendCandidateEvidence> evidence(String... ids) {

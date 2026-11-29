@@ -49,7 +49,9 @@ class TrendCandidateOrchestrationTest {
     private final WikimediaImageClient wikimedia = mock(WikimediaImageClient.class);
     private final TrendCandidateWriter writer = mock(TrendCandidateWriter.class);
     private final TrendSearchScorer scorer = mock(TrendSearchScorer.class);
-    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer, CLOCK);
+    private final TrendCandidateAutoApprover autoApprover = mock(TrendCandidateAutoApprover.class);
+    private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer,
+            autoApprover, CLOCK);
 
     @Test
     void Gemini_키가_없으면_아무것도_모으지_않는다() {
@@ -68,14 +70,14 @@ class TrendCandidateOrchestrationTest {
         when(google.fetchKorea()).thenThrow(new IllegalStateException("timeout"));
         TrendSignal news = new TrendSignal(TrendSignal.NAVER_NEWS, "오픈런", "치이카와 굿즈 오픈런", null, "https://n/1");
         when(naver.latest(anyString(), anyInt())).thenReturn(List.of(news));
-        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of("두쫀쿠"), List.of("치이카와")));
-        when(gemini.classify(anyList(), anyList(), anyList())).thenReturn(List.of());
+        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of("두쫀쿠"), List.of("치이카와"), List.of()));
+        when(gemini.classify(anyList(), anyList(), anyList(), anyList())).thenReturn(List.of());
 
         TrendCandidateCollectResult result = collector.collect();
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<TrendSignal>> signals = ArgumentCaptor.forClass(List.class);
-        verify(gemini).classify(signals.capture(), eq(List.of("두쫀쿠")), eq(List.of("치이카와")));
+        verify(gemini).classify(signals.capture(), eq(List.of("두쫀쿠")), eq(List.of("치이카와")), eq(List.of()));
         assertThat(signals.getValue()).containsExactly(news);
         assertThat(result.signals()).isEqualTo(1);
         assertThat(result.errors()).anyMatch(e -> e.startsWith("google"));
@@ -90,8 +92,8 @@ class TrendCandidateOrchestrationTest {
                 new TrendSignal(TrendSignal.GOOGLE_TRENDS, "스카프리오", "남대문 오픈런", null, "https://g/2")));
         CandidateDraft food = draft("생초코모찌", "FOOD", 0);
         CandidateDraft place = draft("스카프리오", "PLACE", 1);
-        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of()));
-        when(gemini.classify(anyList(), anyList(), anyList())).thenReturn(List.of(food, place));
+        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of(), List.of()));
+        when(gemini.classify(anyList(), anyList(), anyList(), anyList())).thenReturn(List.of(food, place));
         when(writer.known(anyString())).thenReturn(TrendCandidateWriter.Known.NEW);
         when(scorer.score(anyString(), anyList())).thenReturn(Optional.empty());
         when(wikimedia.findFirstFree("query")).thenReturn(Optional.empty());
@@ -121,8 +123,8 @@ class TrendCandidateOrchestrationTest {
         CandidateDraft unknown = draft("데이터랩 장애", "ITEM", 1);
         CandidateDraft existingLow = draft("주지훈 짤", "MEME", 2);
         CandidateDraft item = draft("두쫀쿠", "FOOD", 3);
-        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of()));
-        when(gemini.classify(anyList(), anyList(), anyList())).thenReturn(List.of(low, unknown, existingLow, item));
+        when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of(), List.of()));
+        when(gemini.classify(anyList(), anyList(), anyList(), anyList())).thenReturn(List.of(low, unknown, existingLow, item));
         when(writer.known("K-뜨개")).thenReturn(TrendCandidateWriter.Known.NEW);
         when(writer.known("데이터랩 장애")).thenReturn(TrendCandidateWriter.Known.NEW);
         when(writer.known("주지훈 짤")).thenReturn(TrendCandidateWriter.Known.CANDIDATE);
@@ -151,7 +153,7 @@ class TrendCandidateOrchestrationTest {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
         TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
-        when(service.register(eq(3), any())).thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
+        when(service.register(eq(3), any(), eq(false))).thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);
         when(gemini.translate(anyString(), anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("429"));
         when(refresher.refreshOne(7)).thenReturn(Optional.empty());
@@ -170,7 +172,7 @@ class TrendCandidateOrchestrationTest {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
         TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
-        when(service.register(eq(3), any(TrendCandidateApproveRequest.class)))
+        when(service.register(eq(3), any(TrendCandidateApproveRequest.class), eq(false)))
                 .thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);
         Map<String, TranslationDraft> translations = Map.of("en", new TranslationDraft("Chiikawa", "d", "m"),
@@ -187,6 +189,6 @@ class TrendCandidateOrchestrationTest {
     }
 
     private static CandidateDraft draft(String name, String category, int evidenceId) {
-        return new CandidateDraft(name, category, null, List.of(name), "설명", "예문", null, "query", List.of(evidenceId));
+        return new CandidateDraft(name, category, null, List.of(name), "설명", "예문", null, "query", List.of(evidenceId), null);
     }
 }

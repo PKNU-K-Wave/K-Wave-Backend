@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// 매일 뉴스·인기 검색어를 모아 Gemini 로 유행 아이템 후보를 추리고 저장한다.
+// 매일 뉴스·인기 검색어를 모아 Gemini 로 유행 아이템 후보를 추리고(관리자 판단 기록을 예시로 승인 추천까지) 저장한다.
 // 한 재료가 실패해도 나머지로 계속하고, Gemini 키가 없으면 아무것도 하지 않는다
 @Slf4j
 @Service
@@ -38,37 +38,39 @@ public class TrendCandidateCollector {
     private final WikimediaImageClient wikimedia;
     private final TrendCandidateWriter writer;
     private final TrendSearchScorer scorer;
+    private final TrendCandidateAutoApprover autoApprover;
     private final Clock clock;
 
     public TrendCandidateCollector(GoogleTrendsRssClient googleTrends, NaverNewsClient naverNews, GeminiTrendClient gemini,
                                    WikimediaImageClient wikimedia, TrendCandidateWriter writer, TrendSearchScorer scorer,
-                                   Clock trendClock) {
+                                   TrendCandidateAutoApprover autoApprover, Clock trendClock) {
         this.googleTrends = googleTrends;
         this.naverNews = naverNews;
         this.gemini = gemini;
         this.wikimedia = wikimedia;
         this.writer = writer;
         this.scorer = scorer;
+        this.autoApprover = autoApprover;
         this.clock = trendClock;
     }
 
     public TrendCandidateCollectResult collect() {
         if (!gemini.isEnabled()) {
-            return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, 0, List.of("GEMINI_API_KEY 없음"));
+            return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, 0, List.of(), List.of("GEMINI_API_KEY 없음"));
         }
         List<String> errors = new ArrayList<>();
         List<TrendSignal> signals = gatherSignals(errors);
         if (signals.isEmpty()) {
-            return new TrendCandidateCollectResult(true, 0, 0, 0, 0, 0, 0, errors);
+            return new TrendCandidateCollectResult(true, 0, 0, 0, 0, 0, 0, List.of(), errors);
         }
         List<CandidateDraft> drafts;
         try {
             TrendCandidateWriter.KnownNames known = writer.knownNames();
-            drafts = gemini.classify(signals, known.skip(), known.pending());
+            drafts = gemini.classify(signals, known.skip(), known.pending(), known.history());
         } catch (Exception e) {
             log.warn("유행 후보 분류 실패: {}", e.getMessage());
             errors.add("gemini: " + e.getMessage());
-            return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, 0, errors);
+            return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, 0, List.of(), errors);
         }
         LocalDate today = LocalDate.now(clock);
         int created = 0, updated = 0, skipped = 0, lowSearch = 0;
@@ -96,8 +98,10 @@ public class TrendCandidateCollector {
                 case SKIPPED_INVALID -> errors.add("분류 오류: " + draft.name() + " (" + draft.category() + ")");
             }
         }
+        // 오늘 받은 AI 추천까지 저장한 뒤, 조건을 모두 만족하는 대기 후보를 자동 승인한다
+        List<String> autoApproved = autoApprover.run(errors);
         TrendCandidateCollectResult result = new TrendCandidateCollectResult(true, signals.size(), drafts.size(),
-                created, updated, skipped, lowSearch, errors);
+                created, updated, skipped, lowSearch, autoApproved, errors);
         log.info("유행 후보 수집: {}", result);
         return result;
     }

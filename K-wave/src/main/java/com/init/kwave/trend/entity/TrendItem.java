@@ -121,10 +121,21 @@ public class TrendItem {
         this.startedOn = startedOn;
     }
 
+    // 내린 아이템은 검색 추이를 다시 계산해도 숨김을 유지한다
     public void applyTrend(TrendBadge badge, TrendItemStatus status, LocalDate updatedOn) {
         this.badge = badge;
-        this.status = status;
+        if (this.status != TrendItemStatus.HIDDEN) {
+            this.status = status;
+        }
         this.trendUpdatedOn = updatedOn;
+    }
+
+    public void hide() {
+        this.status = TrendItemStatus.HIDDEN;
+    }
+
+    public boolean isHidden() {
+        return status == TrendItemStatus.HIDDEN;
     }
 
     public List<String> keywords() {

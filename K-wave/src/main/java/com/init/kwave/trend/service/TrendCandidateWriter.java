@@ -2,13 +2,16 @@ package com.init.kwave.trend.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.trend.client.GeminiTrendClient.AiReview;
 import com.init.kwave.trend.client.GeminiTrendClient.CandidateDraft;
+import com.init.kwave.trend.client.GeminiTrendClient.Judgment;
 import com.init.kwave.trend.client.WikimediaImageClient.Image;
 import com.init.kwave.trend.dto.TrendCandidateEvidence;
 import com.init.kwave.trend.entity.TrendCandidateStatus;
 import com.init.kwave.trend.entity.TrendItem;
 import com.init.kwave.trend.entity.TrendItemCandidate;
 import com.init.kwave.trend.entity.TrendItemCategory;
+import com.init.kwave.trend.entity.TrendRejectReason;
 import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +36,10 @@ public class TrendCandidateWriter {
 
     // 후보 하나에 남길 근거 기사 최대 수
     static final int MAX_EVIDENCE = 10;
+    // Gemini 에 예시로 넘길 관리자 판단 최대 수 (최근 것부터)
+    static final int MAX_HISTORY = 30;
+    // 예시에 넣을 설명 길이
+    private static final int HISTORY_DESCRIPTION_LENGTH = 120;
 
     public enum Outcome { CREATED, UPDATED, SKIPPED_EXISTING, SKIPPED_INVALID }
 
@@ -43,8 +50,9 @@ public class TrendCandidateWriter {
     private final TrendItemRepository itemRepository;
     private final ObjectMapper mapper;
 
-    // Gemini 에 넘길 이름. skip 은 다시 올리지 않을 것(등록된 아이템·거절한 후보), pending 은 대기 중 후보
-    public record KnownNames(List<String> skip, List<String> pending) {
+    // Gemini 에 넘길 이름. skip 은 다시 올리지 않을 것(등록된 아이템·거절한 후보), pending 은 대기 중 후보,
+    // history 는 관리자 판단 예시
+    public record KnownNames(List<String> skip, List<String> pending, List<Judgment> history) {
     }
 
     @Transactional(readOnly = true)
@@ -55,7 +63,30 @@ public class TrendCandidateWriter {
                 .distinct().toList();
         List<String> pending = candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(
                 TrendCandidateStatus.PENDING).stream().map(TrendItemCandidate::getName).toList();
-        return new KnownNames(skip, pending);
+        return new KnownNames(skip, pending, history());
+    }
+
+    /**
+     * 사람이 내린 판단만 최근 순으로 최대 30건: 직접 승인, 거절(검색량 미달 자동 거절 제외), 내림.
+     * 자동 승인한 후보는 AI 자신의 판단이라 넣지 않는다 (내리면 WITHDRAWN 거절로 들어간다)
+     **/
+    private List<Judgment> history() {
+        return candidateRepository.findByStatusInOrderByReviewedAtDescTrendItemCandidateIdDesc(
+                        List.of(TrendCandidateStatus.APPROVED, TrendCandidateStatus.REJECTED)).stream()
+                .filter(c -> c.getStatus() == TrendCandidateStatus.APPROVED
+                        ? !c.isAutoApproved()
+                        : c.getRejectReason() != TrendRejectReason.LOW_SEARCH)
+                .limit(MAX_HISTORY)
+                .map(c -> new Judgment(c.getName(), c.getCategory().name(), c.getStatus().name(),
+                        c.getRejectReason() == null ? null : c.getRejectReason().name(), shorten(c.getDescription())))
+                .toList();
+    }
+
+    private static String shorten(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        return text.length() <= HISTORY_DESCRIPTION_LENGTH ? text : text.substring(0, HISTORY_DESCRIPTION_LENGTH) + "…";
     }
 
     /** 이름이 이미 유행 아이템인지, 후보로 있는지, 처음인지 (검색량 점수·이미지 검색이 필요한지 판단용) **/
@@ -85,6 +116,9 @@ public class TrendCandidateWriter {
                     .filter(k -> !oldKeys.contains(k)).count();
             candidate.seenAgain(today, newMentions, writeEvidence(merge(old, evidence)));
             candidate.updateSearchScore(searchScore);
+            if (candidate.getStatus() == TrendCandidateStatus.PENDING) {
+                applyReview(candidate, draft);
+            }
             return Outcome.UPDATED;
         }
         TrendItemCategory category;
@@ -101,8 +135,14 @@ public class TrendCandidateWriter {
                 .build();
         image.ifPresent(i -> candidate.attachImage(i.url(), i.author(), i.license(), i.pageUrl()));
         candidate.updateSearchScore(searchScore);
+        applyReview(candidate, draft);
         candidateRepository.save(candidate);
         return Outcome.CREATED;
+    }
+
+    private static void applyReview(TrendItemCandidate candidate, CandidateDraft draft) {
+        AiReview review = draft.review() == null ? AiReview.NONE : draft.review();
+        candidate.applyAiReview(review.recommendation(), review.confidence(), review.reason());
     }
 
     public List<TrendCandidateEvidence> readEvidence(String json) {

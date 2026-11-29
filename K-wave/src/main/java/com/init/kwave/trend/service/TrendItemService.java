@@ -62,7 +62,9 @@ public class TrendItemService {
     }
 
     public TrendItemDetailResponse getItem(Integer trendItemId, String language) {
+        // 내린 아이템은 없는 것처럼 다룬다
         TrendItem item = itemRepository.findById(trendItemId)
+                .filter(found -> !found.isHidden())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유행 아이템입니다."));
         List<TrendItemSearchPoint> points = pointRepository.findByTrendItemIdOrderByWeekStartAsc(trendItemId);
         TrendItemResponse card = TrendItemResponse.from(item, translations(List.of(trendItemId), language).get(trendItemId),

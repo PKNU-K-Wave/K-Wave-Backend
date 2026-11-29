@@ -43,6 +43,7 @@ public class TrendItemExportService {
         Map<Integer, String> externalIds = items().stream()
                 .collect(Collectors.toMap(TrendItem::getTrendItemId, TrendItem::getExternalItemId));
         List<String[]> rows = translationRepository.findAll().stream()
+                .filter(t -> externalIds.containsKey(t.getTrendItemId()))
                 .sorted(Comparator.comparing((TrendItemTranslation t) -> externalIds.getOrDefault(t.getTrendItemId(), ""))
                         .thenComparing(TrendItemTranslation::getLanguage))
                 .map(t -> new String[]{externalIds.get(t.getTrendItemId()), t.getLanguage(), t.getName(), t.getDescription(),
@@ -51,8 +52,10 @@ public class TrendItemExportService {
         return csv(TRANSLATION_HEADER, rows);
     }
 
+    // 내린 아이템은 데이터 저장소로 내보내지 않는다 (다시 적재하면 공개되므로)
     private List<TrendItem> items() {
-        return itemRepository.findAll().stream().sorted(Comparator.comparing(TrendItem::getExternalItemId)).toList();
+        return itemRepository.findAll().stream().filter(item -> !item.isHidden())
+                .sorted(Comparator.comparing(TrendItem::getExternalItemId)).toList();
     }
 
     private static String csv(String[] header, List<String[]> rows) {
