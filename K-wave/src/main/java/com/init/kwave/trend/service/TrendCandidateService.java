@@ -8,6 +8,7 @@ import com.init.kwave.trend.entity.TrendItem;
 import com.init.kwave.trend.entity.TrendItemCandidate;
 import com.init.kwave.trend.entity.TrendItemSource;
 import com.init.kwave.trend.entity.TrendItemTranslation;
+import com.init.kwave.trend.entity.TrendRejectReason;
 import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemTranslationRepository;
@@ -65,7 +66,7 @@ public class TrendCandidateService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
         candidate.updateSearchScore(score);
         if (candidate.getStatus() == TrendCandidateStatus.PENDING && !TrendSearchScorer.passes(score)) {
-            candidate.reject(LocalDateTime.now(trendClock));
+            candidate.reject(LocalDateTime.now(trendClock), TrendRejectReason.LOW_SEARCH);
             return true;
         }
         return false;
@@ -74,7 +75,7 @@ public class TrendCandidateService {
     @Transactional
     public TrendCandidateResponse reject(Integer candidateId) {
         TrendItemCandidate candidate = pending(candidateId);
-        candidate.reject(LocalDateTime.now(trendClock));
+        candidate.reject(LocalDateTime.now(trendClock), null);
         return TrendCandidateResponse.from(candidate, writer.readEvidence(candidate.getEvidence()));
     }
 
@@ -103,7 +104,7 @@ public class TrendCandidateService {
                 .imageSourceUrl(withImage ? candidate.getImageSourceUrl() : null)
                 .startedOn(candidate.getFirstSeenOn())
                 .build());
-        candidate.approve(item.getTrendItemId(), LocalDateTime.now(trendClock));
+        candidate.approve(item.getTrendItemId(), LocalDateTime.now(trendClock), false);
         return new ApprovedItem(item.getTrendItemId(), item.getExternalItemId(), item.getName(), item.getCategory().name(),
                 item.getDescription(), item.getExample());
     }

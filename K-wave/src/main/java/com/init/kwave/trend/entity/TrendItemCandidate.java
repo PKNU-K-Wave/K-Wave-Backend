@@ -81,13 +81,32 @@ public class TrendItemCandidate {
     @Column(name = "mention_count", nullable = false)
     private Integer mentionCount;
 
-    // 떡볶이 대비 검색량 % (데이터랩으로 못 구하면 null)
+    // 검색 관심도: 기준 검색어(떡볶이) 대비 검색량 % (데이터랩으로 못 구하면 null)
     @Column(name = "search_score", precision = 8, scale = 1)
     private BigDecimal searchScore;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 10)
     private TrendCandidateStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reject_reason", length = 20)
+    private TrendRejectReason rejectReason;
+
+    // Gemini 가 관리자 판단 기록을 보고 낸 추천 (못 받으면 null)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_recommendation", length = 10)
+    private TrendAiRecommendation aiRecommendation;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_confidence", length = 10)
+    private TrendAiConfidence aiConfidence;
+
+    @Column(name = "ai_reason", length = 500)
+    private String aiReason;
+
+    @Column(name = "auto_approved", nullable = false)
+    private boolean autoApproved;
 
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
@@ -155,14 +174,33 @@ public class TrendItemCandidate {
         if (exampleRomanized != null) this.exampleRomanized = exampleRomanized;
     }
 
-    public void approve(Integer trendItemId, LocalDateTime reviewedAt) {
+    // 가장 최근 수집 때 받은 AI 추천으로 바꾼다. 추천·확신을 못 받았으면 셋 다 비운다 (예전 판단으로 자동 승인하지 않게)
+    public void applyAiReview(TrendAiRecommendation recommendation, TrendAiConfidence confidence, String reason) {
+        boolean valid = recommendation != null && confidence != null;
+        this.aiRecommendation = valid ? recommendation : null;
+        this.aiConfidence = valid ? confidence : null;
+        this.aiReason = valid && reason != null ? truncate(reason.trim(), 500) : null;
+    }
+
+    public void approve(Integer trendItemId, LocalDateTime reviewedAt, boolean auto) {
         this.status = TrendCandidateStatus.APPROVED;
         this.trendItemId = trendItemId;
         this.reviewedAt = reviewedAt;
+        this.autoApproved = auto;
     }
 
-    public void reject(LocalDateTime reviewedAt) {
+    public void reject(LocalDateTime reviewedAt, TrendRejectReason reason) {
         this.status = TrendCandidateStatus.REJECTED;
         this.reviewedAt = reviewedAt;
+        this.rejectReason = reason;
+    }
+
+    // 승인했다가 내림: 거절로 바꾸고 이유를 남긴다 (자동 승인 여부·아이템 번호는 기록으로 남긴다)
+    public void withdraw(LocalDateTime reviewedAt) {
+        reject(reviewedAt, TrendRejectReason.WITHDRAWN);
+    }
+
+    private static String truncate(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
     }
 }
