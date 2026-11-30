@@ -33,6 +33,7 @@ public class FoodSceneChatService {
     private final FoodSceneService foodSceneService;
 
     public Optional<ChatResponse> answer(String message, String lang, ChatContextRequest context) {
+        if(ChatAnswerPolicy.answer(message,lang).isPresent())return Optional.empty();
         String q = message.toLowerCase(Locale.ROOT);
         boolean asksFood = CatalogIntent.has(q, FOOD_WORDS);
         boolean asksVideo = CatalogIntent.has(q, VIDEO_WORDS);

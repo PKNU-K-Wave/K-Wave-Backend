@@ -49,5 +49,14 @@ class CatalogChatDatabaseTest {
         var response=chat.chat(new ChatRequest("recommend music like this","en",new ChatContextRequest("song",source.getSongId(),source.getContent().getContentId(),"Forged name"),List.of()));
         assertThat(response.suggestions()).extracting(item->item.id()).containsExactly("song-"+other.getSongId());assertThat(response.suggestions().get(0).contentId()).isEqualTo(other.getContent().getContentId());assertThat(response.answer()).contains("Source").doesNotContain("Forged name");verifyNoInteractions(llm);
     }
+    @Test void negativeMoodIsFilteredInSqlBeforeThePopularPageIsSelected(){
+        var a=artist();
+        for(int i=0;i<30;i++)song(a,"Sad hit "+i,"Dance","sad",1000+i);
+        song(a,"Happy result","Dance","happy",1);
+        song(a,"Unknown mood","Dance",null,9999);em.flush();
+        var response=chat.chat(new ChatRequest("Recommend songs that are not sad","en",null,List.of()));
+        assertThat(response.suggestions()).extracting(item->item.title()).containsExactly("Happy result");
+        assertThat(response.answer()).contains("excluded the requested mood");
+    }
 }
 

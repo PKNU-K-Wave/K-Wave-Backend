@@ -53,6 +53,23 @@ public class SongService {
     }
 
     /** 그해 발매된 곡을 Last.fm 청취자 순으로 limit 곡까지 조회한다 (청취자 수 없는 곡은 뒤로, 전체 개수는 totalElements) **/
+    public Page<SongResponse> getChatSongs(Pageable pageable, String genre, String mood, boolean ost,
+                                          List<String> excludedMoods, Integer year, String language) {
+        if (excludedMoods.isEmpty() && year == null) return getSongs(pageable, genre, mood, ost, language);
+        Specification<Song> spec = SongSpecifications.all();
+        if (genre != null) spec = spec.and(SongSpecifications.hasGenreMain(genre));
+        if (mood != null) spec = spec.and(SongSpecifications.hasMoodMain(mood));
+        if (ost) spec = spec.and(SongSpecifications.isOst());
+        if (year != null) spec = spec.and(SongSpecifications.releasedInYear(year));
+        if (!excludedMoods.isEmpty()) spec = spec.and((root, query, cb) ->
+                cb.and(cb.isNotNull(root.get("moodMain")), cb.not(root.get("moodMain").in(excludedMoods))));
+        spec = spec.and(SongSpecifications.orderByPopularity(false));
+        Page<Song> result = songRepository.findAll(spec, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(result.getContent()), language);
+        return result.map(song -> SongResponse.from(song, titles, language));
+    }
+
+    /** 그해 발매된 곡을 Last.fm 청취자 순으로 조회한다. */
     public Page<SongResponse> getPopularSongsOfYear(int year, int limit, String language) {
         Specification<Song> spec = SongSpecifications.releasedInYear(year)
                 .and(SongSpecifications.orderByPopularity(false));

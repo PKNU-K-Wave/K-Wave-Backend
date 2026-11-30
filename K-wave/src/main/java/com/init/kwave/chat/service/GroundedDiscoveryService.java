@@ -46,6 +46,7 @@ public class GroundedDiscoveryService {
         if(foodContext||intent.domain()==null&&CatalogIntent.has(q,"foods?|recipes?|ingredients?|cook(?:ing)?|dishes|kimchi|bibimbap|tteokbokki|음식|레시피|요리|재료|김치|비빔밥|떡볶이|食谱|食譜|食材|菜谱|菜譜|料理|レシピ"))return Optional.of(foodAnswer(q,lang,context));
         // Never bypass resolution of a named subject or its detail context. Those remain authoritative.
         if(context!=null||intent.kind()!=CatalogIntent.Kind.RECOMMEND||intent.similar()||intent.withOst()||intent.domain()==null)return Optional.empty();
+        if(intent.year()!=null||intent.lowerIntensity()||!intent.excludedMoods().isEmpty())return Optional.empty();
         if(message.matches(".*[\"“「『《].*"))return Optional.empty();
         boolean descriptive=CatalogIntent.has(q,"heartwarming|slow.burn|feel.good|visually stunning|thought.provoking|bittersweet|healing|set in|set by|about|featuring|여운|힐링|감동적인|治愈|治癒|余韻|心温まる");
         if(!intent.query().isBlank()&&!descriptive)return Optional.empty();

@@ -34,9 +34,9 @@ class GeminiChatClientTest {
                 .andExpect(header("x-goog-api-key","key"))
                 .andExpect(jsonPath("$.generationConfig.maxOutputTokens").value(500))
                 .andExpect(jsonPath("$.tools").doesNotExist())
-                .andRespond(withSuccess("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"Try Parasite from the catalog.\"}]}}]}",MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(providerText("{\"selections\":[0]}"),MediaType.APPLICATION_JSON));
         var client=new GeminiChatClient(mapper,"key","gemini-2.5-flash-lite",true,builder.build());
-        assertThat(client.answer("en","What should I watch first?",evidence)).contains("Try Parasite from the catalog.");
+        assertThat(client.answer("en","What should I watch first?",evidence)).contains("From the stored descriptions of these catalog picks:\n• Parasite\nA family story");
         assertThat(client.answer("en","again",evidence)).isEmpty();
         server.verify();
     }
@@ -54,6 +54,23 @@ class GeminiChatClientTest {
         server.expect(anything()).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         assertThat(new GeminiChatClient(mapper,"key","gemini-2.5-flash-lite",true,builder.build()).answer("en","recommend",evidence)).isEmpty();
         server.verify();
+    }
+    @Test void inventedProseInvalidIndicesAndExtraFieldsCannotBecomeFacts() throws Exception {
+        for(String text:List.of("Parasite was filmed at Imaginary Castle in Busan.","{\"selections\":[99]}","{\"selections\":[-1]}","{\"selections\":[0,0]}","{\"selections\":[\"0\"]}","{\"selections\":[]}")) {
+            var builder=RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+            var server=MockRestServiceServer.bindTo(builder).build();
+            server.expect(anything()).andRespond(withSuccess(providerText(text),MediaType.APPLICATION_JSON));
+            assertThat(new GeminiChatClient(mapper,"key","gemini-2.5-flash-lite",true,builder.build()).answer("en","recommend",evidence)).isEmpty();
+            server.verify();
+        }
+        var builder=RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var server=MockRestServiceServer.bindTo(builder).build();
+        server.expect(anything()).andRespond(withSuccess(providerText("{\"selections\":[0],\"invented\":\"Imaginary Castle\"}"),MediaType.APPLICATION_JSON));
+        assertThat(new GeminiChatClient(mapper,"key","gemini-2.5-flash-lite",true,builder.build()).answer("en","recommend",evidence).orElseThrow()).doesNotContain("Imaginary").contains("A family story");
+    }
+    private String providerText(String value) {
+        try { return mapper.writeValueAsString(java.util.Map.of("candidates",List.of(java.util.Map.of("finishReason","STOP","content",java.util.Map.of("parts",List.of(java.util.Map.of("text",value))))))); }
+        catch(Exception error){throw new IllegalStateException(error);}
     }
 }
 

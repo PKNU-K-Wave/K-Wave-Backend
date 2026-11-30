@@ -39,6 +39,8 @@ public class CatalogChatService {
 
     public Decision answer(String message,String lang,ChatContextRequest context,List<ChatTurnRequest> history){
         CatalogIntent intent=CatalogIntent.parse(message);
+        Optional<ChatResponse> policy = ChatAnswerPolicy.answer(message, lang);
+        if (policy.isPresent()) return new Decision(policy.get(), true, Map.of());
         String help=tr(lang,"I can help with catalog movies, dramas, songs and artists. Ask for a plot, cast, director, OST, members, debut, or similar recommendations.","我可以查询目录中的电影、电视剧、歌曲和艺人。您可以问剧情、演员、导演、OST、成员、出道信息，或寻找相似作品。","登録された映画・ドラマ・曲・アーティストを案内できます。あらすじ、出演者、監督、OST、メンバー、デビュー、似た作品について質問してください。");
         if(intent.kind()==Kind.GREETING)return done(tr(lang,"Hi! ","您好！","こんにちは！")+help,List.of());
         if(intent.kind()==Kind.THANKS)return done(tr(lang,"You're welcome. What would you like to explore next?","不客气，接下来想了解什么？","どういたしまして。次は何を探しましょうか？"),List.of());
@@ -101,7 +103,7 @@ public class CatalogChatService {
             case SONGS->{if(a!=null)return artistSongs(a,lang);if(v!=null)return ost(v,lang);}
             case ARTIST->{if(s!=null&&!text(s.artistName()).isBlank())answer=label(lang,"Artist","艺人","アーティスト")+text(s.artistName());}
             case AGENCY->{if(a!=null&&!text(a.agency()).isBlank())answer=label(lang,"Agency","经纪公司","所属事務所")+text(a.agency());}
-            case GENERATION->{if(a!=null&&!text(a.generation()).isBlank())answer=label(lang,"Generation","世代","世代")+text(a.generation());}
+            case GENERATION->{if(a!=null&&!text(a.generationName()).isBlank())answer=label(lang,"Generation","世代","世代")+text(a.generationName());}
             case RELEASE->{String date=v!=null?Objects.toString(v.releaseDate(),""):s!=null?Objects.toString(s.releaseDate(),""):Objects.toString(a.debutYear(),"");if(!date.isBlank())answer=label(lang,a!=null?"Debut":"Release",a!=null?"出道":"发行／上映",a!=null?"デビュー":"公開・リリース")+date;}
             case EPISODES->{if(v!=null){List<String> lines=new ArrayList<>();if(v.seasonCount()!=null)lines.add(label(lang,"Seasons","季数","シーズン数")+v.seasonCount());if(v.totalEpisodes()!=null)lines.add(label(lang,"Episodes","集数","話数")+v.totalEpisodes());answer=String.join("\n",lines);}}
             case RATING->{if(v!=null&&v.voteAverage()!=null&&v.voteCount()!=null&&v.voteCount()>0)answer=label(lang,"Catalog rating","目录评分","登録されている評価")+v.voteAverage().toPlainString()+" / 10 ("+v.voteCount()+" "+tr(lang,"votes","票","票")+")";}
@@ -116,13 +118,14 @@ public class CatalogChatService {
     }
     // 질문에서 뽑은 이름으로 찾는다. 출연진 질문("who is in X")인데 X 와 이름이 같은 그룹 · 아티스트가 있으면 그쪽을 먼저 쓴다
     private List<SearchResultResponse> findByName(String query,String lang,String type,Kind kind){
+        final String lookup=normalize(query).equals("goblin")?"Guardian: The Lonely and Great God":query;
         if(kind==Kind.CAST){
-            List<SearchResultResponse> exactArtists=searchArtists(query,lang).stream().filter(row->normalize(row.title()).equals(normalize(query))).toList();
+            List<SearchResultResponse> exactArtists=searchArtists(lookup,lang).stream().filter(row->normalize(row.title()).equals(normalize(lookup))).toList();
             if(exactArtists.size()==1)return exactArtists;
         }
-        Page<SearchResultResponse> page=search.search(query,lang,type,PageRequest.of(0,4));
+        Page<SearchResultResponse> page=search.search(lookup,lang,type,PageRequest.of(0,4));
         List<SearchResultResponse> found=page==null?List.of():page.getContent();
-        return found.isEmpty()&&kind==Kind.CAST?searchArtists(query,lang):found;
+        return found.isEmpty()&&kind==Kind.CAST?searchArtists(lookup,lang):preferType(found,preferredType(kind,query));
     }
     private List<SearchResultResponse> searchArtists(String query,String lang){
         Page<SearchResultResponse> page=search.search(query,lang,"ARTIST",PageRequest.of(0,4));
@@ -209,7 +212,10 @@ public class CatalogChatService {
         if(intent.domain()==null&&source==null&&!intent.similar())return done(tr(lang,"Would you like a movie, drama, song, artist, or dish? Add a genre or mood so I can narrow it down.","想找电影、电视剧、歌曲、艺人还是菜品？提供类型或氛围可以缩小范围。","映画・ドラマ・曲・アーティスト・料理のどれを探しますか？ジャンルや雰囲気も教えてください。"),List.of());
         if(intent.similar()&&source==null)return done(tr(lang,"Which title or artist should I use as the starting point? Open a detail card or tell me its name.","您希望以哪部作品或哪位艺人为参考？请打开详情卡片或告诉我名称。","どの作品・アーティストに似たものを探しますか？詳細カードを開くか、名前を教えてください。"),List.of());
         String domain=intent.domain()!=null?intent.domain():source!=null?source.domain():"video";
-        if(source!=null&&source.video()!=null&&intent.withOst())return ost(source.video(),lang);
+        if(source!=null&&source.video()!=null&&(intent.withOst()||"song".equals(domain))){
+            if(!intent.excludedMoods().isEmpty()||intent.mood()!=null||intent.songGenre()!=null||intent.year()!=null)return done(tr(lang,"I can show this title's linked OST, or search the song catalog with your mood, genre and year filters. Which would you prefer?","可以查看此作品的关联 OST，或按氛围、曲风、年份搜索全部歌曲。您想用哪一种？","この作品のOST一覧と、ムード・ジャンル・年による曲検索のどちらにしますか？"),List.of());
+            return ost(source.video(),lang);
+        }
         List<RecommendationResponse> results;
         if("song".equals(domain))results=recommendSongs(intent,source,lang);
         else if("idol".equals(domain))results=recommendArtists(intent,source,lang);
@@ -221,14 +227,16 @@ public class CatalogChatService {
         }
         String intro=source!=null&&intent.similar()?tr(lang,"Catalog picks similar to ","与以下内容相似的目录推荐：","こちらに似た登録コンテンツ：")+text(source.title()):tr(lang,"Here are matching catalog picks:","以下是符合条件的目录推荐：","条件に合う登録コンテンツです：");
         String details=results.stream().map(card->"• "+text(card.title())+(card.tags().isEmpty()?"":" — "+String.join(", ",card.tags()))+(card.description().isBlank()?"":"\n  "+clip(text(card.description()),130))).collect(Collectors.joining("\n"));
-        return done(intro+"\n"+tr(lang,"Based on stored genres, moods or linked metadata, not a subjective review.","依据已记录的类型、氛围或关联信息，并非主观影评。","登録済みのジャンル・ムード・関連情報に基づく候補です。主観的なレビューではありません。")+"\n"+details,results);
+        String note = intent.lowerIntensity() ? tr(lang,"I excluded Horror and Thriller tags. The catalog does not measure fear intensity, so these are not guaranteed to feel less scary.","已排除恐怖和惊悚标签。目录没有恐怖程度数据，不能保证观看感受更轻松。","ホラー・スリラーのタグを除外しました。怖さの強度は未登録のため、怖くないと保証はできません。")
+                : !intent.excludedMoods().isEmpty() ? tr(lang,"I excluded the requested mood tags; only songs with recorded mood labels are included.","已排除指定氛围，仅显示有已记录氛围标签的歌曲。","指定のムードを除外し、ムードが登録された曲のみを選びました。") : "";
+        return done(intro+"\n"+tr(lang,"Based on stored genres, moods or linked metadata, not a subjective review.","依据已记录的类型、氛围或关联信息，并非主观影评。","登録済みのジャンル・ムード・関連情報に基づく候補です。主観的なレビューではありません。")+"\n"+note+"\n"+details,results);
     }
     private List<RecommendationResponse> recommendVideos(CatalogIntent intent,Subject source,String lang){
         VideoResponse seed=source==null?null:source.video();
-        List<String> wanted=!intent.genres().isEmpty()?intent.genres():seed==null?List.of():safe(seed.genreCodes());
-        if(intent.similar()&&wanted.isEmpty())return List.of();
+        List<String> wanted=(!intent.genres().isEmpty()?intent.genres():seed==null?List.<String>of():safe(seed.genreCodes())).stream().filter(g->!intent.excludedGenres().contains(g)).toList();
+        if(intent.similar()&&wanted.isEmpty()&&!intent.lowerIntensity())return List.of();
         String type=intent.videoType();
-        VideoListFilter filter=new VideoListFilter(type,wanted,null,null,null,intent.withOst()?true:null,intent.excludedGenres());
+        VideoListFilter filter=new VideoListFilter(type,wanted,intent.year(),intent.year(),null,intent.withOst()?true:null,intent.excludedGenres());
         Page<VideoSummaryResponse> page=videos.getVideos(filter,lang,PageRequest.of(0,CANDIDATES,Sort.by(Sort.Order.desc("voteCount"),Sort.Order.asc("contentId"))));
         if(page==null)return List.of();
         return page.getContent().stream().filter(v->seed==null||!Objects.equals(v.contentId(),seed.contentId()))
@@ -240,16 +248,28 @@ public class CatalogChatService {
     private List<RecommendationResponse> recommendSongs(CatalogIntent intent,Subject source,String lang){
         SongResponse seed=source==null?null:source.song();
         String genre=intent.songGenre()!=null?intent.songGenre():intent.similar()&&seed!=null?seed.genreMain():null;
-        String mood=intent.mood()!=null?intent.mood():intent.similar()&&seed!=null?seed.moodMain():null;
-        if(intent.similar()&&genre==null&&mood==null)return List.of();
-        Page<SongResponse> page=songs.getSongs(PageRequest.of(0,CANDIDATES,Sort.by(Sort.Order.desc("lastfmListeners"),Sort.Order.asc("songId"))),genre,mood,intent.withOst(),lang);
-        return page==null?List.of():page.getContent().stream().filter(s->seed==null||!Objects.equals(s.songId(),seed.songId())).limit(6).map(CatalogChatService::cardOf).toList();
+        String inheritedMood=intent.mood()!=null?intent.mood():intent.similar()&&seed!=null?seed.moodMain():null;
+        String mood=inheritedMood!=null&&intent.excludedMoods().contains(inheritedMood)?null:inheritedMood;
+        if(intent.similar()&&genre==null&&mood==null&&intent.excludedMoods().isEmpty())return List.of();
+        Pageable pageable=PageRequest.of(0,CANDIDATES,Sort.by(Sort.Order.desc("lastfmListeners"),Sort.Order.asc("songId")));
+        Page<SongResponse> page=intent.excludedMoods().isEmpty()&&intent.year()==null?songs.getSongs(pageable,genre,mood,intent.withOst(),lang)
+                :songs.getChatSongs(pageable,genre,mood,intent.withOst(),intent.excludedMoods(),intent.year(),lang);
+        return page==null?List.of():page.getContent().stream().filter(s->seed==null||!Objects.equals(s.songId(),seed.songId()))
+                .filter(s->intent.excludedMoods().isEmpty()||s.moodMain()!=null&&!intent.excludedMoods().contains(s.moodMain()))
+                .filter(s->intent.year()==null||s.releaseDate()!=null&&s.releaseDate().getYear()==intent.year()).limit(6).map(CatalogChatService::cardOf).toList();
     }
     private List<RecommendationResponse> recommendArtists(CatalogIntent intent,Subject source,String lang){
         ArtistResponse seed=source==null?null:source.artist();
         String generation=intent.generation()!=null?intent.generation():intent.similar()&&seed!=null?seed.generation():null;
         String agency=intent.similar()&&seed!=null&&generation==null?seed.agencyGroup():null;
         if(intent.similar()&&generation==null&&text(agency).isBlank())return List.of();
+        if(intent.year()!=null)return safe(artists.getDebutArtists(intent.year(),CANDIDATES,lang)).stream()
+                .filter(a->seed==null||!Objects.equals(a.artistId(),seed.artistId()))
+                .filter(a->generation==null||generation.equals(a.generation()))
+                .filter(a->agency==null||agency.equals(a.agencyGroup()))
+                .filter(a->!intent.groupsOnly()||Boolean.TRUE.equals(a.isGroup()))
+                .filter(a->!intent.soloOnly()||Boolean.FALSE.equals(a.isGroup()))
+                .limit(6).map(CatalogChatService::cardOf).toList();
         Page<ArtistResponse> page=artists.getArtists(PageRequest.of(0,CANDIDATES,Sort.by(Sort.Order.desc("lastfmListeners"),Sort.Order.asc("artistId"))),generation,agency,lang);
         return page==null?List.of():page.getContent().stream().filter(a->seed==null||!Objects.equals(a.artistId(),seed.artistId()))
                 .filter(a->!intent.groupsOnly()||Boolean.TRUE.equals(a.isGroup())).filter(a->!intent.soloOnly()||Boolean.FALSE.equals(a.isGroup()))
@@ -270,7 +290,7 @@ public class CatalogChatService {
     private static RecommendationResponse cardOf(VideoResponse v){return new RecommendationResponse("video-"+v.contentId(),v.type().toLowerCase(Locale.ROOT),v.contentId(),v.contentId(),text(v.title()),join(v.director()),v.posterUrl(),safe(v.genres()),clip(text(v.description()),280),1,List.of());}
     private static RecommendationResponse cardOf(VideoSummaryResponse v){return new RecommendationResponse("video-"+v.contentId(),v.type().toLowerCase(Locale.ROOT),v.contentId(),v.contentId(),text(v.title()),join(v.director()),v.posterUrl(),v.posterThumbUrl(),safe(v.genres()),clip(text(v.description()),280),1,List.of("Catalog genre match"),v.voteAverage(),v.voteCount());}
     private static RecommendationResponse cardOf(SongResponse s){return new RecommendationResponse("song-"+s.songId(),"song",s.songId(),s.contentId(),text(s.title()),text(s.artistName()),s.albumImgUrl(),Arrays.stream(new String[]{s.genreMain(),s.moodMain()}).filter(Objects::nonNull).toList(),"",1,List.of());}
-    private static RecommendationResponse cardOf(ArtistResponse a){return new RecommendationResponse("artist-"+a.artistId(),"idol",a.artistId(),a.contentId(),text(a.name()),join(a.generation(),a.agency()),a.repImgUrl(),List.of(),clip(text(a.description()),280),1,List.of());}
+    private static RecommendationResponse cardOf(ArtistResponse a){return new RecommendationResponse("artist-"+a.artistId(),"idol",a.artistId(),a.contentId(),text(a.name()),join(a.generationName(),a.agency()),a.repImgUrl(),List.of(),clip(text(a.description()),280),1,List.of());}
     private static RecommendationResponse cardOf(SearchResultResponse r){String kind=switch(r.resultType()){case "ARTIST"->"idol";case "SONG"->"song";default->"DRAMA".equals(r.subtype())?"drama":"movie";};String prefix=switch(kind){case "idol"->"artist";case "song"->"song";default->"video";};Integer id="video".equals(prefix)?r.contentId():r.domainId();return new RecommendationResponse(prefix+"-"+id,kind,r.domainId(),r.contentId(),text(r.title()),text(r.subtitle()),r.imageUrl(),List.of(),"",1,List.of());}
 }
 
