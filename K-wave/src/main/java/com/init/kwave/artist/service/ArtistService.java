@@ -13,6 +13,7 @@ import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -89,7 +90,7 @@ public class ArtistService {
      **/
     public List<ArtistResponse> getSameAgencyArtists(Integer artistId, int limit, String language) {
         Artist artist = artistRepository.findById(artistId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 아티스트입니다."));
         if (artist.getAgency() == null || artist.getAgency().isBlank()) {
             return List.of();
         }
@@ -126,7 +127,7 @@ public class ArtistService {
     public ArtistResponse getArtist(Integer artistId, String language) {
 
         Artist artist = artistRepository.findById(artistId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 아티스트입니다."));
 
         Integer contentId = artist.getContent().getContentId();
         String name = translatedTitleLoader.titles(List.of(contentId), language).get(contentId);
@@ -136,7 +137,7 @@ public class ArtistService {
     /** 아티스트의 멤버 목록을 그룹 안 순서대로 조회한다. 솔로 아티스트는 빈 목록, includeFormer 가 false 면 현재 멤버만 **/
     public List<MemberResponse> getMembers(Integer artistId, String language, boolean includeFormer) {
         Artist artist = artistRepository.findById(artistId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 아티스트입니다."));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 아티스트입니다."));
         if (!Boolean.TRUE.equals(artist.getIsGroup())) {
             return List.of();
         }

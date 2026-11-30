@@ -12,6 +12,7 @@ import com.init.kwave.trend.entity.TrendRejectReason;
 import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemTranslationRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,7 +68,7 @@ public class TrendCandidateService {
     @Transactional
     public boolean applyScore(Integer candidateId, double score) {
         TrendItemCandidate candidate = candidateRepository.findById(candidateId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 후보입니다: " + candidateId));
         candidate.updateSearchScore(score);
         if (candidate.getStatus() == TrendCandidateStatus.PENDING && !TrendSearchScorer.passes(score)) {
             candidate.reject(LocalDateTime.now(trendClock), TrendRejectReason.LOW_SEARCH);
@@ -107,7 +108,7 @@ public class TrendCandidateService {
     @Transactional
     public TrendCandidateResponse withdraw(Integer candidateId) {
         TrendItemCandidate candidate = candidateRepository.findById(candidateId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 후보입니다: " + candidateId));
         if (candidate.getStatus() != TrendCandidateStatus.APPROVED) {
             throw new IllegalArgumentException("승인한 후보만 내릴 수 있습니다: " + candidate.getStatus());
         }
@@ -162,7 +163,7 @@ public class TrendCandidateService {
 
     private TrendItemCandidate pending(Integer candidateId) {
         TrendItemCandidate candidate = candidateRepository.findById(candidateId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 후보입니다: " + candidateId));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 후보입니다: " + candidateId));
         if (candidate.getStatus() != TrendCandidateStatus.PENDING) {
             throw new IllegalArgumentException("이미 검토한 후보입니다: " + candidate.getStatus());
         }
