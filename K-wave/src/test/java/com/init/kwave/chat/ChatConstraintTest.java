@@ -15,6 +15,7 @@ class ChatConstraintTest {
  void negativeMoodsAreStructured(String q){var i=CatalogIntent.parse(q);assertThat(i.excludedMoods()).contains("sad");assertThat(i.mood()).isNull();assertThat(i.domain()).isEqualTo("song");assertThat(i.query()).isBlank();}
  @Test void namedSimilarityKeepsSubjectSeparateFromConstraints(){var i=CatalogIntent.parse("Recommend movies like Parasite but less scary");assertThat(i.query()).isEqualTo("Parasite");assertThat(i.excludedGenres()).contains("HORROR");}
  @Test void yearUsesAFilterNotATitle(){var i=CatalogIntent.parse("Recommend Korean movies released in 2016");assertThat(i.query()).isBlank();assertThat(i.year()).isEqualTo(2016);}
+ @Test void numericFilmTitlesAreNotConsumedAsYearFilters(){var i=CatalogIntent.parse("Who directed 1987?");assertThat(i.query()).isEqualTo("1987");assertThat(i.year()).isNull();assertThat(CatalogIntent.parse("Recommend 2016 Korean movies").year()).isEqualTo(2016);}
  @Test void chineseRomanceStaysInVideoGenre(){var i=CatalogIntent.parse("推荐一部浪漫的韩国电影");assertThat(i.genres()).contains("ROMANCE");assertThat(i.domain()).isEqualTo("video");}
  @Test void negativeRomanceMovieIsNotAMusicMood(){var i=CatalogIntent.parse("recommend movies without romantic scenes");assertThat(i.excludedGenres()).contains("ROMANCE");assertThat(i.mood()).isNull();}
  @Test void pronounTheyDoesNotBecomeArtistTitle(){assertThat(CatalogIntent.parse("What generation are they?").query()).isBlank();}

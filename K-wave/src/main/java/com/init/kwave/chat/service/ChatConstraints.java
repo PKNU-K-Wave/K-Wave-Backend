@@ -22,9 +22,15 @@ public record ChatConstraints(String normalized, List<String> excludedMoods, Int
         Pattern lessScary = Pattern.compile("(?i)(?:less|not too|not so)\\s+(?:scary|frightening|violent)|덜\\s*(?:무서운|무섭|잔인한)|많이\\s*무섭지\\s*않은|怖すぎない|あまり怖くない|不太恐怖|不那么恐怖|不那麼恐怖");
         boolean lower = lessScary.matcher(value).find();
         value = lessScary.matcher(value).replaceAll(" without horror without thriller ");
-        Matcher year = Pattern.compile("(?<!\\d)((?:19|20)\\d{2})(?!\\d)").matcher(value);
-        Integer selectedYear = year.find() ? Integer.valueOf(year.group(1)) : null;
-        if (selectedYear != null) value = value.replaceAll("(?i)(?:released\\s+)?(?:in|from|during|of|year)?\\s*\\b" + selectedYear + "(?:年|년)?", " ");
+        Matcher year = Pattern.compile("(?i)\\b(?:in|from|during|year)\\s+((?:19|20)\\d{2})(?!\\d)|((?:19|20)\\d{2})(?:年|년)").matcher(value);
+        Integer selectedYear = null;
+        if(year.find()){
+            selectedYear=Integer.valueOf(year.group(1)!=null?year.group(1):year.group(2));
+            value=year.replaceFirst(" ");
+        } else if(CatalogIntent.has(message,"recommend|suggest|추천|おすすめ|推荐|推薦")) {
+            Matcher prefix=Pattern.compile("\\b((?:19|20)\\d{2})\\s+(?=(?:Korean\\s+)?(?:movies?|films?|dramas?|songs?|artists?|groups?))",Pattern.CASE_INSENSITIVE).matcher(value);
+            if(prefix.find()){selectedYear=Integer.valueOf(prefix.group(1));value=prefix.replaceFirst(" ");}
+        }
         String gender = CatalogIntent.has(message, "girl groups?|female|걸그룹|여자 그룹|ガールズグループ|女团|女團") ? "female"
                 : CatalogIntent.has(message, "boy groups?|male|보이그룹|남자 그룹|ボーイズグループ|男团|男團") ? "male" : null;
         return new ChatConstraints(value, List.copyOf(moods), selectedYear, lower, gender);
