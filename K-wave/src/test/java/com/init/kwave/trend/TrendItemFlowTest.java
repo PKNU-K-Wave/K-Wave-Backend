@@ -14,6 +14,7 @@ import com.init.kwave.trend.service.TrendBadgeCalculator;
 import com.init.kwave.trend.service.TrendItemCsvImportService;
 import com.init.kwave.trend.service.TrendItemService;
 import com.init.kwave.trend.service.TrendItemTrendWriter;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -146,7 +147,7 @@ class TrendItemFlowTest {
                 .containsExactly("대방어", "한정선", "말랑이");
         assertThat(service.getItems(TrendItemStatus.PAST, "ko")).extracting(TrendItemResponse::nameKo)
                 .containsExactly("두쫀쿠");
-        assertThatThrownBy(() -> service.getItem(999, "ko")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.getItem(999, "ko")).isInstanceOf(EntityNotFoundException.class);
     }
 
     private void apply(String externalId, TrendBadge badge, TrendItemStatus status) {

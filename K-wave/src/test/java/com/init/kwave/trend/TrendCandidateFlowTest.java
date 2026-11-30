@@ -32,6 +32,7 @@ import com.init.kwave.trend.service.TrendItemCsvImportService;
 import com.init.kwave.trend.service.TrendItemExportService;
 import com.init.kwave.trend.service.TrendItemService;
 import com.init.kwave.trend.service.TrendSearchScorer;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -304,7 +305,7 @@ class TrendCandidateFlowTest {
         assertThat(itemRepository.findById(approved.trendItemId()).orElseThrow().getStatus()).isEqualTo(TrendItemStatus.HIDDEN);
         TrendItemService itemService = new TrendItemService(itemRepository, translationRepository, pointRepository);
         assertThat(itemService.getItems(TrendItemStatus.ACTIVE, "en")).isEmpty();
-        assertThatThrownBy(() -> itemService.getItem(approved.trendItemId(), "en")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> itemService.getItem(approved.trendItemId(), "en")).isInstanceOf(EntityNotFoundException.class);
         assertThat(new TrendItemExportService(itemRepository, translationRepository).itemsCsv()).doesNotContain("치이카와");
         // 같은 이름은 다시 후보로 올리지 않고, 두 번 내릴 수 없다
         assertThat(writer.knownNames().skip()).contains("치이카와");
