@@ -11,7 +11,9 @@ import com.init.kwave.trend.client.NaverNewsClient;
 import com.init.kwave.trend.client.TrendSignal;
 import com.init.kwave.trend.client.WikimediaImageClient;
 import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
+import com.init.kwave.trend.entity.ArticleReview;
 import com.init.kwave.trend.entity.TrendAiConfidence;
+import com.init.kwave.trend.entity.TrendDescriptionVerdict;
 import com.init.kwave.trend.entity.TrendAiRecommendation;
 import com.init.kwave.trend.entity.TrendBadge;
 import com.init.kwave.trend.entity.TrendItem;
@@ -118,7 +120,7 @@ class TrendAutoApproveTest {
         when(autoApprover.run(anyList())).thenReturn(List.of("치이카와"));
         TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini,
                 mock(WikimediaImageClient.class), writer, mock(TrendSearchScorer.class), autoApprover,
-                Clock.fixed(Instant.parse("2026-11-29T00:00:00Z"), ZoneId.of("Asia/Seoul")));
+                mock(TrendCandidateArticleReviewer.class), Clock.fixed(Instant.parse("2026-11-29T00:00:00Z"), ZoneId.of("Asia/Seoul")));
 
         assertThat(collector.collect().autoApproved()).containsExactly("치이카와");
     }
@@ -171,6 +173,9 @@ class TrendAutoApproveTest {
         }
         c.updateSearchScore(score);
         c.applyAiReview(recommendation, confidence, "이유");
+        // 조건 4 (#131): 대표 기사가 있고 설명이 확인됨
+        c.applyArticleReview("https://news/1", new ArticleReview("치이카와 굿즈 오픈런", "주제 기사",
+                TrendDescriptionVerdict.SUPPORTED, List.of(), DAY2.atStartOfDay()));
         return c;
     }
 }

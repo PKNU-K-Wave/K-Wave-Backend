@@ -8,6 +8,7 @@ import com.init.kwave.trend.client.NaverNewsClient;
 import com.init.kwave.trend.client.TrendSignal;
 import com.init.kwave.trend.client.WikimediaImageClient;
 import com.init.kwave.trend.dto.TrendCandidateApproveRequest;
+import com.init.kwave.trend.entity.TrendDescriptionVerdict;
 import com.init.kwave.trend.dto.TrendCandidateApproveResult;
 import com.init.kwave.trend.dto.TrendCandidateCollectResult;
 import com.init.kwave.trend.dto.TrendCandidateEvidence;
@@ -50,8 +51,9 @@ class TrendCandidateOrchestrationTest {
     private final TrendCandidateWriter writer = mock(TrendCandidateWriter.class);
     private final TrendSearchScorer scorer = mock(TrendSearchScorer.class);
     private final TrendCandidateAutoApprover autoApprover = mock(TrendCandidateAutoApprover.class);
+    private final TrendCandidateArticleReviewer articleReviewer = mock(TrendCandidateArticleReviewer.class);
     private final TrendCandidateCollector collector = new TrendCandidateCollector(google, naver, gemini, wikimedia, writer, scorer,
-            autoApprover, CLOCK);
+            autoApprover, articleReviewer, CLOCK);
 
     @Test
     void Gemini_키가_없으면_아무것도_모으지_않는다() {
@@ -88,8 +90,8 @@ class TrendCandidateOrchestrationTest {
         when(gemini.isEnabled()).thenReturn(true);
         when(naver.isEnabled()).thenReturn(false);
         when(google.fetchKorea()).thenReturn(List.of(
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "생초코모찌", "편의점 품절", null, "https://g/1"),
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "스카프리오", "남대문 오픈런", null, "https://g/2")));
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "생초코모찌", "편의점 품절", "생초코모찌 품절", "https://g/1"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "스카프리오", "남대문 오픈런", "스카프리오 오픈런", "https://g/2")));
         CandidateDraft food = draft("생초코모찌", "FOOD", 0);
         CandidateDraft place = draft("스카프리오", "PLACE", 1);
         when(writer.knownNames()).thenReturn(new TrendCandidateWriter.KnownNames(List.of(), List.of(), List.of()));
@@ -115,10 +117,10 @@ class TrendCandidateOrchestrationTest {
         when(gemini.isEnabled()).thenReturn(true);
         when(naver.isEnabled()).thenReturn(false);
         when(google.fetchKorea()).thenReturn(List.of(
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "a", "기사 a", null, "https://g/a"),
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "b", "기사 b", null, "https://g/b"),
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "c", "기사 c", null, "https://g/c"),
-                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "d", "기사 d", null, "https://g/d")));
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "a", "기사 a", "K-뜨개 유행", "https://g/a"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "b", "기사 b", "데이터랩 장애 화제", "https://g/b"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "c", "기사 c", "주지훈 짤 확산", "https://g/c"),
+                new TrendSignal(TrendSignal.GOOGLE_TRENDS, "d", "기사 d", "두쫀쿠 오픈런", "https://g/d")));
         CandidateDraft low = draft("K-뜨개", "MEME", 0);
         CandidateDraft unknown = draft("데이터랩 장애", "ITEM", 1);
         CandidateDraft existingLow = draft("주지훈 짤", "MEME", 2);
@@ -152,7 +154,9 @@ class TrendCandidateOrchestrationTest {
     void 승인은_번역이_실패해도_아이템을_등록하고_경고만_남긴다() {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
-        TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
+        TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher, articleReviewer);
+        when(articleReviewer.pickFor(eq(3), any())).thenReturn(TrendArticlePicker.Result.found(
+                "https://news/1", "치이카와 굿즈 오픈런", "주제 기사", TrendDescriptionVerdict.SUPPORTED, List.of(), false));
         when(service.register(eq(3), any(), eq(false))).thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);
         when(gemini.translate(anyString(), anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("429"));
@@ -171,7 +175,9 @@ class TrendCandidateOrchestrationTest {
     void 승인하면_번역을_저장하고_배지를_돌려준다() {
         TrendCandidateService service = mock(TrendCandidateService.class);
         TrendItemRefresher refresher = mock(TrendItemRefresher.class);
-        TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher);
+        TrendCandidateApprover approver = new TrendCandidateApprover(service, gemini, refresher, articleReviewer);
+        when(articleReviewer.pickFor(eq(3), any())).thenReturn(TrendArticlePicker.Result.found(
+                "https://news/1", "치이카와 굿즈 오픈런", "주제 기사", TrendDescriptionVerdict.SUPPORTED, List.of(), false));
         when(service.register(eq(3), any(TrendCandidateApproveRequest.class), eq(false)))
                 .thenReturn(new ApprovedItem(7, "C0003", "치이카와", "ITEM", "설명", "예문"));
         when(gemini.isEnabled()).thenReturn(true);

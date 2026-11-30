@@ -57,9 +57,10 @@ public class TrendCandidateWriter {
 
     @Transactional(readOnly = true)
     public KnownNames knownNames() {
+        // 대표 기사 없음·만료로 거절된 후보는 다시 올라올 수 있게 건너뛰기 목록에서 뺀다 (#131)
         List<String> skip = Stream.concat(itemRepository.findAll().stream().map(TrendItem::getName),
                         candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(
-                                TrendCandidateStatus.REJECTED).stream().map(TrendItemCandidate::getName))
+                                TrendCandidateStatus.REJECTED).stream().filter(c -> !c.reopenable()).map(TrendItemCandidate::getName))
                 .distinct().toList();
         List<String> pending = candidateRepository.findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(
                 TrendCandidateStatus.PENDING).stream().map(TrendItemCandidate::getName).toList();
@@ -67,7 +68,7 @@ public class TrendCandidateWriter {
     }
 
     /**
-     * 사람이 내린 판단만 최근 순으로 최대 30건: 직접 승인, 거절(검색량 미달 자동 거절 제외), 내림.
+     * 사람이 내린 판단만 최근 순으로 최대 30건: 직접 승인, 거절(검색량 미달·대표 기사 없음·설명 불일치·만료 같은 자동 거절 제외), 내림.
      * 자동 승인한 후보는 AI 자신의 판단이라 넣지 않는다 (내리면 WITHDRAWN 거절로 들어간다)
      **/
     private List<Judgment> history() {
@@ -75,7 +76,7 @@ public class TrendCandidateWriter {
                         List.of(TrendCandidateStatus.APPROVED, TrendCandidateStatus.REJECTED)).stream()
                 .filter(c -> c.getStatus() == TrendCandidateStatus.APPROVED
                         ? !c.isAutoApproved()
-                        : c.getRejectReason() != TrendRejectReason.LOW_SEARCH)
+                        : c.getRejectReason() == null || !c.getRejectReason().automatic())
                 .limit(MAX_HISTORY)
                 .map(c -> new Judgment(c.getName(), c.getCategory().name(), c.getStatus().name(),
                         c.getRejectReason() == null ? null : c.getRejectReason().name(), shorten(c.getDescription())))
@@ -109,6 +110,10 @@ public class TrendCandidateWriter {
         Optional<TrendItemCandidate> existing = candidateRepository.findByNormalizedName(normalized);
         if (existing.isPresent()) {
             TrendItemCandidate candidate = existing.get();
+            // 대표 기사 없음·만료로 자동 거절됐던 후보가 다시 잡히면 대기로 되돌린다 (#131)
+            if (candidate.reopenable()) {
+                candidate.reopen(today);
+            }
             List<TrendCandidateEvidence> old = readEvidence(candidate.getEvidence());
             // 같은 날 다시 모아도 이미 저장한 기사는 다시 세지 않는다
             Set<String> oldKeys = old.stream().map(TrendCandidateWriter::key).collect(Collectors.toSet());
