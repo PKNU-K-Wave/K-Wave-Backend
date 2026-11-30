@@ -7,7 +7,7 @@ import com.init.kwave.trend.entity.TrendItemCandidate;
 
 import java.math.BigDecimal;
 
-// 자동 승인 조건 (#104). 셋 다 만족해야 하고, 하나라도 모자라면 대기 목록에 남겨 사람이 본다
+// 자동 승인 조건 (#104, #131). 넷 다 만족해야 하고, 하나라도 모자라면 대기 목록에 남겨 사람이 본다
 public final class TrendAutoApprovePolicy {
 
     // 검색 관심도 100점 = 기준 검색어와 같은 수준 (저장 기준 50점의 2배)
@@ -24,6 +24,8 @@ public final class TrendAutoApprovePolicy {
                 // 2) 검색 관심도 100점 이상 (점수를 못 구했으면 승인하지 않음)
                 && c.getSearchScore() != null && c.getSearchScore().compareTo(MIN_SEARCH_SCORE) >= 0
                 // 3) 이틀 이상 언급 (하루 반짝 뉴스 제외)
-                && c.getLastSeenOn().isAfter(c.getFirstSeenOn());
+                && c.getLastSeenOn().isAfter(c.getFirstSeenOn())
+                // 4) 대표 기사가 있고 설명이 그 기사로 확인됨 (#131)
+                && c.hasConfirmedArticle();
     }
 }

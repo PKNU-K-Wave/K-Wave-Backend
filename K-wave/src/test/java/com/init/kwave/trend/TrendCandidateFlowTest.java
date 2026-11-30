@@ -14,6 +14,7 @@ import com.init.kwave.trend.dto.TrendItemResponse;
 import com.init.kwave.trend.entity.TrendAiConfidence;
 import com.init.kwave.trend.entity.TrendAiRecommendation;
 import com.init.kwave.trend.entity.TrendCandidateStatus;
+import com.init.kwave.trend.entity.TrendDescriptionVerdict;
 import com.init.kwave.trend.entity.TrendItem;
 import com.init.kwave.trend.entity.TrendItemCategory;
 import com.init.kwave.trend.entity.TrendItemSource;
@@ -23,6 +24,7 @@ import com.init.kwave.trend.repository.TrendItemCandidateRepository;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemSearchPointRepository;
 import com.init.kwave.trend.repository.TrendItemTranslationRepository;
+import com.init.kwave.trend.service.TrendArticlePicker;
 import com.init.kwave.trend.service.TrendCandidateRescorer;
 import com.init.kwave.trend.service.TrendCandidateService;
 import com.init.kwave.trend.service.TrendCandidateService.ApprovedItem;
@@ -137,7 +139,7 @@ class TrendCandidateFlowTest {
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
 
         ApprovedItem approved = service.register(id, new TrendCandidateApproveRequest(
-                null, TrendItemCategory.MEME, null, null, "고친 설명", null, null, false));
+                null, TrendItemCategory.MEME, null, null, "고친 설명", null, null, false, null));
         flushAndClear();
 
         TrendItem item = itemRepository.findById(approved.trendItemId()).orElseThrow();
@@ -163,7 +165,7 @@ class TrendCandidateFlowTest {
         writer.save(draft("생초코모찌", "FOOD"), evidence("a"), Optional.of(IMAGE), null, DAY1);
         Integer id = candidateRepository.findAll().get(0).getTrendItemCandidateId();
 
-        assertThatThrownBy(() -> service.register(id, new TrendCandidateApproveRequest("두쫀쿠", null, null, null, null, null, null, null)))
+        assertThatThrownBy(() -> service.register(id, new TrendCandidateApproveRequest("두쫀쿠", null, null, null, null, null, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이미 있습니다");
         em.clear();
         ApprovedItem approved = service.register(id, TrendCandidateApproveRequest.asIs());
@@ -273,6 +275,13 @@ class TrendCandidateFlowTest {
         // 다음 날 다시 잡히면서 확신이 높아짐 → 이틀 언급 + 확신 높음
         writer.save(draft("치이카와", "ITEM", review(TrendAiRecommendation.APPROVE, TrendAiConfidence.HIGH)),
                 evidence("c"), Optional.empty(), null, DAY2);
+        flushAndClear();
+        // 두 후보 모두 대표 기사가 확인됨 (자동 승인 조건 4)
+        for (String name : List.of("치이카와", "말랑이")) {
+            service.saveArticleReview(candidateRepository.findByNormalizedName(name).orElseThrow().getTrendItemCandidateId(),
+                    TrendArticlePicker.Result.found("https://news/" + name, name + " 열풍", "주제 기사",
+                            TrendDescriptionVerdict.SUPPORTED, List.of(), false));
+        }
         flushAndClear();
 
         assertThat(service.getCandidates(TrendCandidateStatus.PENDING)).filteredOn(c -> c.name().equals("치이카와"))

@@ -34,6 +34,8 @@
   .status { color: var(--muted); font-size: 13px; margin: 0 0 12px; min-height: 20px; white-space: pre-wrap; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
           margin-bottom: 14px; display: grid; grid-template-columns: 140px 1fr; gap: 14px; }
+  .card.item { grid-template-columns: 1fr; }
+  .card.hidden-item { opacity: .6; }
   .thumb { width: 140px; height: 140px; border-radius: 8px; object-fit: cover; background: var(--chip);
            display: flex; align-items: center; justify-content: center; font-size: 40px; }
   .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
@@ -45,6 +47,15 @@
   .chip.auto { background: var(--accent); color: #fff; font-weight: 700; }
   .ai { margin: 6px 0 0; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--chip); }
   .ai.approve { color: var(--ok); } .ai.hold { color: var(--warn); } .ai.none { color: var(--muted); }
+  .article { margin: 6px 0 0; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  .article a { color: var(--accent); }
+  .article.ok { border-color: var(--ok); } .article.warn { border-color: var(--warn); } .article.bad { border-color: var(--danger); }
+  .article ul { margin: 4px 0 0; padding-left: 18px; }
+  .actions input.url { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+                       background: var(--card); color: var(--text); min-width: 220px; flex: 1; }
+  .logs { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .logs td, .logs th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
+  .logs a { color: var(--accent); }
   .actions select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
                     background: var(--card); color: var(--text); }
   .meta { color: var(--muted); font-size: 13px; }
@@ -74,10 +85,12 @@
     <button data-status="PENDING" class="active">대기</button>
     <button data-status="APPROVED">승인함</button>
     <button data-status="REJECTED">거절함</button>
+    <button data-status="ITEMS">공개 아이템</button>
   </div>
   <span class="spacer"></span>
   <button id="collect">지금 후보 모으기</button>
   <button id="rescore" title="점수가 없는 대기 후보에 검색 관심도를 매기고 50점 미만은 거절">점수 없는 후보 정리</button>
+  <button id="checkItems" title="공개 아이템마다 대표 기사를 다시 고르고 설명을 대조 (기사 없음·설명 불일치면 내림). 서버 시작 시와 매주 월요일에도 자동으로 돈다">공개 아이템 점검</button>
   <a class="link-button" href="/api/v1/import/trends/items/export/items.csv">아이템 CSV</a>
   <a class="link-button" href="/api/v1/import/trends/items/export/translations.csv">번역 CSV</a>
 </header>
@@ -91,7 +104,11 @@
   const CATEGORIES = { FOOD: '음식', ITEM: '아이템', PERSON: '인물', MEME: '밈', PLACE: '핫플' };
   const EMOJI = { FOOD: '🍡', ITEM: '🧸', PERSON: '🎤', MEME: '💬', PLACE: '📍' };
   const REJECT_REASONS = { NOT_TREND: '유행 아님', NOT_KOREAN: '한국 것 아님', AD: '광고·홍보', DUPLICATE: '중복', OTHER: '기타',
-                           LOW_SEARCH: '검색 관심도 미달', WITHDRAWN: '승인 후 내림' };
+                           LOW_SEARCH: '검색 관심도 미달', WITHDRAWN: '승인 후 내림',
+                           NO_ARTICLE: '대표 기사 없음', DESCRIPTION_MISMATCH: '설명이 기사와 다름', EXPIRED: '14일 지나 정리' };
+  const VERDICT = { SUPPORTED: '설명 확인됨', PARTIAL: '설명 일부 미확인', UNSUPPORTED: '설명이 기사와 다름' };
+  const OUTCOME = { KEPT: '유지', REPLACED: '링크 교체', HIDDEN_NO_ARTICLE: '내림 (기사 없음)', HIDDEN_MISMATCH: '내림 (설명 불일치)',
+                    UNAVAILABLE: '판단 못 함', SKIPPED_RECENT: '최근 점검함', SKIPPED_MANUAL: '직접 지정 링크', SKIPPED_HIDDEN: '내린 아이템' };
   const CONFIDENCE = { HIGH: '확신 높음', MEDIUM: '확신 보통', LOW: '확신 낮음' };
   let currentStatus = 'PENDING';
 
@@ -122,6 +139,7 @@
   async function load() {
     setStatus('불러오는 중…');
     const list = document.getElementById('list');
+    if (currentStatus === 'ITEMS') return loadItems(list);
     try {
       const candidates = await call('/candidates?status=' + currentStatus);
       list.replaceChildren(...(candidates.length ? candidates.map(card)
@@ -150,7 +168,7 @@
         el('h2', { text: c.name }),
         c.nameRomanized ? el('span', { class: 'meta', text: c.nameRomanized }) : null,
         el('span', { class: 'chip', text: CATEGORIES[c.category] || c.category }),
-        c.autoApproved ? el('span', { class: 'chip auto', text: '자동', title: 'AI 추천·검색 관심도·언급 일수 조건으로 자동 승인함' }) : null,
+        c.autoApproved ? el('span', { class: 'chip auto', text: '자동', title: 'AI 추천·검색 관심도·언급 일수·대표 기사 조건으로 자동 승인함' }) : null,
         scoreBadge(c.searchScore)),
       el('div', { class: 'meta',
         text: `언급 ${c.mentionCount}회 · 처음 ${c.firstSeenOn} · 최근 ${c.lastSeenOn} · 검색어 ${c.searchKeywords.join(', ')}` }),
@@ -159,6 +177,8 @@
         el('div', { text: '💬 ' + c.example }),
         c.exampleRomanized ? el('div', { class: 'meta', text: c.exampleRomanized }) : null) : null,
       aiLine(c),
+      articleLine(c.articleUrl, c.articleTitle, c.articleReason, c.descriptionVerdict, c.unsupportedClaims, c.articleCheckedAt,
+        c.status === 'PENDING'),
       evidenceList(c.evidence),
       imageUrl ? el('div', { class: 'credit' },
         el('span', { text: `이미지: ${c.imageAuthor || 'unknown'} · ${c.imageLicense || ''} · ` }),
@@ -193,6 +213,24 @@
     return el('div', { class: 'ai ' + (approve ? 'approve' : 'hold'),
       text: `🤖 AI 추천: ${approve ? '승인' : '보류'} · ${CONFIDENCE[c.aiConfidence] || c.aiConfidence}`
         + (c.aiReason ? ' · ' + c.aiReason : '') });
+  }
+
+  // 대표 기사: 아이템이 주제이고 왜 유행인지 설명하는 기사. 설명이 그 기사로 확인되는지도 같이 보여 준다
+  function articleLine(url, title, reason, verdict, claims, checkedAt, pending) {
+    if (!checkedAt && !url) {
+      return pending ? el('div', { class: 'article', text: '📰 대표 기사: 아직 판단 전 (매일 수집 때 판단)' }) : null;
+    }
+    const link = safeUrl(url);
+    const tone = !link ? 'bad' : verdict === 'SUPPORTED' ? 'ok' : verdict === 'UNSUPPORTED' ? 'bad' : 'warn';
+    const head = link
+      ? el('div', {}, el('span', { text: '📰 대표 기사: ' }),
+          el('a', { href: link, target: '_blank', rel: 'noopener', text: title || link }),
+          verdict ? el('span', { text: ' · ' + (VERDICT[verdict] || verdict) }) : null)
+      : el('div', { text: '📰 대표 기사 없음' + (pending ? ' (다음 수집 때 다시 판단, 지금 승인을 누르면 거절됨)' : '') });
+    return el('div', { class: 'article ' + tone }, head,
+      reason ? el('div', { class: 'meta', text: reason }) : null,
+      claims && claims.length ? el('div', { class: 'meta' }, el('span', { text: '기사로 확인 안 되는 내용:' }),
+        el('ul', {}, ...claims.map(t => el('li', { text: t })))) : null);
   }
 
   function statusText(c) {
@@ -233,11 +271,19 @@
       try { await fn(); }
       catch (e) { result.className = 'result err'; result.textContent = e.message; buttons.forEach(b => b.disabled = false); }
     };
+    // 링크를 직접 넣으면 그 링크로 승인, 비우면 대표 기사를 다시 고르고 못 찾으면 거절된다
+    const link = el('input', { class: 'url', placeholder: '링크 직접 입력 (선택, 비우면 대표 기사 자동)' });
     const approve = (body) => run('승인', async () => {
+      if (link.value.trim() && !body.referenceUrl) body.referenceUrl = link.value.trim();
       const r = await call(`/candidates/${c.candidateId}/approve`, { method: 'POST', body: JSON.stringify(body) });
-      result.className = 'result ' + (r.warnings.length ? 'warn' : 'ok');
-      result.textContent = `등록함 (${r.externalItemId}) · 번역 ${r.translatedLanguages.join('/') || '없음'} · 배지 ${r.badge || '-'}`
-        + (r.warnings.length ? '\n' + r.warnings.join('\n') : '');
+      if (r.rejectReason) {
+        result.className = 'result err';
+        result.textContent = `거절됨 · ${REJECT_REASONS[r.rejectReason] || r.rejectReason}\n` + r.warnings.join('\n');
+      } else {
+        result.className = 'result ' + (r.warnings.length ? 'warn' : 'ok');
+        result.textContent = `등록함 (${r.externalItemId}) · 번역 ${r.translatedLanguages.join('/') || '없음'} · 배지 ${r.badge || '-'}`
+          + (r.warnings.length ? '\n' + r.warnings.join('\n') : '');
+      }
       setTimeout(load, 2500);
     });
     // 거절 이유는 선택. 고르면 다음 AI 판단의 예시로 쓰인다
@@ -248,6 +294,7 @@
       el('button', { class: 'primary', text: '승인', onclick: () => approve({ withImage: true }) }),
       el('button', { text: '이미지 없이 승인', onclick: () => approve({ withImage: false }) }),
       el('button', { text: '수정 후 승인', onclick: () => form.classList.toggle('open') }),
+      link,
       reason,
       el('button', { class: 'danger', text: '거절', onclick: () => run('거절', async () => {
         await call(`/candidates/${c.candidateId}/reject`, { method: 'POST',
@@ -259,6 +306,7 @@
       event.preventDefault();
       const data = Object.fromEntries(new FormData(form));
       data.withImage = form.querySelector('[name=withImage]').checked;
+      if (!data.referenceUrl) delete data.referenceUrl;
       approve(data);
     });
     return el('div', { class: 'actions' }, ...buttons);
@@ -285,7 +333,82 @@
       ...field('예문', input('example', c.example)),
       ...field('예문 로마자', input('exampleRomanized', c.exampleRomanized)),
       ...field('이미지 사용', image),
+      ...field('링크 (선택)', input('referenceUrl', '')),
       el('span'), el('button', { class: 'primary', type: 'submit', text: '이 내용으로 승인' }));
+  }
+
+  // 공개 아이템 탭: CSV·후보 출신 아이템 전부와 대표 기사 판단 결과, 최근 자동 점검 기록
+  async function loadItems(list) {
+    try {
+      const [items, logs] = await Promise.all([call('/items'), call('/items/checks')]);
+      list.replaceChildren(...items.map(itemCard), logTable(logs));
+      const hidden = items.filter(i => i.status === 'HIDDEN').length;
+      setStatus(`${items.length}개 (공개 ${items.length - hidden}, 내림 ${hidden})`);
+    } catch (e) {
+      setStatus('불러오기 실패: ' + e.message);
+    }
+  }
+
+  function itemCard(i) {
+    const result = el('div', { class: 'result' });
+    const busy = (button, label, fn) => async () => {
+      button.disabled = true; result.className = 'result'; result.textContent = label + ' 중…';
+      try { await fn(); } catch (e) { result.className = 'result err'; result.textContent = e.message; button.disabled = false; }
+    };
+    const repick = el('button', { text: '대표 기사 다시 고르기' });
+    repick.addEventListener('click', busy(repick, '대표 기사 고르는', async () => {
+      const r = await call(`/items/${i.trendItemId}/reference/refresh`, { method: 'POST' });
+      result.className = 'result ' + (r.outcome.startsWith('HIDDEN') ? 'err' : r.outcome === 'UNAVAILABLE' ? 'warn' : 'ok');
+      result.textContent = (OUTCOME[r.outcome] || r.outcome) + (r.reason ? ' · ' + r.reason : '');
+      setTimeout(load, 1500);
+    }));
+    const edit = el('button', { text: '링크 직접 바꾸기' });
+    edit.addEventListener('click', busy(edit, '링크 바꾸는', async () => {
+      const url = prompt('새 링크 (http/https). 직접 지정한 링크는 자동 점검이 바꾸거나 내리지 않아요', i.referenceUrl || '');
+      if (!url) { edit.disabled = false; result.textContent = ''; return; }
+      await call(`/items/${i.trendItemId}/reference`, { method: 'PUT', body: JSON.stringify({ url }) });
+      result.className = 'result ok'; result.textContent = '링크 바꿈';
+      setTimeout(load, 800);
+    }));
+    const hidden = i.status === 'HIDDEN';
+    const current = safeUrl(i.referenceUrl);
+    let article;
+    if (i.referenceManual && current) {
+      article = el('div', { class: 'article' }, el('span', { text: '📰 직접 지정한 링크: ' }),
+        el('a', { href: current, target: '_blank', rel: 'noopener', text: i.referenceUrl }));
+    } else if (i.articleCheckedAt) {
+      article = articleLine(i.referenceUrl, i.articleTitle, i.articleReason, i.descriptionVerdict, i.unsupportedClaims,
+        i.articleCheckedAt, false);
+    } else {
+      article = el('div', { class: 'article' }, el('span', { text: '📰 아직 점검 전 · 지금 링크: ' }),
+        current ? el('a', { href: current, target: '_blank', rel: 'noopener', text: i.referenceUrl }) : el('span', { text: '없음' }));
+    }
+    return el('article', { class: 'card item' + (hidden ? ' hidden-item' : '') }, el('div', {},
+      el('div', { class: 'title' },
+        el('h2', { text: i.name }),
+        el('span', { class: 'chip', text: i.source === 'CSV' ? '팀 CSV' : '후보 출신' }),
+        el('span', { class: 'chip', text: hidden ? '내림' : (i.status + (i.badge ? ' · ' + i.badge : '')) }),
+        i.referenceManual ? el('span', { class: 'chip', text: '직접 지정 링크' }) : null),
+      i.description ? el('p', { text: i.description }) : null,
+      article,
+      i.articleCheckedAt ? el('div', { class: 'meta', text: '마지막 점검 ' + i.articleCheckedAt.replace('T', ' ').slice(0, 16) }) : null,
+      hidden ? null : el('div', { class: 'actions' }, repick, edit),
+      result));
+  }
+
+  function logTable(logs) {
+    if (!logs.length) return el('p', { class: 'empty', text: '자동 점검 기록이 아직 없어요.' });
+    return el('div', { class: 'card item' }, el('div', {},
+      el('h2', { text: '최근 자동 점검 기록' }),
+      el('table', { class: 'logs' },
+        el('tr', {}, ...['시각', '아이템', '결과', '대표 기사', '이유'].map(t => el('th', { text: t }))),
+        ...logs.map(l => el('tr', {},
+          el('td', { text: l.checkedAt.replace('T', ' ').slice(0, 16) }),
+          el('td', { text: l.name || ('#' + l.trendItemId) }),
+          el('td', { text: (OUTCOME[l.outcome] || l.outcome) + (l.descriptionVerdict ? ' · ' + VERDICT[l.descriptionVerdict] : '') }),
+          el('td', {}, safeUrl(l.articleUrl) ? el('a', { href: safeUrl(l.articleUrl), target: '_blank', rel: 'noopener',
+            text: l.articleTitle || l.articleUrl }) : el('span', { text: '-' })),
+          el('td', { text: l.reason || '' }))))));
   }
 
   document.querySelectorAll('.tabs button').forEach(button => button.addEventListener('click', () => {
@@ -297,11 +420,11 @@
   document.getElementById('collect').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    setStatus('뉴스·인기 검색어를 모아 AI 로 추리고 자동 승인까지 하는 중… (1~2분)');
+    setStatus('뉴스·인기 검색어를 모아 AI 로 추리고, 대표 기사를 고른 뒤 자동 승인까지 하는 중… (몇 분 걸릴 수 있어요)');
     try {
       const r = await call('/candidates/collect', { method: 'POST' });
       setStatus(r.enabled
-        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting}, 검색 관심도 미달 버림 ${r.skippedLowSearch})`
+        ? `재료 ${r.signals}개 → 유행 ${r.drafts}개 (새 후보 ${r.created}, 다시 잡힘 ${r.updated}, 이미 아이템 ${r.skippedExisting}, 검색 관심도 미달 버림 ${r.skippedLowSearch}, 근거 기사에 이름 없어 버림 ${r.skippedNoEvidence})`
           + (r.autoApproved.length ? `\n자동 승인 ${r.autoApproved.length}개: ${r.autoApproved.join(', ')}` : '')
           + (r.errors.length ? '\n' + r.errors.join('\n') : '')
         : '건너뜀: ' + r.errors.join(', '));
@@ -327,6 +450,23 @@
       await load();
     } catch (e) {
       setStatus('정리 실패: ' + e.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById('checkItems').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    if (!confirm('공개 아이템을 전부 다시 점검할까요? 대표 기사가 없거나 설명이 기사와 다른 아이템은 내려가요.')) return;
+    button.disabled = true;
+    setStatus('공개 아이템 대표 기사 점검 중… (아이템당 수십 초, 몇 분 걸릴 수 있어요)');
+    try {
+      const r = await call('/items/reference/refresh?force=true', { method: 'POST' });
+      setStatus(`유지 ${r.kept} · 링크 교체 ${r.replaced} · 내림(기사 없음) ${r.hiddenNoArticle} · 내림(설명 불일치) ${r.hiddenMismatch}`
+        + ` · 판단 못 함 ${r.unavailable} · 건너뜀 ${r.skipped}`);
+      if (currentStatus === 'ITEMS') await load();
+    } catch (e) {
+      setStatus('점검 실패: ' + e.message);
     } finally {
       button.disabled = false;
     }

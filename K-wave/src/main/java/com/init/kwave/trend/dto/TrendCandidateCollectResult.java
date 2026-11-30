@@ -16,8 +16,13 @@ public record TrendCandidateCollectResult(
         int skippedExisting,
         // 검색 관심도가 기준(50점) 미달이라 저장하지 않은 새 후보 수
         int skippedLowSearch,
+        // 근거 기사 제목·요약에 이름·검색어가 하나도 안 나와 저장하지 않은 수 (#131)
+        int skippedNoEvidence,
         // 자동 승인한 후보 이름 (KWAVE_TREND_AUTO_APPROVE=false 면 비어 있음)
         List<String> autoApproved,
         List<String> errors
 ) {
+    public static TrendCandidateCollectResult disabled() {
+        return new TrendCandidateCollectResult(false, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of("GEMINI_API_KEY 없음"));
+    }
 }
