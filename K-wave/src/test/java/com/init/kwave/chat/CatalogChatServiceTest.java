@@ -73,5 +73,44 @@ class CatalogChatServiceTest {
     @Test void episodeFactsAreNotGuessed(){var v=video();when(v.totalEpisodes()).thenReturn(16);when(v.seasonCount()).thenReturn(1);assertThat(ask("how many episodes does it have",context).answer()).contains("Episodes: 16","Seasons: 1");}
     @Test void koreanFallbackIsDisclosed(){var v=video();when(v.description()).thenReturn("한국어 줄거리");when(v.resolvedLanguage()).thenReturn("ko");assertThat(ask("tell me about this movie",context).answer()).contains("한국어 줄거리","only available in Korean");}
     @Test void endingQuestionsDoNotBecomeHappyMusicOrRandomRecommendations(){video();assertThat(ask("does this movie have a happy ending",context).answer()).contains("not recorded");verify(videos,never()).getVideos(any(),any(),any());verifyNoInteractions(songs);}
-}
 
+    // 그룹에 대해 "who is in" 으로 물으면 작품이 없을 때 아티스트로 다시 찾아 멤버를 답한다
+    @Test void whoIsInAGroupAnswersMembersWhenNoVideoMatches(){
+        artist();
+        when(search.search(eq("aespa"),eq("en"),eq("ARTIST"),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));
+        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
+        assertThat(ask("Who is in aespa?",null).answer()).contains("Karina");
+    }
+
+    // 그룹과 같은 이름의 영상(다큐 등)이 있어도 "who is in" 은 그룹 멤버를 먼저 답한다
+    @Test void whoIsInPrefersTheGroupOverAVideoWithTheSameName(){
+        artist();
+        when(search.search(eq("aespa"),eq("en"),eq("ARTIST"),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));
+        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
+        assertThat(ask("Who is in aespa?",null).answer()).contains("Karina");
+        verify(search,never()).search(eq("aespa"),eq("en"),eq("VIDEO"),any());
+    }
+
+    // 이름 앞뒤에 말이 붙어 이름을 못 뽑아도 질문 안에 통째로 든 제목을 찾아 답한다
+    @Test void findsATitleWrittenInsideALongerQuestion(){
+        var v=video();
+        when(v.description()).thenReturn("A family story.");
+        when(search.search(eq("Parasite"),eq("en"),isNull(),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("VIDEO","MOVIE",77,77,"Parasite",null,null))));
+        assertThat(ask("What is Parasite about, in short?",null).answer()).isEqualTo("A family story.");
+    }
+
+    // 영상에 대해 "어떤 노래가 나와?" 라고 물으면 연결된 OST 로 답한다
+    @Test void songsOfAVideoAreItsOst(){
+        var v=video();
+        when(v.osts()).thenReturn(List.of(new OstResponse(31,301,"Theme",21,"Artist",null,null)));
+        assertThat(ask("What songs are in this drama?",context).suggestions()).extracting(x->x.id()).containsExactly("song-31");
+    }
+
+    // 아티스트 이름을 넣어 노래를 추천해 달라면 그 아티스트의 곡을 보여준다
+    @Test void recommendingSongsOfANamedArtistListsTheirSongs(){
+        artist();
+        when(search.search(eq("aespa"),eq("en"),isNull(),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));
+        doReturn(List.of(song(1),song(2))).when(artists).getSongs(21,"en");
+        assertThat(ask("Recommend songs by aespa",null).suggestions()).extracting(x->x.id()).containsExactly("song-1","song-2");
+    }
+}
