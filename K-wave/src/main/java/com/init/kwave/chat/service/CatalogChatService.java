@@ -58,8 +58,8 @@ public class CatalogChatService {
         // A newly named work overrides a stale open-card context. Context titles from clients are never trusted.
         if(!query.isBlank()){
             String type=switch(intent.kind()){case CAST,DIRECTOR,OST->"VIDEO";case MEMBERS,SONGS,AGENCY,GENERATION->"ARTIST";default->null;};
-            Page<SearchResultResponse> page=search.search(query,lang,type,PageRequest.of(0,4));
-            List<SearchResultResponse> found=page==null?List.of():page.getContent();
+            List<SearchResultResponse> found=findByName(query,lang,type,intent.kind());
+            if(found.isEmpty())found=preferType(findTitleInMessage(message,intent.kind()==Kind.SONGS?null:type),preferredType(intent.kind(),message));
             String titleQuery=query;
             List<SearchResultResponse> exact=found.stream().filter(row->normalize(row.title()).equals(normalize(titleQuery))).toList();
             if(exact.size()==1)subject=load(exact.get(0),lang);
@@ -68,6 +68,7 @@ public class CatalogChatService {
             if(subject==null)return new Decision(new ChatResponse(tr(lang,"I couldn't find that title or artist in the catalog. Try its exact name, or open a content card and ask from there.","目录中未找到该作品或艺人。请提供准确名称，或从内容详情中提问。","その作品・アーティストは見つかりませんでした。正確な名前を入力するか、作品の詳細から質問してください。"),List.of(),"catalog"),false,Map.of());
         }else if(context!=null)subject=load(context,lang);
         if(context!=null&&subject==null&&query.isBlank())return done(tr(lang,"This content is no longer available in the catalog. Please reopen a content card.","此内容暂时无法查询，请重新打开内容卡片。","このコンテンツを取得できません。作品カードを開き直してください。"),List.of());
+        if(intent.kind()==Kind.RECOMMEND&&!intent.similar()&&subject!=null&&subject.artist()!=null&&!"idol".equals(intent.domain()))return artistSongs(subject.artist(),lang);
         if(intent.kind()==Kind.RECOMMEND)return recommend(intent,subject,lang);
         if(subject==null){
             boolean lookup=intent.kind()!=Kind.DETAILS||intent.deictic();
@@ -94,10 +95,10 @@ public class CatalogChatService {
         String answer="";List<RecommendationResponse> cards=List.of(subject.card());
         switch(intent.kind()){
             case DIRECTOR->{if(v!=null&&!text(v.director()).isBlank())answer=label(lang,"Director","导演","監督")+text(v.director());}
-            case CAST->{if(v!=null&&!safe(v.actors()).isEmpty())answer=label(lang,"Cast","演员","出演者")+safe(v.actors()).stream().limit(8).map(actor->text(actor.name())+(text(actor.characterName()).isBlank()?"":" ("+text(actor.characterName())+")")).collect(Collectors.joining(", "));}
+            case CAST->{if(v!=null&&!safe(v.actors()).isEmpty())answer=label(lang,"Cast","演员","出演者")+safe(v.actors()).stream().limit(8).map(actor->text(actor.name())+(text(actor.characterName()).isBlank()?"":" ("+text(actor.characterName())+")")).collect(Collectors.joining(", "));else if(a!=null)answer=membersAnswer(a,lang);}
             case OST->{if(v!=null)return ost(v,lang);}
-            case MEMBERS->{if(a!=null){List<MemberResponse> members=Boolean.TRUE.equals(a.isGroup())?artists.getMembers(a.artistId(),lang,false):List.of();if(!members.isEmpty())answer=label(lang,"Current members","现任成员","現在のメンバー")+members.stream().limit(12).map(MemberResponse::name).map(CatalogChatService::text).collect(Collectors.joining(", "));else if(!Boolean.TRUE.equals(a.isGroup()))answer=tr(lang,"This is a solo artist, not a group.","这是个人艺人，并非组合。","このアーティストはグループではなくソロです。");}}
-            case SONGS->{if(a!=null){List<SongResponse> tracks=safe(artists.getSongs(a.artistId(),lang));cards=tracks.stream().limit(6).map(CatalogChatService::cardOf).toList();if(!cards.isEmpty())answer=tr(lang,"Here are songs linked to this artist in the catalog:","以下是目录中关联到该艺人的歌曲：","このアーティストに登録されている楽曲です：")+"\n"+titles(cards);}}
+            case MEMBERS->{if(a!=null)answer=membersAnswer(a,lang);}
+            case SONGS->{if(a!=null)return artistSongs(a,lang);if(v!=null)return ost(v,lang);}
             case ARTIST->{if(s!=null&&!text(s.artistName()).isBlank())answer=label(lang,"Artist","艺人","アーティスト")+text(s.artistName());}
             case AGENCY->{if(a!=null&&!text(a.agency()).isBlank())answer=label(lang,"Agency","经纪公司","所属事務所")+text(a.agency());}
             case GENERATION->{if(a!=null&&!text(a.generation()).isBlank())answer=label(lang,"Generation","世代","世代")+text(a.generation());}
@@ -108,10 +109,97 @@ public class CatalogChatService {
             case SUMMARY,DETAILS->{String description=v!=null?text(v.description()):a!=null?text(a.description()):"";if(!description.isBlank())answer=clip(description,500);else if(s!=null)answer=text(s.title())+" — "+text(s.artistName())+(s.releaseDate()==null?"":" ("+s.releaseDate()+")")+(text(s.genreMain()).isBlank()?"":"\n"+label(lang,"Genre","类型","ジャンル")+text(s.genreMain()));}
             default->{}
         }
-        if(answer.isBlank())answer=tr(lang,"That detail is not recorded for this content yet. I can still help with its available story, people, songs or similar titles.","该内容暂未记录这项信息。我可以介绍已有的剧情、人物、歌曲或推荐相似作品。","その情報はまだ登録されていません。登録済みのあらすじ、人物、楽曲、似た作品については案内できます。");
+        if(answer.isBlank())answer=missing(lang);
         String resolved=v!=null?v.resolvedLanguage():s!=null?s.resolvedLanguage():a.resolvedLanguage();
         if("ko".equals(resolved)&&!"ko".equals(lang))answer+="\n\n"+tr(lang,"Some catalog text is only available in Korean.","部分目录内容目前仅有韩文。","一部の登録情報は韓国語のみです。");
         return done(clip(answer,1400),cards);
+    }
+    // 질문에서 뽑은 이름으로 찾는다. 출연진 질문("who is in X")인데 X 와 이름이 같은 그룹 · 아티스트가 있으면 그쪽을 먼저 쓴다
+    private List<SearchResultResponse> findByName(String query,String lang,String type,Kind kind){
+        if(kind==Kind.CAST){
+            List<SearchResultResponse> exactArtists=searchArtists(query,lang).stream().filter(row->normalize(row.title()).equals(normalize(query))).toList();
+            if(exactArtists.size()==1)return exactArtists;
+        }
+        Page<SearchResultResponse> page=search.search(query,lang,type,PageRequest.of(0,4));
+        List<SearchResultResponse> found=page==null?List.of():page.getContent();
+        return found.isEmpty()&&kind==Kind.CAST?searchArtists(query,lang):found;
+    }
+    private List<SearchResultResponse> searchArtists(String query,String lang){
+        Page<SearchResultResponse> page=search.search(query,lang,"ARTIST",PageRequest.of(0,4));
+        return page==null?List.of():page.getContent();
+    }
+    // 이름 앞뒤에 말이 붙어 이름을 못 뽑았을 때("What is Squid Game about?"), 질문 안에 통째로 들어 있는 카탈로그 제목을 찾는다. 가장 긴 제목이 이긴다
+    private List<SearchResultResponse> findTitleInMessage(String message,String type){
+        String scriptLang=scriptLanguage(message);
+        Map<String,SearchResultResponse> matches=new LinkedHashMap<>();
+        for(String word:keywords(message)){
+            Page<SearchResultResponse> page=search.search(word,scriptLang,type,PageRequest.of(0,20));
+            if(page==null)continue;
+            page.getContent().stream().filter(row->containsTitle(message,row.title())).forEach(row->matches.putIfAbsent(row.resultType()+"-"+row.domainId(),row));
+        }
+        int longest=matches.values().stream().mapToInt(row->normalize(row.title()).length()).max().orElse(0);
+        return matches.values().stream().filter(row->normalize(row.title()).length()==longest).toList();
+    }
+    // 같은 이름이 여러 종류로 잡히면(그룹 SEVENTEEN · 노래 Seventeen) 질문 종류에 맞는 쪽만 남긴다
+    private static List<SearchResultResponse> preferType(List<SearchResultResponse> found,String preferred){
+        if(preferred==null||found.size()<2)return found;
+        List<SearchResultResponse> kept=found.stream().filter(row->preferred.equals(row.resultType())).toList();
+        return kept.isEmpty()?found:kept;
+    }
+    // 질문 종류별로 먼저 떠올릴 대상: 노래 목록 · 멤버 · 데뷔는 아티스트, 부른 사람은 노래, 출연진 · 감독 · OST 는 영상
+    private static String preferredType(Kind kind,String message){
+        return switch(kind){
+            case SONGS,MEMBERS,AGENCY,GENERATION->"ARTIST";
+            case ARTIST->"SONG";
+            case CAST,DIRECTOR,OST,EPISODES,RATING->"VIDEO";
+            case RELEASE->CatalogIntent.has(message,"debut|debuted|데뷔|出道|デビュー")?"ARTIST":null;
+            default->null;
+        };
+    }
+    // 제목 검색에 쓸 단어: 질문 단어 · 조사 · 짧은 말을 빼고 긴 단어부터 최대 4개. 띄어쓰기 없는 중국어 · 일본어는 끝 글자를 줄여 가며 시도한다
+    private static List<String> keywords(String message){
+        List<String> words=new ArrayList<>();
+        for(String token:message.split("[^\\p{L}\\p{N}]+")){
+            String word=token.replaceAll("(?:이랑|에서|에게|이야|은|는|이|가|을|를|에|의|랑|과|와|도|야)$","");
+            if(word.codePointCount(0,word.length())<2||QUESTION_WORDS.contains(word.toLowerCase(Locale.ROOT)))continue;
+            words.add(word);
+            if(word.matches(".*[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}].*"))for(int cut=1;cut<=3&&word.length()-cut>=2;cut++)words.add(word.substring(0,word.length()-cut));
+        }
+        return words.stream().distinct().sorted(Comparator.comparingInt(String::length).reversed()).limit(4).toList();
+    }
+    private static final Set<String> QUESTION_WORDS=Set.of("who","what","when","where","which","how","many","much","does","did","do","is","are","was","were","the","an","in","of","about","by","for","to","me","tell","show","give","please","can","could","you","have","has","any","some","good","cast","actors","actor","members","member","director","directed","songs","song","tracks","ost","soundtrack","plot","story","summary","rating","score","episodes","seasons","agency","label","debut","debuted","released","release","generation","genre","mood","sings","sang","sing","stars","starring","plays","acted","recommend","similar","like","drama","dramas","movie","movies","누가","누구","누구야","알려줘","나와","줄거리","출연진","배우","멤버","감독","노래","추천해줘");
+    // 질문 안에 제목이 통째로 들어 있는지 본다. 영문 제목은 단어 경계에서만, 한글 제목은 뒤에 조사가 붙어도 인정한다
+    private static boolean containsTitle(String message,String title){
+        String lowerTitle=text(title).toLowerCase(Locale.ROOT);
+        List<String> parts=Arrays.stream(lowerTitle.split("[^\\p{L}\\p{N}]+")).filter(part->!part.isEmpty()).toList();
+        if(parts.isEmpty()||normalize(title).length()<2)return false;
+        String body=parts.stream().map(java.util.regex.Pattern::quote).collect(Collectors.joining("[^\\p{L}\\p{N}]*"));
+        boolean ascii=lowerTitle.chars().allMatch(c->c<128);
+        String regex=ascii?"(?<![a-z0-9])"+body+"(?![a-z0-9])":body;
+        return java.util.regex.Pattern.compile(regex).matcher(message.toLowerCase(Locale.ROOT)).find();
+    }
+    // 검색 결과 제목을 질문과 같은 글자로 받기 위해 질문의 문자 종류로 언어를 고른다
+    private static String scriptLanguage(String message){
+        if(message.matches("(?s).*\\p{IsHangul}.*"))return "ko";
+        if(message.matches("(?s).*[\\p{IsHiragana}\\p{IsKatakana}].*"))return "ja";
+        if(message.matches("(?s).*\\p{IsHan}.*"))return "zh";
+        return "en";
+    }
+    // 아티스트에 연결된 곡을 최대 6곡 보여준다 (곡이 없으면 정보 없음 안내)
+    private Decision artistSongs(ArtistResponse a,String lang){
+        List<RecommendationResponse> cards=safe(artists.getSongs(a.artistId(),lang)).stream().limit(6).map(CatalogChatService::cardOf).toList();
+        if(cards.isEmpty())return done(missing(lang),List.of(cardOf(a)));
+        return done(tr(lang,"Here are songs linked to this artist in the catalog:","以下是目录中关联到该艺人的歌曲：","このアーティストに登録されている楽曲です：")+"\n"+titles(cards),cards);
+    }
+    private static String missing(String lang){
+        return tr(lang,"That detail is not recorded for this content yet. I can still help with its available story, people, songs or similar titles.","该内容暂未记录这项信息。我可以介绍已有的剧情、人物、歌曲或推荐相似作品。","その情報はまだ登録されていません。登録済みのあらすじ、人物、楽曲、似た作品については案内できます。");
+    }
+    // 그룹이면 현재 멤버 목록을, 솔로 아티스트면 솔로라는 답을 만든다 (멤버 정보가 없으면 빈 문자열)
+    private String membersAnswer(ArtistResponse a,String lang){
+        if(!Boolean.TRUE.equals(a.isGroup()))return tr(lang,"This is a solo artist, not a group.","这是个人艺人，并非组合。","このアーティストはグループではなくソロです。");
+        List<MemberResponse> members=artists.getMembers(a.artistId(),lang,false);
+        if(members.isEmpty())return "";
+        return label(lang,"Current members","现任成员","現在のメンバー")+members.stream().limit(12).map(MemberResponse::name).map(CatalogChatService::text).collect(Collectors.joining(", "));
     }
     private Decision ost(VideoResponse video,String lang){
         List<RecommendationResponse> cards=safe(video.osts()).stream().limit(6).map(ost->new RecommendationResponse("song-"+ost.songId(),"song",ost.songId(),ost.contentId(),text(ost.title()),text(ost.artistName()),ost.albumImgUrl(),List.of("OST"),"",1,List.of("Connected OST"))).toList();
