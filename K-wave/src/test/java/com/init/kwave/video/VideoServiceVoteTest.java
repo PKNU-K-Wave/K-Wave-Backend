@@ -1,5 +1,7 @@
 package com.init.kwave.video;
 
+import com.init.kwave.foodscene.service.FoodSceneService;
+
 import com.init.kwave.video.service.CharacterNameLoader;
 import com.init.kwave.video.service.DirectorNameLoader;
 import com.init.kwave.video.service.ActorNameLoader;
@@ -108,6 +110,9 @@ class VideoServiceVoteTest {
     private CharacterNameLoader characterNameLoader;
 
 
+
+    @Mock
+    private FoodSceneService foodSceneService;
 
     @InjectMocks
     private VideoService videoService;
@@ -231,6 +236,23 @@ class VideoServiceVoteTest {
         assertThat(item.relatedCount()).isEqualTo(2);
         assertThat(item.ostCount()).isEqualTo(1);
         assertThat(item.relatedContentIds()).containsExactlyInAnyOrder(8, 9, 16309);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 작품_속_음식_연결은_연관_영상_수에_세지_않는다() {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(video), pageable, 1));
+        ContentRelation coStar = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(8).relationType("CO_STAR").build();
+        ContentRelation foodIn = ContentRelation.builder().sourceContentId(VIDEO_ID).targetContentId(2051).relationType("FOOD_IN").build();
+        when(contentRelationRepository.findAllByContentIdIn(List.of(VIDEO_ID))).thenReturn(List.of(coStar, foodIn));
+
+        VideoSummaryResponse item = videoService
+                .getVideos(new VideoListFilter(null, null, null, null, null, null, null), "ko", pageable).getContent().get(0);
+
+        assertThat(item.relatedCount()).isEqualTo(1);
+        assertThat(item.ostCount()).isZero();
     }
 
     @Test

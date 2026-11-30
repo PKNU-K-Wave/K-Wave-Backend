@@ -1,5 +1,7 @@
 package com.init.kwave.video.dto;
 
+import com.init.kwave.foodscene.dto.VideoFoodResponse;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -30,6 +32,8 @@ public record VideoResponse(
         List<OstResponse> osts,
         long ostCount,
         List<RelatedContentResponse> relatedContents,
-        long relatedCount
+        long relatedCount,
+        // 이 작품에 나온 음식과 장면 설명 (작품 속 음식 연결 FOOD_IN), 없으면 빈 목록
+        List<VideoFoodResponse> foods
 ) {
 }
