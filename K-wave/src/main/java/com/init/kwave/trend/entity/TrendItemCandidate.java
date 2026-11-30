@@ -1,6 +1,7 @@
 package com.init.kwave.trend.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -59,6 +60,13 @@ public class TrendItemCandidate {
     // 근거 기사 JSON 배열
     @Column(name = "evidence", columnDefinition = "TEXT")
     private String evidence;
+
+    // 대표 기사: 유행을 설명하는 기사로 고른 것 (#131). 못 찾았으면 null
+    @Column(name = "article_url", length = 500)
+    private String articleUrl;
+
+    @Embedded
+    private ArticleReview articleReview;
 
     @Column(name = "image_url", length = 500)
     private String imageUrl;
@@ -198,6 +206,32 @@ public class TrendItemCandidate {
     // 승인했다가 내림: 거절로 바꾸고 이유를 남긴다 (자동 승인 여부·아이템 번호는 기록으로 남긴다)
     public void withdraw(LocalDateTime reviewedAt) {
         reject(reviewedAt, TrendRejectReason.WITHDRAWN);
+    }
+
+    // 대표 기사 판단 결과를 저장한다. url 이 null 이면 못 찾은 것
+    public void applyArticleReview(String url, ArticleReview review) {
+        this.articleUrl = url;
+        this.articleReview = review;
+    }
+
+    /** 대표 기사가 있고 설명이 그 기사로 확인됨 (자동 승인 조건) **/
+    public boolean hasConfirmedArticle() {
+        return articleUrl != null && articleReview != null
+                && articleReview.getDescriptionVerdict() == TrendDescriptionVerdict.SUPPORTED;
+    }
+
+    /** 자동 거절됐지만 다시 수집될 수 있는 후보인지 (대표 기사 없음·만료) **/
+    public boolean reopenable() {
+        return status == TrendCandidateStatus.REJECTED && rejectReason != null && rejectReason.reopenable();
+    }
+
+    // 자동 거절됐던 후보가 다시 잡히면 대기로 되돌린다. 처음 잡힌 날도 다시 세어 만료·이틀 언급을 새로 판단한다
+    public void reopen(LocalDate seenOn) {
+        this.status = TrendCandidateStatus.PENDING;
+        this.rejectReason = null;
+        this.reviewedAt = null;
+        this.firstSeenOn = seenOn;
+        this.lastSeenOn = seenOn;
     }
 
     private static String truncate(String value, int max) {

@@ -12,6 +12,9 @@ public interface TrendItemCandidateRepository extends JpaRepository<TrendItemCan
 
     Optional<TrendItemCandidate> findByNormalizedName(String normalizedName);
 
+    // 아이템을 만든 후보 (CSV 아이템은 없음)
+    Optional<TrendItemCandidate> findByTrendItemId(Integer trendItemId);
+
     // 언급이 많은 것, 최근에 잡힌 것부터
     List<TrendItemCandidate> findByStatusOrderByMentionCountDescLastSeenOnDescTrendItemCandidateIdDesc(TrendCandidateStatus status);
 

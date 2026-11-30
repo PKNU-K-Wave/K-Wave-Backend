@@ -1,6 +1,7 @@
 package com.init.kwave.trend.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -62,6 +63,14 @@ public class TrendItem {
 
     @Column(name = "reference_url", length = 500)
     private String referenceUrl;
+
+    // 대표 기사 판단 결과 (#131). 링크는 reference_url
+    @Embedded
+    private ArticleReview articleReview;
+
+    // 관리자가 직접 지정한 링크면 자동 점검이 바꾸거나 내리지 않는다
+    @Column(name = "reference_manual", nullable = false)
+    private boolean referenceManual;
 
     @Column(name = "image_url", length = 500)
     private String imageUrl;
@@ -136,6 +145,22 @@ public class TrendItem {
 
     public boolean isHidden() {
         return status == TrendItemStatus.HIDDEN;
+    }
+
+    // 자동 점검·다시 고르기 결과. url 이 null 이면 링크는 그대로 두고 판단 결과만 남긴다. 자동 판단이라 직접 지정 표시는 푼다
+    public void applyArticleReview(String url, ArticleReview review) {
+        if (url != null) {
+            this.referenceUrl = url;
+        }
+        this.articleReview = review;
+        this.referenceManual = false;
+    }
+
+    // 관리자가 링크를 직접 바꿈. 사람이 고른 링크라 자동 판단 결과는 비우고 자동 점검에서 건드리지 않게 표시한다
+    public void changeReferenceUrl(String url) {
+        this.referenceUrl = url;
+        this.articleReview = null;
+        this.referenceManual = true;
     }
 
     public List<String> keywords() {
