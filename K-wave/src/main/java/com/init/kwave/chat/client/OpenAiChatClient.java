@@ -24,6 +24,8 @@ public class OpenAiChatClient {
     private final String key;
     private final String model;
     private final boolean webEnabled;
+    private final java.util.concurrent.Semaphore inFlight = new java.util.concurrent.Semaphore(1);
+    private long nextCall;
 
     public record Answer(String text, List<ChatCitation> citations) {}
 
@@ -78,12 +80,17 @@ public class OpenAiChatClient {
     }
 
     private Optional<Answer> call(String instructions, Object input, boolean json, boolean requiresWeb) {
-        if (key == null || key.isBlank()) return Optional.empty();
+        if (key == null || key.isBlank() || !inFlight.tryAcquire()) return Optional.empty();
         try {
+            long now=System.nanoTime();
+            if(now<nextCall)return Optional.empty();
+            nextCall=now+Duration.ofSeconds(10).toNanos();
+            String serialized=mapper.writeValueAsString(input);
+            if(serialized.length()>24000)return Optional.empty();
             var body = new LinkedHashMap<String, Object>();
             body.put("model", model);
             body.put("instructions", instructions);
-            body.put("input", mapper.writeValueAsString(input));
+            body.put("input", serialized);
             body.put("store", false);
             body.put("max_output_tokens", 1800);
             if (json) body.put("text", Map.of("format", Map.of("type", "json_object")));
@@ -102,7 +109,7 @@ public class OpenAiChatClient {
             // Do not log request bodies, user questions or provider errors containing credentials.
             log.warn("K-Wave chat provider call failed ({})", failure.getClass().getSimpleName());
             return Optional.empty();
-        }
+        } finally { inFlight.release(); }
     }
 
     static Answer extract(JsonNode result) {

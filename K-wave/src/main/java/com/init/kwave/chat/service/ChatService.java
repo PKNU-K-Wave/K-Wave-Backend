@@ -15,14 +15,30 @@ public class ChatService {
     private final OpenAiChatClient llm;
     private final GroundedDiscoveryService discovery;
     private final FoodSceneChatService foodScenes;
+    private final ChatConversationStore conversations = new ChatConversationStore();
     @Autowired(required = false)
     private GeminiChatClient gemini;
 
     public ChatResponse chat(ChatRequest request) {
-        if (request == null || request.message() == null || request.message().isBlank() || request.message().length() > 800)
+        if(request==null||request.message()==null||request.message().isBlank()||request.message().length()>800)
+            throw new IllegalArgumentException("Message must contain 1 to 800 characters.");
+        if(request.conversationToken()!=null&&request.conversationToken().length()>64)throw new IllegalArgumentException("Invalid conversation token.");
+        String language=Set.of("en","zh","ja").contains(Objects.toString(request.language(),""))?request.language():"en";
+        var policy=ChatAnswerPolicy.answer(request.message(),language);
+        if(policy.isPresent())return policy.get();
+        var plan=conversations.plan(request.message().strip(),request.context(),request.conversationToken(),language);
+        if(plan.clarification()!=null){var value=plan.clarification();return new ChatResponse(value.answer(),value.suggestions(),value.responseMode(),value.citations(),request.conversationToken());}
+        ChatResponse response=answer(new ChatRequest(plan.message(),language,plan.context(),request.history()));
+        // The token is additive; an empty token opts in to server card snapshots.
+        return request.conversationToken()==null?response:conversations.remember(plan,response,language);
+    }
+
+    private ChatResponse answer(ChatRequest request) {
+        if (request == null || request.message() == null || request.message().isBlank() || request.message().length() > 1600)
             throw new IllegalArgumentException("Message must contain 1 to 800 characters.");
         String language = Set.of("en", "zh", "ja").contains(Objects.toString(request.language(), "")) ? request.language() : "en";
-        List<ChatTurnRequest> valid = request.history() == null ? List.of() : request.history().stream()
+        List<ChatTurnRequest> recent=request.history()==null?List.of():request.history().subList(Math.max(0,request.history().size()-30),request.history().size());
+        List<ChatTurnRequest> valid = recent.stream()
                 .filter(turn -> turn != null && Set.of("user", "assistant").contains(Objects.toString(turn.role(), "")) && turn.content() != null)
                 .map(turn -> new ChatTurnRequest(turn.role(), limit(turn.content(), 800))).toList();
         List<ChatTurnRequest> history = valid.subList(Math.max(0, valid.size() - 6), valid.size());
@@ -38,6 +54,7 @@ public class ChatService {
         if (grounded.isPresent()) return enrich(language, message, grounded.get());
         CatalogChatService.Decision decision = catalog.answer(message, language, context, history);
         if (decision.complete() || !llm.isConfigured()) return enrich(language, message, decision.response());
+        if(context==null&&decision.evidence().isEmpty()&&!CatalogIntent.has(message,"korean|k[- ]?pop|k[- ]?drama|kimchi|filmed|filming|한국|한류|韓国|韩国|韓國"))return decision.response();
         // Optional provider only for questions the database guide cannot answer. A missing key stays free.
         Map<String,Object> evidence = Map.of("message",message,"history",history,
                 "catalogResults",decision.response().suggestions(),"details",decision.evidence());
@@ -49,7 +66,10 @@ public class ChatService {
                 value.citations().isEmpty() ? "llm" : "web",value.citations());
     }
     private ChatResponse enrich(String language, String message, ChatResponse retrieved) {
-        if (gemini == null || ChatQueryPolicy.requiresWeb(message, List.of())) return retrieved;
+        CatalogIntent intent=CatalogIntent.parse(message);
+        if (gemini == null || intent.kind()!=CatalogIntent.Kind.RECOMMEND || intent.withOst()
+                || intent.lowerIntensity() || !intent.excludedGenres().isEmpty() || !intent.excludedMoods().isEmpty()
+                || ChatQueryPolicy.requiresWeb(message, List.of())) return retrieved;
         return gemini.answer(language, message, retrieved)
                 .map(text -> new ChatResponse(text, retrieved.suggestions(), "llm", retrieved.citations()))
                 .orElse(retrieved);
