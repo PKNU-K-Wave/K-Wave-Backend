@@ -1,5 +1,6 @@
 package com.init.kwave.search.repository;
 
+import com.init.kwave.common.util.LikePatterns;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Tuple;
@@ -19,22 +20,23 @@ public class SearchQueryRepository {
     // 각 도메인 분기의 FROM/WHERE(검색 대상 판정 부분).
     // 데이터 쿼리와 개수 쿼리가 이 부분을 공유해 검색 조건이 항상 일치하도록 한다.
     // 원본 컬럼(name/title) LIKE 또는 해당 content 의 번역 제목 중 하나라도 검색어를 포함하면 대상이 된다.
+    // LIKE 에는 % _ \ 를 이스케이프한 :likeQ 를, 정확 일치(=) 비교에는 원래 검색어 :q 를 쓴다.
     private static final String ARTIST_SOURCE = """
             FROM artist a
-            WHERE a.name LIKE CONCAT('%', :q, '%')
+            WHERE a.name LIKE CONCAT('%', :likeQ, '%')
                OR EXISTS (
                     SELECT 1 FROM content_translation ct
-                    WHERE ct.content_id = a.content_id AND ct.title LIKE CONCAT('%', :q, '%')
+                    WHERE ct.content_id = a.content_id AND ct.title LIKE CONCAT('%', :likeQ, '%')
                )
             """;
 
     private static final String SONG_SOURCE = """
             FROM song s
             JOIN artist ar ON ar.artist_id = s.artist_id
-            WHERE s.title LIKE CONCAT('%', :q, '%')
+            WHERE s.title LIKE CONCAT('%', :likeQ, '%')
                OR EXISTS (
                     SELECT 1 FROM content_translation ct
-                    WHERE ct.content_id = s.content_id AND ct.title LIKE CONCAT('%', :q, '%')
+                    WHERE ct.content_id = s.content_id AND ct.title LIKE CONCAT('%', :likeQ, '%')
                )
             """;
 
@@ -42,10 +44,10 @@ public class SearchQueryRepository {
             FROM video v
             JOIN content c ON c.content_id = v.content_id
             JOIN subcategory sc ON sc.subcategory_id = c.subcategory_id
-            WHERE v.title LIKE CONCAT('%', :q, '%')
+            WHERE v.title LIKE CONCAT('%', :likeQ, '%')
                OR EXISTS (
                     SELECT 1 FROM content_translation ct
-                    WHERE ct.content_id = v.content_id AND ct.title LIKE CONCAT('%', :q, '%')
+                    WHERE ct.content_id = v.content_id AND ct.title LIKE CONCAT('%', :likeQ, '%')
                )
             """;
 
@@ -67,13 +69,13 @@ public class SearchQueryRepository {
                 a.rep_img_url AS image_url,
                 LEAST(
                     CASE WHEN a.name = :q THEN 1
-                         WHEN a.name LIKE CONCAT(:q, '%') THEN 2
-                         WHEN a.name LIKE CONCAT('%', :q, '%') THEN 3
+                         WHEN a.name LIKE CONCAT(:likeQ, '%') THEN 2
+                         WHEN a.name LIKE CONCAT('%', :likeQ, '%') THEN 3
                          ELSE 4 END,
                     COALESCE((
                         SELECT MIN(CASE WHEN ct.title = :q THEN 1
-                                        WHEN ct.title LIKE CONCAT(:q, '%') THEN 2
-                                        WHEN ct.title LIKE CONCAT('%', :q, '%') THEN 3
+                                        WHEN ct.title LIKE CONCAT(:likeQ, '%') THEN 2
+                                        WHEN ct.title LIKE CONCAT('%', :likeQ, '%') THEN 3
                                         ELSE 4 END)
                         FROM content_translation ct
                         WHERE ct.content_id = a.content_id
@@ -100,13 +102,13 @@ public class SearchQueryRepository {
                 s.album_img_url AS image_url,
                 LEAST(
                     CASE WHEN s.title = :q THEN 1
-                         WHEN s.title LIKE CONCAT(:q, '%') THEN 2
-                         WHEN s.title LIKE CONCAT('%', :q, '%') THEN 3
+                         WHEN s.title LIKE CONCAT(:likeQ, '%') THEN 2
+                         WHEN s.title LIKE CONCAT('%', :likeQ, '%') THEN 3
                          ELSE 4 END,
                     COALESCE((
                         SELECT MIN(CASE WHEN ct.title = :q THEN 1
-                                        WHEN ct.title LIKE CONCAT(:q, '%') THEN 2
-                                        WHEN ct.title LIKE CONCAT('%', :q, '%') THEN 3
+                                        WHEN ct.title LIKE CONCAT(:likeQ, '%') THEN 2
+                                        WHEN ct.title LIKE CONCAT('%', :likeQ, '%') THEN 3
                                         ELSE 4 END)
                         FROM content_translation ct
                         WHERE ct.content_id = s.content_id
@@ -143,13 +145,13 @@ public class SearchQueryRepository {
                 v.poster_url AS image_url,
                 LEAST(
                     CASE WHEN v.title = :q THEN 1
-                         WHEN v.title LIKE CONCAT(:q, '%') THEN 2
-                         WHEN v.title LIKE CONCAT('%', :q, '%') THEN 3
+                         WHEN v.title LIKE CONCAT(:likeQ, '%') THEN 2
+                         WHEN v.title LIKE CONCAT('%', :likeQ, '%') THEN 3
                          ELSE 4 END,
                     COALESCE((
                         SELECT MIN(CASE WHEN ct.title = :q THEN 1
-                                        WHEN ct.title LIKE CONCAT(:q, '%') THEN 2
-                                        WHEN ct.title LIKE CONCAT('%', :q, '%') THEN 3
+                                        WHEN ct.title LIKE CONCAT(:likeQ, '%') THEN 2
+                                        WHEN ct.title LIKE CONCAT('%', :likeQ, '%') THEN 3
                                         ELSE 4 END)
                         FROM content_translation ct
                         WHERE ct.content_id = v.content_id
@@ -173,6 +175,7 @@ public class SearchQueryRepository {
 
         List<Tuple> content = em.createNativeQuery(dataSql, Tuple.class)
                 .setParameter("q", q)
+                .setParameter("likeQ", LikePatterns.escape(q))
                 .setParameter("lang", lang)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize())
@@ -184,7 +187,7 @@ public class SearchQueryRepository {
     private long countTotal(String q, String type) {
         String countSql = "SELECT COUNT(*) FROM (" + buildUnion(type, true) + ") result";
         return ((Number) em.createNativeQuery(countSql)
-                .setParameter("q", q)
+                .setParameter("likeQ", LikePatterns.escape(q))
                 .getSingleResult()).longValue();
     }
 
