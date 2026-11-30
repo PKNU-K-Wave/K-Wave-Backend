@@ -47,7 +47,8 @@ public class TrendCandidateService {
     // 대표 기사 판단에 쓰는 후보 값 (트랜잭션 밖에서 외부 호출을 하므로 엔티티 대신 값으로 넘긴다)
     public record CandidateSnapshot(Integer candidateId, String name, String category, List<String> keywords,
                                     String description, String articleUrl, List<TrendCandidateEvidence> evidence,
-                                    boolean confirmed, LocalDateTime articleCheckedAt) {
+                                    boolean confirmed, LocalDateTime articleCheckedAt, LocalDate lastSeenOn,
+                                    java.math.BigDecimal searchScore) {
     }
 
     // 대기 후보를 이만큼 지나도록 자동 승인 조건을 못 채우면 정리한다 (#131)
@@ -241,9 +242,11 @@ public class TrendCandidateService {
 
     private CandidateSnapshot snapshot(TrendItemCandidate c) {
         return new CandidateSnapshot(c.getTrendItemCandidateId(), c.getName(), c.getCategory().name(),
-                Arrays.stream(c.getSearchKeywords().split("\\|")).map(String::trim).filter(k -> !k.isEmpty()).toList(),
+                TrendArticlePicker.withRomanized(Arrays.stream(c.getSearchKeywords().split("\\|")).map(String::trim)
+                        .filter(k -> !k.isEmpty()).toList(), c.getNameRomanized()),
                 c.getDescription(), c.getArticleUrl(), writer.readEvidence(c.getEvidence()), c.hasConfirmedArticle(),
-                c.getArticleReview() == null ? null : c.getArticleReview().getArticleCheckedAt());
+                c.getArticleReview() == null ? null : c.getArticleReview().getArticleCheckedAt(), c.getLastSeenOn(),
+                c.getSearchScore());
     }
 
     /** 관리자가 넣은 링크 검사: http/https 주소만 받는다. 비었으면 null **/

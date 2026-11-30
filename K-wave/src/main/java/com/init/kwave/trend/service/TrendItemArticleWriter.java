@@ -104,7 +104,8 @@ public class TrendItemArticleWriter {
         List<TrendCandidateEvidence> evidence = candidateRepository.findByTrendItemId(item.getTrendItemId())
                 .map(c -> candidateWriter.readEvidence(c.getEvidence())).orElse(List.of());
         return new ItemSnapshot(item.getTrendItemId(), item.getExternalItemId(), item.getName(), item.getCategory().name(),
-                item.keywords(), item.getDescription(), item.getReferenceUrl(), item.isHidden(), item.isReferenceManual(),
+                TrendArticlePicker.withRomanized(item.keywords(), item.getNameRomanized()), item.getDescription(),
+                item.getReferenceUrl(), item.isHidden(), item.isReferenceManual(),
                 item.getArticleReview() == null ? null : item.getArticleReview().getArticleCheckedAt(), evidence);
     }
 

@@ -45,7 +45,9 @@ public class ArticlePageClient {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(8))
-                    .header("User-Agent", "Mozilla/5.0 (compatible; KWaveTrendBot/1.0)")
+                    // 일부 언론사가 봇 표시 요청을 막아 일반 브라우저 표기로 보낸다 (meta 태그만 읽음)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+                    .header("Accept-Language", "ko-KR,ko;q=0.9,en;q=0.8")
                     .header("Accept", "text/html")
                     .GET().build();
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());

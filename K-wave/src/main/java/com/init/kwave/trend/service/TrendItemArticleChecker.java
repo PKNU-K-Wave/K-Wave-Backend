@@ -37,6 +37,7 @@ public class TrendItemArticleChecker {
     public TrendItemCheckResult checkAll(boolean force) {
         LocalDateTime recent = LocalDateTime.now(clock).minusDays(RECHECK_AFTER_DAYS);
         List<Entry> entries = new ArrayList<>();
+        List<ItemSnapshot> targets = new ArrayList<>();
         for (ItemSnapshot item : writer.snapshots()) {
             if (item.hidden()) {
                 continue;
@@ -46,9 +47,11 @@ public class TrendItemArticleChecker {
             } else if (!force && item.checkedAt() != null && item.checkedAt().isAfter(recent)) {
                 entries.add(skipped(item, "SKIPPED_RECENT", "최근 " + RECHECK_AFTER_DAYS + "일 안에 점검함"));
             } else {
-                entries.add(check(item));
+                targets.add(item);
             }
         }
+        // 여러 아이템을 한 번에 판단한다 (Gemini 무료 등급 하루 요청 수가 적어서)
+        entries.addAll(check(targets));
         TrendItemCheckResult result = summarize(entries);
         log.info("유행 아이템 대표 기사 점검: 유지 {}, 교체 {}, 기사 없음으로 내림 {}, 설명 불일치로 내림 {}, 판단 못 함 {}, 건너뜀 {}",
                 result.kept(), result.replaced(), result.hiddenNoArticle(), result.hiddenMismatch(), result.unavailable(),
@@ -62,18 +65,27 @@ public class TrendItemArticleChecker {
         if (item.hidden()) {
             return skipped(item, "SKIPPED_HIDDEN", "내린 아이템");
         }
-        return check(item);
+        return check(List.of(item)).get(0);
     }
 
-    private Entry check(ItemSnapshot item) {
-        TrendArticlePicker.Result result = picker.pick(new TrendArticlePicker.Request(item.name(), item.category(),
-                item.keywords(), item.description(), item.referenceUrl(), item.evidence()));
-        if (result.unavailable()) {
-            return entry(item, "UNAVAILABLE", result);
+    private List<Entry> check(List<ItemSnapshot> items) {
+        List<TrendArticlePicker.Result> results = picker.pickAll(items.stream()
+                .map(item -> new TrendArticlePicker.Request(item.name(), item.category(), item.keywords(), item.description(),
+                        item.referenceUrl(), item.evidence()))
+                .toList());
+        List<Entry> entries = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            ItemSnapshot item = items.get(i);
+            TrendArticlePicker.Result result = results.get(i);
+            if (result.unavailable()) {
+                entries.add(entry(item, "UNAVAILABLE", result));
+                continue;
+            }
+            Outcome outcome = decide(result);
+            writer.apply(item.trendItemId(), outcome, result, LocalDateTime.now(clock));
+            entries.add(entry(item, outcome.name(), result));
         }
-        Outcome outcome = decide(result);
-        writer.apply(item.trendItemId(), outcome, result, LocalDateTime.now(clock));
-        return entry(item, outcome.name(), result);
+        return entries;
     }
 
     /** 대표 기사 없음 → 내림, 설명 핵심 불일치 → 내림, 지금 링크 통과 → 유지, 다른 기사 → 교체 **/
