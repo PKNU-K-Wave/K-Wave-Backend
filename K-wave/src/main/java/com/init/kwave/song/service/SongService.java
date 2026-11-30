@@ -6,6 +6,7 @@ import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.song.repository.SongSpecifications;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -76,7 +77,7 @@ public class SongService {
     public SongResponse getSong(Integer songId, String language) {
 
         Song song = songRepository.findById(songId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 노래입니다."));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 노래입니다."));
 
         Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(List.of(song)), language);
         return SongResponse.from(song, titles, language);

@@ -11,6 +11,7 @@ import com.init.kwave.trend.entity.TrendItemTranslation;
 import com.init.kwave.trend.repository.TrendItemRepository;
 import com.init.kwave.trend.repository.TrendItemSearchPointRepository;
 import com.init.kwave.trend.repository.TrendItemTranslationRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +66,7 @@ public class TrendItemService {
         // 내린 아이템은 없는 것처럼 다룬다
         TrendItem item = itemRepository.findById(trendItemId)
                 .filter(found -> !found.isHidden())
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유행 아이템입니다."));
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 유행 아이템입니다."));
         List<TrendItemSearchPoint> points = pointRepository.findByTrendItemIdOrderByWeekStartAsc(trendItemId);
         TrendItemResponse card = TrendItemResponse.from(item, translations(List.of(trendItemId), language).get(trendItemId),
                 lastWeeks(points.stream().map(TrendItemSearchPoint::getRatio).toList()));

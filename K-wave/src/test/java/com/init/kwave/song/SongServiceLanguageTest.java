@@ -7,6 +7,7 @@ import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.song.service.SongService;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -90,5 +92,12 @@ class SongServiceLanguageTest {
         assertThat(response.title()).isEqualTo("봄날");
         assertThat(response.artistName()).isEqualTo("BTS");
         assertThat(response.resolvedLanguage()).isEqualTo("ko");
+    }
+
+    @Test
+    void 없는_곡을_조회하면_EntityNotFoundException으로_404가_된다() {
+        assertThatThrownBy(() -> songService.getSong(999, "en"))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("존재하지 않는 노래입니다.");
     }
 }

@@ -10,6 +10,7 @@ import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.content.entity.Content;
 import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.repository.SongRepository;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -119,6 +121,16 @@ class ArtistServiceLanguageTest {
         assertThat(response.fandomName()).isEqualTo("현재준비중");
         assertThat(response.resolvedLanguage()).isEqualTo("ko");
         verify(artistTranslationRepository, never()).findByArtistIdInAndLanguage(anyList(), anyString());
+    }
+
+    @Test
+    void 없는_아티스트를_조회하면_EntityNotFoundException으로_404가_된다() {
+        assertThatThrownBy(() -> artistService.getArtist(999, "en"))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> artistService.getMembers(999, "en", true))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> artistService.getSameAgencyArtists(999, 5, "en"))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     private ArtistTranslation translation(String description, String fandomName, String fandomCulture) {
