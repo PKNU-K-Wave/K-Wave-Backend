@@ -21,6 +21,7 @@ import com.init.kwave.trend.service.TrendItemArticleWriter.ItemSnapshot;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,6 +33,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -159,13 +162,15 @@ class TrendArticleRulesTest {
                 item(3, false, true, null),
                 item(4, false, false, NOW.minusDays(2)),
                 item(5, false, false, NOW.minusDays(8))));
-        when(picker.pick(any())).thenReturn(found(TrendDescriptionVerdict.SUPPORTED, true),
-                TrendArticlePicker.Result.unavailable("429"));
+        // 판단 대상(1·5번)은 한 번에 묻는다
+        when(picker.pickAll(anyList())).thenReturn(List.of(found(TrendDescriptionVerdict.SUPPORTED, true),
+                TrendArticlePicker.Result.unavailable("Gemini 하루 한도 초과")));
 
         TrendItemCheckResult result = checker.checkAll(false);
 
         // 1번은 유지, 5번은 판단 못 함, 3·4번은 건너뜀, 2번(내림)은 목록에 없음
-        assertThat(result.entries()).extracting(TrendItemCheckResult.Entry::trendItemId).containsExactly(1, 3, 4, 5);
+        assertThat(result.entries()).extracting(TrendItemCheckResult.Entry::trendItemId).containsExactlyInAnyOrder(1, 3, 4, 5);
+        verify(picker).pickAll(argThat(list -> list.size() == 2));
         assertThat(result.kept()).isEqualTo(1);
         assertThat(result.unavailable()).isEqualTo(1);
         assertThat(result.skipped()).isEqualTo(2);
@@ -173,9 +178,37 @@ class TrendArticleRulesTest {
         verify(writer, never()).apply(eq(5), any(), any(), any());
 
         // force 면 최근 점검한 아이템도 다시 본다 (직접 지정 링크는 여전히 건너뜀)
-        when(picker.pick(any())).thenReturn(found(TrendDescriptionVerdict.SUPPORTED, true));
+        when(picker.pickAll(anyList())).thenReturn(List.of(found(TrendDescriptionVerdict.SUPPORTED, true),
+                found(TrendDescriptionVerdict.SUPPORTED, true), found(TrendDescriptionVerdict.SUPPORTED, true)));
         assertThat(checker.checkAll(true).entries()).filteredOn(e -> e.trendItemId() == 4)
                 .singleElement().satisfies(e -> assertThat(e.outcome()).isEqualTo("KEPT"));
+    }
+
+    @Test
+    void 매일_대표_기사_판단은_오늘_잡힌_후보만_검색_관심도_높은_순으로_하루_16개까지_한_번에_묻는다() {
+        TrendCandidateService service = mock(TrendCandidateService.class);
+        TrendArticlePicker picker = mock(TrendArticlePicker.class);
+        TrendCandidateArticleReviewer reviewer = new TrendCandidateArticleReviewer(service, picker, CLOCK);
+        LocalDate today = LocalDate.now(CLOCK);
+        List<TrendCandidateService.CandidateSnapshot> pending = new java.util.ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            pending.add(snapshot(i, today, false, null, BigDecimal.valueOf(i * 10)));
+        }
+        pending.add(snapshot(98, today.minusDays(1), false, null, BigDecimal.valueOf(999)));   // 오늘 안 잡힘
+        pending.add(snapshot(99, today, true, null, BigDecimal.valueOf(999)));                 // 이미 확인됨
+        pending.add(snapshot(97, today, false, NOW, BigDecimal.valueOf(999)));                // 오늘 이미 판단함
+        when(service.pendingSnapshots()).thenReturn(pending);
+        when(picker.pickAll(anyList())).thenAnswer(inv -> java.util.Collections.nCopies(
+                ((List<?>) inv.getArgument(0)).size(), TrendArticlePicker.Result.notFound("없음")));
+
+        reviewer.reviewPending(new java.util.ArrayList<>());
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<TrendArticlePicker.Request>> captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(picker).pickAll(captor.capture());
+        assertThat(captor.getValue()).hasSize(16);
+        assertThat(captor.getValue().get(0).name()).isEqualTo("후보20");
+        verify(service, never()).saveArticleReview(eq(98), any());
     }
 
     @Test
@@ -217,6 +250,12 @@ class TrendArticleRulesTest {
 
     private static TrendArticlePicker.Result found(TrendDescriptionVerdict verdict, boolean keptCurrent) {
         return TrendArticlePicker.Result.found("https://news/1", "기사", "이유", verdict, List.of(), keptCurrent);
+    }
+
+    private static TrendCandidateService.CandidateSnapshot snapshot(int id, LocalDate lastSeen, boolean confirmed,
+                                                                   LocalDateTime checkedAt, BigDecimal score) {
+        return new TrendCandidateService.CandidateSnapshot(id, "후보" + id, "ITEM", List.of("후보" + id), "설명", null,
+                List.of(), confirmed, checkedAt, lastSeen, score);
     }
 
     private static ItemSnapshot item(int id, boolean hidden, boolean manual, LocalDateTime checkedAt) {
