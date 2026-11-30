@@ -36,6 +36,9 @@ public final class RecommendationWeights {
     // 같은 장르 안에서 대표곡이 청취자 몇 명짜리 수록곡보다 앞에 오게 한다
     public static final DomainWeights MUSIC = new DomainWeights(0.7, 0.2, 0.1);
 
+    // 음식: 평점·출시일이 없어 평점 신뢰도 자리에 인기 점수(위키백과 언어판 수)를 쓰고 최신성은 쓰지 않는다
+    public static final DomainWeights FOOD = new DomainWeights(0.7, 0.3, 0.0);
+
     // Last.fm 에서 찾지 못한 곡의 인기 점수. 타이틀곡이면 이만큼, 아니면 0
     public static final double UNMATCHED_TITLE_TRACK_POPULARITY = 0.1;
 

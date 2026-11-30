@@ -17,7 +17,8 @@ import java.util.Set;
 public final class RecommendationComposer {
 
     // 추천 이유: 취향 장르 기반 / 새로운 장르 탐색 / 인기 (찜이 없거나 후보가 모자랄 때)
-    public enum Reason { TASTE, EXPLORE, POPULAR }
+    // FROM_VIDEO(찜한 작품에 나온 음식) / FROM_FOOD(찜한 음식이 나온 작품)는 작품 속 음식 연결로 목록 앞에 붙인다 (#127)
+    public enum Reason { TASTE, EXPLORE, POPULAR, FROM_VIDEO, FROM_FOOD }
 
     // 추천 한 건. genre 는 TASTE 일 때 근거가 된 장르
     public record RecommendedItem(RecommendationCandidate candidate, Reason reason, String genre, double score) {
