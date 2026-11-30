@@ -1,5 +1,7 @@
 package com.init.kwave.food.service;
 
+import com.init.kwave.foodscene.service.FoodSceneService;
+
 import com.init.kwave.common.util.SupportedLanguage;
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.repository.ContentTranslationRepository;
@@ -44,6 +46,7 @@ public class FoodService {
     private final ContentTranslationRepository contentTranslationRepository;
     private final RecipeService recipeService;
     private final TranslatedTitleLoader translatedTitleLoader;
+    private final FoodSceneService foodSceneService;
 
     /** 음식 목록 (분류·채식·재료 제외 조건, 이름은 요청 언어, 번역이 없으면 한국어) **/
     public Page<FoodResponse> getFoods(Pageable pageable, FoodListFilter filter, String language) {
@@ -80,7 +83,8 @@ public class FoodService {
         FoodTranslation details = foodTranslationRepository.findByContentIdAndLanguage(foodId, resolvedLanguage).orElse(null);
         // 레시피 이름·요리 종류도 요청 언어 (레시피 번역이 없으면 한국어)
         List<RecipeSummaryResponse> recipes = recipeService.getRecipesOfFood(foodId, language);
-        return FoodDetailResponse.from(food, text, details, resolvedLanguage, language, recipes);
+        return FoodDetailResponse.from(food, text, details, resolvedLanguage, language, recipes,
+                foodSceneService.videosOfFood(foodId, language));
     }
 
     /** 음식 분류 목록 (표시 순서대로, 분류 이름은 요청 언어) **/

@@ -14,7 +14,8 @@ class ChatServiceTest {
     final CatalogChatService catalog=mock(CatalogChatService.class);
     final OpenAiChatClient llm=mock(OpenAiChatClient.class);
     final GroundedDiscoveryService discovery=mock(GroundedDiscoveryService.class);
-    final ChatService service=new ChatService(catalog,llm,discovery);
+    final FoodSceneChatService foodScenes=mock(FoodSceneChatService.class);
+    final ChatService service=new ChatService(catalog,llm,discovery,foodScenes);
     final ChatResponse response=new ChatResponse("A database answer.",List.of(),"catalog");
     @Test void groundedDiscoveryBypassesAllPaidProviders(){
         when(discovery.answer(anyString(),anyString(),any())).thenReturn(Optional.of(response));

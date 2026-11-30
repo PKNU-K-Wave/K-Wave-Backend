@@ -2,6 +2,7 @@ package com.init.kwave.recommendation;
 
 import com.init.kwave.favorite.entity.Favorite;
 import com.init.kwave.favorite.repository.FavoriteRepository;
+import com.init.kwave.foodscene.service.FoodSceneService;
 import com.init.kwave.recommendation.dto.PersonalRecommendationResponse;
 import com.init.kwave.recommendation.personal.CandidateSource;
 import com.init.kwave.recommendation.personal.PersonalRecommendationService;
@@ -34,6 +35,9 @@ class PersonalRecommendationServiceTest {
     @Mock
     private FavoriteRepository favoriteRepository;
 
+    @Mock
+    private FoodSceneService foodSceneService;
+
     private PersonalRecommendationService service;
 
     @BeforeEach
@@ -44,7 +48,7 @@ class PersonalRecommendationServiceTest {
             String genre = i <= 20 ? "ROMANCE" : i <= 40 ? "HORROR" : "ACTION";
             movies.add(new RecommendationCandidate(i, Map.of(genre, 1.0), 0.5, 0.5, 100 - i, null));
         }
-        service = new PersonalRecommendationService(favoriteRepository, List.of(new FakeMovieSource(movies)));
+        service = new PersonalRecommendationService(favoriteRepository, List.of(new FakeMovieSource(movies)), foodSceneService);
     }
 
     @Test
@@ -106,7 +110,7 @@ class PersonalRecommendationServiceTest {
     void 처리할_수_없는_타입이면_400이다() {
         assertThatThrownBy(() -> service.recommend(USER_ID, RecommendationType.SONG, 0, 10, "ko"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> RecommendationType.from("food"))
+        assertThatThrownBy(() -> RecommendationType.from("recipe"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

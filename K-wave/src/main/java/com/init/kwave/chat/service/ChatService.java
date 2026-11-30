@@ -14,6 +14,7 @@ public class ChatService {
     private final CatalogChatService catalog;
     private final OpenAiChatClient llm;
     private final GroundedDiscoveryService discovery;
+    private final FoodSceneChatService foodScenes;
     @Autowired(required = false)
     private GeminiChatClient gemini;
 
@@ -26,6 +27,9 @@ public class ChatService {
                 .map(turn -> new ChatTurnRequest(turn.role(), limit(turn.content(), 800))).toList();
         List<ChatTurnRequest> history = valid.subList(Math.max(0, valid.size() - 6), valid.size());
         String message = followup(request.message().strip(), history);
+        // 작품 속 음식 질문은 음식 문맥을 지우기 전에 먼저 본다 ("이 음식 나온 드라마"는 드라마 단어가 있어도 음식 문맥이 필요)
+        Optional<ChatResponse> foodScene = foodScenes.answer(message, language, request.context());
+        if (foodScene.isPresent()) return enrich(language, message, foodScene.get());
         ChatContextRequest context=request.context();
         CatalogIntent intent=CatalogIntent.parse(message);
         if(context!=null&&Set.of("food","recipe").contains(Objects.toString(context.contentType(),""))&&

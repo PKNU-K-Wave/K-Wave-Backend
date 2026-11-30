@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 
 // 개인화 추천 대상. 도메인마다 장르 체계가 달라 취향을 따로 계산한다
 public enum RecommendationType {
-    MOVIE, DRAMA, SONG, ARTIST;
+    MOVIE, DRAMA, SONG, ARTIST, FOOD;
 
     // type 파라미터를 읽는다. 비었거나 허용 밖이면 400
     public static RecommendationType from(String value) {

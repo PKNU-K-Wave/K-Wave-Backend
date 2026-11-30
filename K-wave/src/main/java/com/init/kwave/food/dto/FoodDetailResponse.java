@@ -1,5 +1,7 @@
 package com.init.kwave.food.dto;
 
+import com.init.kwave.foodscene.dto.FoodVideoResponse;
+
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.food.entity.Food;
 import com.init.kwave.food.entity.FoodTranslation;
@@ -39,11 +41,14 @@ public record FoodDetailResponse(
         String imageSourceUrl,
         String wikidataId,
         Integer wikipediaLanguages,
-        List<RecipeSummaryResponse> recipes
+        List<RecipeSummaryResponse> recipes,
+        // 이 음식이 나온 작품과 장면 설명 (작품 속 음식 연결 FOOD_IN, 투표 수 많은 순), 없으면 빈 목록
+        List<FoodVideoResponse> videos
 ) {
     // text·details 는 resolvedLanguage 의 글 (없으면 null)
     public static FoodDetailResponse from(Food food, ContentTranslation text, FoodTranslation details,
-                                          String resolvedLanguage, String language, List<RecipeSummaryResponse> recipes) {
+                                          String resolvedLanguage, String language, List<RecipeSummaryResponse> recipes,
+                                          List<FoodVideoResponse> videos) {
         return new FoodDetailResponse(
                 food.getContentId(),
                 text == null ? food.getName() : text.getTitle(),
@@ -73,6 +78,7 @@ public record FoodDetailResponse(
                 food.getImageSourceUrl(),
                 food.getWikidataId(),
                 food.getWikipediaLanguages(),
-                recipes);
+                recipes,
+                videos);
     }
 }

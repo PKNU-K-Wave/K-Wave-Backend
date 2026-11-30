@@ -16,8 +16,9 @@ class ChatGeminiIntegrationTest {
     final CatalogChatService catalog=mock(CatalogChatService.class);
     final OpenAiChatClient openai=mock(OpenAiChatClient.class);
     final GroundedDiscoveryService discovery=mock(GroundedDiscoveryService.class);
+    final FoodSceneChatService foodScenes=mock(FoodSceneChatService.class);
     final GeminiChatClient gemini=mock(GeminiChatClient.class);
-    final ChatService service=new ChatService(catalog,openai,discovery);
+    final ChatService service=new ChatService(catalog,openai,discovery,foodScenes);
     final ChatResponse retrieved=new ChatResponse("Catalog result",List.of(
             new RecommendationResponse("video-1","movie",1,1,"Parasite","",null,List.of(),"",1,List.of())),"catalog");
 

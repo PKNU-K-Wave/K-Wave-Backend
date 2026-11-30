@@ -25,6 +25,10 @@ public interface FoodRepository extends JpaRepository<Food, Integer>, JpaSpecifi
     @EntityGraph(attributePaths = {"category"})
     Optional<Food> findById(Integer contentId);
 
+    // 음식 전체를 분류와 함께 (개인화 추천 후보용, 200종 규모)
+    @EntityGraph(attributePaths = {"category"})
+    List<Food> findAllByOrderByContentIdAsc();
+
     // 분류별 음식 수 (분류 목록 API 용)
     @Query("SELECT f.category.code AS code, COUNT(f) AS count FROM Food f GROUP BY f.category.code")
     List<CategoryCount> countByCategory();

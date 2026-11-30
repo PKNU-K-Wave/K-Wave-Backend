@@ -1,5 +1,7 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.foodscene.service.FoodSceneService;
+
 import com.init.kwave.common.response.YearCountRow;
 import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentRelation;
@@ -85,6 +87,7 @@ public class VideoService {
     private final ActorNameLoader actorNameLoader;
     private final DirectorNameLoader directorNameLoader;
     private final CharacterNameLoader characterNameLoader;
+    private final FoodSceneService foodSceneService;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
@@ -265,7 +268,8 @@ public class VideoService {
                 osts.getContent(),
                 osts.getTotalElements(),
                 related.getContent(),
-                related.getTotalElements()
+                related.getTotalElements(),
+                foodSceneService.foodsOfVideo(contentId, language)
         );
     }
 
@@ -348,7 +352,8 @@ public class VideoService {
         private static final RelationSummary EMPTY = new RelationSummary(List.of(), 0, 0);
     }
 
-    // contentId 별 연관 정보를 한 번에 조회한다. OST_OF 는 곡이라 연관 영상 수에서 빼고 OST 수로 따로 센다
+    // contentId 별 연관 정보를 한 번에 조회한다. OST_OF 는 곡이라 연관 영상 수에서 빼고 OST 수로 따로 센다.
+    // FOOD_IN(작품 속 음식)도 영상이 아니라 연관 영상 수에서 뺀다 (전체 ID 목록에는 그대로 둔다)
     private Map<Integer, RelationSummary> loadRelationMap(List<Integer> contentIds) {
         if (contentIds.isEmpty()) {
             return Map.of();
@@ -358,9 +363,9 @@ public class VideoService {
         Map<Integer, Set<Integer>> videoIds = new HashMap<>();
         Map<Integer, Set<Integer>> ostIds = new HashMap<>();
         for (ContentRelation relation : contentRelationRepository.findAllByContentIdIn(contentIds)) {
-            boolean isOst = OST_RELATION.equals(relation.getRelationType());
-            collectRelation(relation.getSourceContentId(), relation.getTargetContentId(), idSet, isOst, allIds, videoIds, ostIds);
-            collectRelation(relation.getTargetContentId(), relation.getSourceContentId(), idSet, isOst, allIds, videoIds, ostIds);
+            String type = relation.getRelationType();
+            collectRelation(relation.getSourceContentId(), relation.getTargetContentId(), idSet, type, allIds, videoIds, ostIds);
+            collectRelation(relation.getTargetContentId(), relation.getSourceContentId(), idSet, type, allIds, videoIds, ostIds);
         }
         Map<Integer, RelationSummary> map = new HashMap<>();
         allIds.forEach((id, ids) -> map.put(id, new RelationSummary(List.copyOf(ids),
@@ -369,14 +374,18 @@ public class VideoService {
     }
 
     // owner 가 이번 목록의 영상이면 other 를 연관 대상으로 모은다
-    private void collectRelation(Integer owner, Integer other, Set<Integer> idSet, boolean isOst,
+    private void collectRelation(Integer owner, Integer other, Set<Integer> idSet, String type,
                                  Map<Integer, Set<Integer>> allIds, Map<Integer, Set<Integer>> videoIds,
                                  Map<Integer, Set<Integer>> ostIds) {
         if (!idSet.contains(owner)) {
             return;
         }
         allIds.computeIfAbsent(owner, key -> new LinkedHashSet<>()).add(other);
-        (isOst ? ostIds : videoIds).computeIfAbsent(owner, key -> new HashSet<>()).add(other);
+        if (OST_RELATION.equals(type)) {
+            ostIds.computeIfAbsent(owner, key -> new HashSet<>()).add(other);
+        } else if (!FoodSceneService.RELATION_TYPE.equals(type)) {
+            videoIds.computeIfAbsent(owner, key -> new HashSet<>()).add(other);
+        }
     }
 
     private ContentTranslation findTranslation(Integer contentId, String language) {

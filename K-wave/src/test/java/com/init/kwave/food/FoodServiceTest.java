@@ -1,5 +1,7 @@
 package com.init.kwave.food;
 
+import com.init.kwave.foodscene.service.FoodSceneService;
+
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.content.service.TranslatedTitleLoader;
@@ -52,6 +54,9 @@ class FoodServiceTest {
     private RecipeService recipeService;
     @Mock
     private TranslatedTitleLoader translatedTitleLoader;
+
+    @Mock
+    private FoodSceneService foodSceneService;
 
     @InjectMocks
     private FoodService service;
