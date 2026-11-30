@@ -20,6 +20,7 @@ public class NaverNewsClient {
 
     private static final String BASE_URL = "https://naverapihub.apigw.ntruss.com";
     private static final String NEWS = "/search/v1/news?query={query}&display={display}&sort=date";
+    private static final String NEWS_RELEVANT = "/search/v1/news?query={query}&display={display}&sort=sim";
     private static final String TAG = "<[^>]+>";
 
     private final ObjectMapper mapper;
@@ -53,7 +54,16 @@ public class NaverNewsClient {
 
     /** 검색어로 최신 기사 display 건 **/
     public List<TrendSignal> latest(String query, int display) {
-        String body = client.get().uri(NEWS, query, display)
+        return search(NEWS, query, display);
+    }
+
+    /** 검색어와 가장 관련 있는 기사 display 건 (정확도순, 대표 기사 후보 찾기용) **/
+    public List<TrendSignal> relevant(String query, int display) {
+        return search(NEWS_RELEVANT, query, display);
+    }
+
+    private List<TrendSignal> search(String uri, String query, int display) {
+        String body = client.get().uri(uri, query, display)
                 .header("X-NCP-APIGW-API-KEY-ID", clientId)
                 .header("X-NCP-APIGW-API-KEY", clientSecret)
                 .retrieve().body(String.class);
