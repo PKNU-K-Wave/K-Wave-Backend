@@ -113,6 +113,18 @@ class SearchServiceTest {
         assertTypePassedThrough("FOOD", "FOOD");
     }
 
+    // 챗봇용 검색은 전체 검색에서 음식을 뺀 쿼리를 쓴다
+    @Test
+    void searchExcludingFood_asksRepositoryWithoutFood() {
+        Pageable pageable = PageRequest.of(0, 4);
+        when(searchQueryRepository.search(any(), any(), any(), any(), eq(false)))
+                .thenReturn(Page.<Tuple>empty(pageable));
+
+        searchService.searchExcludingFood("김치", "en", null, pageable);
+
+        verify(searchQueryRepository).search(eq("김치"), eq("en"), isNull(), eq(pageable), eq(false));
+    }
+
     // 소문자 food 도 FOOD 로 바꿔 검색한다
     @Test
     void search_typeFoodLowercaseNormalized() {
