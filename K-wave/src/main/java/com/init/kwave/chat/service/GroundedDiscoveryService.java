@@ -43,7 +43,7 @@ public class GroundedDiscoveryService {
         if(Set.of(CatalogIntent.Kind.GREETING,CatalogIntent.Kind.THANKS,CatalogIntent.Kind.HELP).contains(intent.kind()))return Optional.empty();
         if(CatalogIntent.has(q,"trending|trends?|hot now|popular now|유행|트렌드|요즘.*인기|流行|趋势|趨勢|トレンド"))return Optional.of(trendAnswer(q,lang));
         boolean foodContext=context!=null&&Set.of("food","recipe").contains(Objects.toString(context.contentType(),""));
-        if(foodContext||intent.domain()==null&&CatalogIntent.has(q,"foods?|recipes?|ingredients?|cook(?:ing)?|dishes|kimchi|bibimbap|tteokbokki|음식|레시피|요리|재료|김치|비빔밥|떡볶이|食谱|食譜|食材|菜谱|菜譜|料理|レシピ"))return Optional.of(foodAnswer(q,lang,context));
+        if(foodContext||intent.domain()==null&&(CatalogIntent.has(q,"foods?|recipes?|ingredients?|cook(?:ing)?|dishes|kimchi|bibimbap|tteokbokki|음식|레시피|요리|재료|김치|비빔밥|떡볶이|食谱|食譜|食材|菜谱|菜譜|料理|レシピ")||asksForFood(q,intent)))return Optional.of(foodAnswer(q,lang,context));
         // Never bypass resolution of a named subject or its detail context. Those remain authoritative.
         if(context!=null||intent.kind()!=CatalogIntent.Kind.RECOMMEND||intent.similar()||intent.withOst()||intent.domain()==null)return Optional.empty();
         if(intent.year()!=null||intent.lowerIntensity()||!intent.excludedMoods().isEmpty())return Optional.empty();
@@ -107,7 +107,7 @@ public class GroundedDiscoveryService {
                 String detail=CatalogIntent.has(q,"ingredients|재료|材料|配料|食材")?food.ingredients():CatalogIntent.has(q,"taste|맛|味道|味")?food.taste():CatalogIntent.has(q,"how.*eat|먹는|食べ方|吃法")?food.howToEat():food.description();
                 return response(clean(food.name())+"\n"+(clean(detail).isBlank()?tr(lang,"This detail is not recorded.","尚未记录此信息。","この情報は登録されていません。"):clip(clean(detail),1000)),List.of(card));
             }
-            if(CatalogIntent.has(q,"recommend|suggest|추천|推荐|推薦|おすすめ")) {
+            if(CatalogIntent.has(q,"recommend|suggest|추천|推荐|推薦|おすすめ")||CatalogIntent.has(q,EAT_PHRASES)) {
                 List<FoodResponse> rows=foodRows(lang);
                 boolean vegetarian=CatalogIntent.has(q,"vegetarian|vegan|채식|비건|素食|ベジタリアン|ヴィーガン");
                 if(CatalogIntent.has(q,"vegan|비건|ヴィーガン"))return response(tr(lang,"Vegetarian labels do not establish that a dish is vegan. Tell me a dish name so I can show its recorded ingredients.","素食标签不代表纯素，请提供菜名以查询已记录的配料。","ベジタリアン表示だけではヴィーガンか判断できません。料理名を教えてください。登録材料を案内します。"),List.of());
@@ -120,6 +120,13 @@ public class GroundedDiscoveryService {
             }
             return response(tr(lang,"Which dish or recipe do you mean? Try 'ingredients of kimchi' or ask from a food detail card.","想了解哪道菜或食谱？可以问泡菜的配料，或从菜品详情中提问。","どの料理・レシピですか？キムチの材料を聞くか、料理の詳細から質問してください。"),List.of());
         }catch(EntityNotFoundException missing){return response(tr(lang,"This food or recipe is no longer available. Reopen its detail card.","该菜品或食谱暂时无法查询，请重新打开详情。","料理・レシピが見つかりません。詳細を開き直してください。"),List.of());}
+    }
+    // "뭐 먹지?"류 구문: 음식 길로 보내고, 음식 길 안에서는 추천 질문으로 처리한다
+    private static final String EAT_PHRASES="what (?:should|can|could) i eat|what to eat|뭐 ?먹|먹을 ?만한|吃什么|吃什麼|何を食べ";
+    // 일반 음식 단어는 추천 질문일 때만 음식으로 본다 ("Who is in Let's Eat?" 같은 작품 질문을 뺏지 않게). "뭐 먹지"류 구문은 그 자체로 음식 질문
+    private static boolean asksForFood(String q,CatalogIntent intent){
+        if(CatalogIntent.has(q,EAT_PHRASES))return true;
+        return intent.kind()==CatalogIntent.Kind.RECOMMEND&&CatalogIntent.has(q,"dish|meals?|cuisine|snacks?|desserts?|street food|한식|먹거리|간식|디저트|菜|美食|小吃|グルメ|食べ物|おやつ");
     }
     private synchronized List<FoodResponse> foodRows(String lang) {
         FoodSnapshot cached=foodCache.get(lang);if(cached!=null&&cached.expires()>System.currentTimeMillis())return cached.rows();
