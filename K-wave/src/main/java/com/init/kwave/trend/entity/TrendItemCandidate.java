@@ -214,10 +214,16 @@ public class TrendItemCandidate {
         this.articleReview = review;
     }
 
-    /** 대표 기사가 있고 설명이 그 기사로 확인됨 (자동 승인 조건) **/
+    /**
+     * 대표 기사가 있고 설명의 핵심(무엇인지·왜 유행인지)이 그 기사로 확인됨 (자동 승인 조건).
+     * PARTIAL 은 핵심은 맞고 세부(수치·날짜·재료)만 기사에 없는 경우라 함께 인정한다 (#133). UNSUPPORTED 는 아님
+     **/
     public boolean hasConfirmedArticle() {
-        return articleUrl != null && articleReview != null
-                && articleReview.getDescriptionVerdict() == TrendDescriptionVerdict.SUPPORTED;
+        if (articleUrl == null || articleReview == null) {
+            return false;
+        }
+        TrendDescriptionVerdict verdict = articleReview.getDescriptionVerdict();
+        return verdict == TrendDescriptionVerdict.SUPPORTED || verdict == TrendDescriptionVerdict.PARTIAL;
     }
 
     /** 자동 거절됐지만 다시 수집될 수 있는 후보인지 (대표 기사 없음·만료) **/
