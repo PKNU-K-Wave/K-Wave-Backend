@@ -107,7 +107,29 @@ class GroundedDiscoveryServiceTest {
         when(videos.getVideo(1,"en")).thenReturn(dto("{\"contentId\":1,\"title\":\"Current title\",\"type\":\"MOVIE\",\"genreCodes\":[\"HORROR\"],\"genres\":[\"Horror\"]}",VideoResponse.class));
         assertThat(service.answer("recommend romance movie without horror","en",null)).isEmpty();
     }
+
+    // "Recommend a Korean dish"처럼 일반 음식 단어로 추천을 부탁하면 음식 추천으로 답한다
+    @Test void dishRecommendationsUseStoredFoods()throws Exception {
+        FoodResponse kimchi=dto("{\"foodId\":12,\"name\":\"Kimchi\",\"isVegetarian\":true,\"spiceLevel\":2}",FoodResponse.class);
+        FoodResponse bibimbap=dto("{\"foodId\":13,\"name\":\"Bibimbap\",\"isVegetarian\":false,\"spiceLevel\":1}",FoodResponse.class);
+        when(foods.getFoods(any(),any(),eq("en"))).thenReturn(new PageImpl<>(List.of(kimchi,bibimbap)));
+        for(String question:List.of("Recommend a Korean dish","Can you suggest a Korean meal?")){
+            var result=service.answer(question,"en",null).orElseThrow();
+            assertThat(result.suggestions()).extracting(card->card.id()).contains("food-12","food-13");
+        }
+    }
+
+    // "뭐 먹지?" · "吃什么" 같은 구문은 추천 단어가 없어도 음식 질문이다
+    @Test void whatShouldIEatPhrasesAreFoodQuestions()throws Exception {
+        FoodResponse kimchi=dto("{\"foodId\":12,\"name\":\"Kimchi\",\"isVegetarian\":true,\"spiceLevel\":2}",FoodResponse.class);
+        when(foods.getFoods(any(),any(),anyString())).thenReturn(new PageImpl<>(List.of(kimchi)));
+        for(String question:List.of("What should I eat tonight?","오늘 뭐 먹지?","今天吃什么","何を食べればいい？"))
+            assertThat(service.answer(question,"en",null).orElseThrow().suggestions()).as(question).extracting(card->card.id()).contains("food-12");
+    }
+
+    // 작품 질문에 eat 이 들어 있어도 음식 길로 가지 않는다
+    @Test void titlesWithEatAreNotTreatedAsFoodRequests() {
+        assertThat(service.answer("Who is in Let's Eat?","en",null)).isEmpty();
+        verifyNoInteractions(foods,recipes);
+    }
 }
-
-
-
