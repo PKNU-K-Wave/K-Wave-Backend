@@ -211,12 +211,17 @@ public class SearchQueryRepository {
     @PersistenceContext
     private EntityManager em;
 
-    // 통합 검색 결과를 페이지 단위로 조회한다 (type 이 null 이면 ARTIST/SONG/VIDEO 전체 대상, 음식은 type=FOOD 일 때만).
+    // 통합 검색 결과를 페이지 단위로 조회한다 (type 이 null 이면 ARTIST/SONG/VIDEO/FOOD 전체 대상).
+    public Page<Tuple> search(String q, String lang, String type, Pageable pageable) {
+        return search(q, lang, type, pageable, true);
+    }
+
+    // includeFood 가 false 면 전체 검색에서 음식을 뺀다 (음식 질문을 따로 처리하는 챗봇용).
     // 개수 쿼리는 랭킹/제목/장르 계산이 빠진 가벼운 UNION 으로 따로 세고,
     // PageableExecutionUtils 로 굳이 셀 필요가 없는 경우(마지막 페이지 등)에는 개수 쿼리를 아예 생략한다.
     @SuppressWarnings("unchecked")
-    public Page<Tuple> search(String q, String lang, String type, Pageable pageable) {
-        String dataSql = "SELECT " + SELECT_COLUMNS + " FROM (" + buildUnion(type, false) + ") result "
+    public Page<Tuple> search(String q, String lang, String type, Pageable pageable, boolean includeFood) {
+        String dataSql = "SELECT " + SELECT_COLUMNS + " FROM (" + buildUnion(type, false, includeFood) + ") result "
                 + "ORDER BY result.match_rank ASC, result.title ASC, result.result_type ASC, result.domain_id ASC";
 
         List<Tuple> content = em.createNativeQuery(dataSql, Tuple.class)
@@ -227,35 +232,35 @@ public class SearchQueryRepository {
                 .setMaxResults(pageable.getPageSize())
                 .getResultList();
 
-        return PageableExecutionUtils.getPage(content, pageable, () -> countTotal(q, type));
+        return PageableExecutionUtils.getPage(content, pageable, () -> countTotal(q, type, includeFood));
     }
 
-    private long countTotal(String q, String type) {
-        String countSql = "SELECT COUNT(*) FROM (" + buildUnion(type, true) + ") result";
+    private long countTotal(String q, String type, boolean includeFood) {
+        String countSql = "SELECT COUNT(*) FROM (" + buildUnion(type, true, includeFood) + ") result";
         return ((Number) em.createNativeQuery(countSql)
                 .setParameter("likeQ", LikePatterns.escape(q))
                 .getSingleResult()).longValue();
     }
 
-    // type 이 지정되면 해당 도메인만, 아니면 아티스트·노래·영상 세 도메인을 UNION ALL 로 묶는다.
-    // 음식은 프론트 검색 화면이 음식 결과를 처리하기 전까지 type=FOOD 일 때만 검색한다 (#135).
+    // type 이 지정되면 해당 도메인만, 아니면 모든 도메인을 UNION ALL 로 묶는다 (includeFood 가 false 면 음식 제외).
     // forCount 가 true 면 랭킹/제목/장르 계산이 빠진 가벼운 분기(SELECT 1 + FROM/WHERE)를 사용한다.
     // (type 값은 SearchService 에서 ARTIST/SONG/VIDEO/FOOD 화이트리스트로 이미 검증된 값만 넘어온다)
-    private String buildUnion(String type, boolean forCount) {
+    private String buildUnion(String type, boolean forCount, boolean includeFood) {
         String artist = forCount ? "SELECT 1 " + ARTIST_SOURCE : ARTIST_SELECT + ARTIST_SOURCE;
         String song = forCount ? "SELECT 1 " + SONG_SOURCE : SONG_SELECT + SONG_SOURCE;
         String video = forCount ? "SELECT 1 " + VIDEO_SOURCE : VIDEO_SELECT + VIDEO_SOURCE;
         String food = forCount ? "SELECT 1 " + FOOD_SOURCE : FOOD_SELECT + FOOD_SOURCE;
 
+        String all = includeFood ? String.join("\nUNION ALL\n", artist, song, video, food) : String.join("\nUNION ALL\n", artist, song, video);
         if (type == null) {
-            return String.join("\nUNION ALL\n", artist, song, video);
+            return all;
         }
         return switch (type) {
             case "ARTIST" -> artist;
             case "SONG" -> song;
             case "VIDEO" -> video;
             case "FOOD" -> food;
-            default -> String.join("\nUNION ALL\n", artist, song, video);
+            default -> all;
         };
     }
 }

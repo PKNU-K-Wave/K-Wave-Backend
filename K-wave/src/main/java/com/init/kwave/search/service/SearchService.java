@@ -27,6 +27,15 @@ public class SearchService {
     // 아티스트/노래/영상 통합 검색. q 는 저장된 모든 번역 제목을 대상으로 검색하고,
     // lang 은 응답에 어떤 언어의 제목을 보여줄지만 결정한다 (요청 언어 -> ko -> 원본 컬럼 순으로 폴백).
     public Page<SearchResultResponse> search(String q, String lang, String type, Pageable pageable) {
+        return search(q, lang, type, pageable, true);
+    }
+
+    // 챗봇용: 음식 질문은 따로 처리하므로 전체 검색에서 음식을 빼고 찾는다
+    public Page<SearchResultResponse> searchExcludingFood(String q, String lang, String type, Pageable pageable) {
+        return search(q, lang, type, pageable, false);
+    }
+
+    private Page<SearchResultResponse> search(String q, String lang, String type, Pageable pageable, boolean includeFood) {
         if (q == null || q.isBlank()) {
             return Page.empty(pageable);
         }
@@ -37,11 +46,13 @@ public class SearchService {
 
         log.debug("통합 검색 요청: q={}, lang={}, type={}", keyword, language, normalizedType);
 
-        Page<Tuple> page = searchQueryRepository.search(keyword, language, normalizedType, pageable);
+        Page<Tuple> page = includeFood
+                ? searchQueryRepository.search(keyword, language, normalizedType, pageable)
+                : searchQueryRepository.search(keyword, language, normalizedType, pageable, false);
         return page.map(this::toResponse);
     }
 
-    // 허용되지 않은 type 값은 무시하고 전체(ARTIST/SONG/VIDEO) 검색으로 처리한다. FOOD 는 지정했을 때만 검색한다
+    // 허용되지 않은 type 값은 무시하고 전체 검색으로 처리한다
     private String normalizeType(String type) {
         if (type == null || type.isBlank()) {
             return null;
