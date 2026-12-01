@@ -34,6 +34,7 @@ cd K-wave
 | 필수 | `spring.mail.host` · `port` · `username` · `password` | 인증 메일 발송. `host` 가 없으면 서버가 켜지지 않는다 |
 | 선택 | `KWAVE_ALLOWED_ORIGINS` | 프론트를 다른 주소에서 띄울 때만(CORS). 같은 도메인이면 필요 없음 |
 | 선택 | `TMDB_READ_TOKEN` · `GEMINI_API_KEY` · `OPENAI_API_KEY` · `NAVER_DATALAB_CLIENT_ID` · `NAVER_DATALAB_CLIENT_SECRET` | 데이터 수집 · 챗봇 · 유행 수집. 없으면 해당 기능만 꺼짐 |
+| 선택 | `GEMINI_MODEL` · `GEMINI_FALLBACK_MODEL` | 유행 수집 Gemini 모델. 기본 `gemini-3.6-flash`, 막히면(과부하·시간 초과·하루 한도) 예비 `gemini-3-flash-preview`. 무료 한도는 모델마다 하루 20번 따로 |
 | 선택 | `LOGGING_FILE_PATH` | 지정하면 그 폴더에 로그 파일을 남기고 10MB 마다 나눠 7일 보관 |
 | 선택 | `LOGGING_LEVEL_ORG_HIBERNATE_SQL=info` | 운영에서 SQL 로그 끄기 |
 
