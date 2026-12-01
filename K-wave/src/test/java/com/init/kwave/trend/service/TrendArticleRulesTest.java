@@ -103,11 +103,21 @@ class TrendArticleRulesTest {
     }
 
     @Test
-    void 자동_승인은_대표_기사가_있고_설명이_확인됐을_때만이다() {
+    void 자동_승인은_대표_기사가_있고_설명의_핵심이_확인됐을_때만이다() {
         assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.SUPPORTED, "https://news/1"))).isTrue();
-        assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.PARTIAL, "https://news/1"))).isFalse();
+        // 핵심은 맞고 세부만 기사에 없는 PARTIAL 도 자동 승인한다 (#133)
+        assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.PARTIAL, "https://news/1"))).isTrue();
+        // 유행 이유 자체가 기사와 다르면(UNSUPPORTED) 계속 막는다
+        assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.UNSUPPORTED, "https://news/1"))).isFalse();
         assertThat(TrendAutoApprovePolicy.eligible(candidate(null, null))).isFalse();
         assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.SUPPORTED, null))).isFalse();
+        assertThat(TrendAutoApprovePolicy.eligible(candidate(TrendDescriptionVerdict.PARTIAL, null))).isFalse();
+    }
+
+    @Test
+    void PARTIAL_후보는_대표_기사가_확인된_것으로_보고_매일_다시_판단하지_않는다() {
+        assertThat(candidate(TrendDescriptionVerdict.PARTIAL, "https://news/1").hasConfirmedArticle()).isTrue();
+        assertThat(candidate(TrendDescriptionVerdict.UNSUPPORTED, "https://news/1").hasConfirmedArticle()).isFalse();
     }
 
     @Test
