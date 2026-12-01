@@ -123,12 +123,12 @@ public class CatalogChatService {
             List<SearchResultResponse> exactArtists=searchArtists(lookup,lang).stream().filter(row->normalize(row.title()).equals(normalize(lookup))).toList();
             if(exactArtists.size()==1)return exactArtists;
         }
-        Page<SearchResultResponse> page=search.search(lookup,lang,type,PageRequest.of(0,4));
+        Page<SearchResultResponse> page=search.searchExcludingFood(lookup,lang,type,PageRequest.of(0,4));
         List<SearchResultResponse> found=page==null?List.of():page.getContent();
         return found.isEmpty()&&kind==Kind.CAST?searchArtists(lookup,lang):preferType(found,preferredType(kind,query));
     }
     private List<SearchResultResponse> searchArtists(String query,String lang){
-        Page<SearchResultResponse> page=search.search(query,lang,"ARTIST",PageRequest.of(0,4));
+        Page<SearchResultResponse> page=search.searchExcludingFood(query,lang,"ARTIST",PageRequest.of(0,4));
         return page==null?List.of():page.getContent();
     }
     // 이름 앞뒤에 말이 붙어 이름을 못 뽑았을 때("What is Squid Game about?"), 질문 안에 통째로 들어 있는 카탈로그 제목을 찾는다. 가장 긴 제목이 이긴다
@@ -136,7 +136,7 @@ public class CatalogChatService {
         String scriptLang=scriptLanguage(message);
         Map<String,SearchResultResponse> matches=new LinkedHashMap<>();
         for(String word:keywords(message)){
-            Page<SearchResultResponse> page=search.search(word,scriptLang,type,PageRequest.of(0,20));
+            Page<SearchResultResponse> page=search.searchExcludingFood(word,scriptLang,type,PageRequest.of(0,20));
             if(page==null)continue;
             page.getContent().stream().filter(row->containsTitle(message,row.title())).forEach(row->matches.putIfAbsent(row.resultType()+"-"+row.domainId(),row));
         }
