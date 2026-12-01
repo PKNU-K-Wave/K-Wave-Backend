@@ -72,8 +72,8 @@ public class TrendCandidateCollector {
             TrendCandidateWriter.KnownNames known = writer.knownNames();
             drafts = gemini.classify(signals, known.skip(), known.pending(), known.history());
         } catch (Exception e) {
-            log.warn("유행 후보 분류 실패: {}", e.getMessage());
-            errors.add("gemini: " + e.getMessage());
+            log.warn("유행 후보 분류 실패: {}", GeminiTrendClient.describe(e));
+            errors.add("gemini: " + GeminiTrendClient.describe(e));
             return new TrendCandidateCollectResult(true, signals.size(), 0, 0, 0, 0, 0, 0, List.of(), errors);
         }
         LocalDate today = LocalDate.now(clock);

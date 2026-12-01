@@ -159,13 +159,16 @@ class TrendArticlePickerTest {
     }
 
     @Test
-    void 일시_오류는_한_번_다시_시도하고_키가_없으면_판단_못_함이다() {
+    void 다시_시도는_Gemini_클라이언트가_맡아_고르기는_실패를_바로_판단_못_함으로_남기고_키가_없어도_판단_못_함이다() {
         when(naver.relevant(eq("두쫀쿠"), anyInt())).thenReturn(List.of(news("두쫀쿠 열풍", "https://news/a")));
-        when(gemini.judgeArticles(anyList()))
-                .thenThrow(new IllegalStateException("timeout"))
-                .thenReturn(Map.of("0", judgment(0, TrendDescriptionVerdict.SUPPORTED)));
+        // 메시지 없는 시간 초과 예외도 종류가 보이게 남긴다 (#137)
+        when(gemini.judgeArticles(anyList())).thenThrow(new java.util.concurrent.CancellationException());
 
-        assertThat(picker.pick(request("두쫀쿠", null, List.of())).found()).isTrue();
+        TrendArticlePicker.Result failed = picker.pick(request("두쫀쿠", null, List.of()));
+
+        assertThat(failed.unavailable()).isTrue();
+        assertThat(failed.reason()).contains("CancellationException");
+        verify(gemini, times(1)).judgeArticles(anyList());
 
         when(gemini.isEnabled()).thenReturn(false);
         assertThat(picker.pick(request("두쫀쿠", null, List.of())).unavailable()).isTrue();

@@ -43,8 +43,6 @@ public class TrendArticlePicker {
     static final int SEARCH_DISPLAY = 20;
     // 검색할 검색어 최대 수 (아이템 이름 + 검색 키워드)
     static final int MAX_QUERIES = 3;
-    // Gemini 판단 시도 횟수 (응답 지연·일시 오류 대비, 하루 한도 초과는 다시 시도하지 않음)
-    static final int JUDGE_ATTEMPTS = 2;
     // 이보다 짧은 검색어는 이름 비교에 쓰지 않는다 (한 글자는 어디에나 들어간다)
     private static final int MIN_KEY_LENGTH = 2;
     private static final String QUOTA_EXCEEDED = "Gemini 하루 한도 초과";
@@ -136,7 +134,7 @@ public class TrendArticlePicker {
         return List.of(results);
     }
 
-    // 한 묶음을 판단한다. 실패하면 한 번 다시 시도하고, 하루 한도 초과면 다시 시도하지 않는다
+    // 한 묶음을 판단한다. 다시 시도·예비 모델은 GeminiTrendClient 가 맡는다 (#137). 하루 한도 초과면 남은 묶음도 건너뛴다
     private BatchOutcome judge(List<Integer> batch, Map<Integer, Prepared> waiting) {
         if (gemini.quotaExhausted()) {
             return new BatchOutcome(null, QUOTA_EXCEEDED);
@@ -152,19 +150,16 @@ public class TrendArticlePicker {
             entries.add(new JudgeEntry(String.valueOf(index), p.request().name(), p.request().category(),
                     p.request().keywords(), p.request().description(), inputs, p.preferredId()));
         }
-        String failure = null;
-        for (int attempt = 1; attempt <= JUDGE_ATTEMPTS; attempt++) {
-            try {
-                return new BatchOutcome(gemini.judgeArticles(entries), null);
-            } catch (GeminiQuotaExceededException e) {
-                log.warn("대표 기사 판단 중단: {}", e.getMessage());
-                return new BatchOutcome(null, QUOTA_EXCEEDED);
-            } catch (Exception e) {
-                failure = "Gemini 판단 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-                log.warn("대표 기사 판단 실패 ({}개, {}회째): {}", entries.size(), attempt, failure);
-            }
+        try {
+            return new BatchOutcome(gemini.judgeArticles(entries), null);
+        } catch (GeminiQuotaExceededException e) {
+            log.warn("대표 기사 판단 중단: {}", e.getMessage());
+            return new BatchOutcome(null, QUOTA_EXCEEDED);
+        } catch (Exception e) {
+            String failure = "Gemini 판단 실패: " + GeminiTrendClient.describe(e);
+            log.warn("대표 기사 판단 실패 ({}개): {}", entries.size(), failure);
+            return new BatchOutcome(null, failure);
         }
-        return new BatchOutcome(null, failure);
     }
 
     private static Result interpret(Prepared p, ArticleJudgment judgment) {
