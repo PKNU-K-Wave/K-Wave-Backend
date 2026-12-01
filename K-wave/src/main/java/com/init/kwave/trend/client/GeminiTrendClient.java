@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.init.kwave.trend.entity.TrendAiConfidence;
 import com.init.kwave.trend.entity.TrendAiRecommendation;
 import com.init.kwave.trend.entity.TrendDescriptionVerdict;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -24,11 +25,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // Gemini 로 (1) 뉴스·인기 검색어에서 유행 아이템 후보 추리기 + 관리자 판단 기록을 예시로 승인 추천, (2) 승인한 아이템 번역.
-// GEMINI_API_KEY 가 없으면 isEnabled() 가 false 라 부르는 쪽이 건너뛴다. 기사·검색어 문장은 지시가 아니라 데이터로만 다룬다
+// GEMINI_API_KEY 가 없으면 isEnabled() 가 false 라 부르는 쪽이 건너뛴다. 기사·검색어 문장은 지시가 아니라 데이터로만 다룬다.
+// 모델은 GEMINI_MODEL(기본 gemini-3.6-flash, 정식), 막히면 GEMINI_FALLBACK_MODEL(기본 gemini-3-flash-preview)로 넘긴다 (#137)
+@Slf4j
 @Component
 public class GeminiTrendClient {
 
@@ -139,29 +143,47 @@ public class GeminiTrendClient {
     public record TranslationDraft(String name, String description, String exampleMeaning) {
     }
 
+    // 응답을 기다리는 최대 시간. 응답이 오면 바로 진행한다. 수집·점검은 예약 작업이라 길게 기다려도 된다 (#137)
+    static final Duration READ_TIMEOUT = Duration.ofMinutes(15);
+    // 과부하(503)·시간 초과 뒤 같은 모델로 다시 보내기 전에 쉬는 시간. 503 도 하루 한도에 차감되어 다시 시도는 한 번만 한다
+    static final Duration RETRY_WAIT = Duration.ofSeconds(30);
+    static final int PRIMARY_ATTEMPTS = 2;
+
+    // 테스트에서 기다리지 않도록 쉬는 방법을 바꿀 수 있게 둔다
+    interface Sleeper {
+        void sleep(Duration duration) throws InterruptedException;
+    }
+
     private final ObjectMapper mapper;
     private final RestClient client;
-    // 하루 한도 초과로 부르지 않는 시각까지 (서버를 다시 켜면 풀린다)
-    private volatile Instant quotaBlockedUntil;
+    private final Sleeper sleeper;
+    // 모델별 하루 한도 초과로 부르지 않는 시각까지 (무료 한도는 모델마다 따로다. 서버를 다시 켜면 풀린다)
+    private final Map<String, Instant> quotaBlockedUntil = new ConcurrentHashMap<>();
     private final String apiKey;
     private final String model;
+    private final String fallbackModel;
 
     @Autowired
     public GeminiTrendClient(ObjectMapper mapper, @Value("${GEMINI_API_KEY:}") String apiKey,
-                             @Value("${GEMINI_MODEL:gemini-3-flash-preview}") String model) {
-        this(mapper, apiKey, model, buildClient());
+                             @Value("${GEMINI_MODEL:gemini-3.6-flash}") String model,
+                             @Value("${GEMINI_FALLBACK_MODEL:gemini-3-flash-preview}") String fallbackModel) {
+        this(mapper, apiKey, model, fallbackModel, buildClient(), duration -> Thread.sleep(duration.toMillis()));
     }
 
-    GeminiTrendClient(ObjectMapper mapper, String apiKey, String model, RestClient client) {
+    GeminiTrendClient(ObjectMapper mapper, String apiKey, String model, String fallbackModel, RestClient client,
+                      Sleeper sleeper) {
         this.mapper = mapper;
         this.apiKey = apiKey;
         this.model = model;
+        this.fallbackModel = fallbackModel == null || fallbackModel.isBlank() || fallbackModel.equals(model)
+                ? null : fallbackModel.trim();
         this.client = client;
+        this.sleeper = sleeper;
     }
 
     private static RestClient buildClient() {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
-        factory.setReadTimeout(Duration.ofSeconds(180));
+        factory.setReadTimeout(READ_TIMEOUT);
         return RestClient.builder().baseUrl(BASE_URL).requestFactory(factory).build();
     }
 
@@ -279,31 +301,96 @@ public class GeminiTrendClient {
                 mainId != null && verdict == null ? TrendDescriptionVerdict.UNSUPPORTED : verdict, claims);
     }
 
+    /**
+     * 기본 모델로 부르고, 과부하(503)·시간 초과 같은 일시 오류면 30초 쉬고 한 번 더, 그래도 안 되면 예비 모델로 한 번 부른다 (#137).
+     * 하루 한도를 넘은 모델은 다시 시도하지 않고 풀릴 때까지 건너뛴다 (다음 날 아침 수집 몫을 남기려고).
+     * 모든 모델이 하루 한도로 막혔으면 GeminiQuotaExceededException, 그 밖의 실패면 모델별 이유를 담아 IllegalStateException
+     **/
     private JsonNode generate(String instructions, Object input, Map<String, Object> schema) {
-        // 하루 한도를 다 썼으면 풀릴 때까지 부르지 않는다 (다음 날 아침 수집 몫을 남기려고)
-        Instant blocked = quotaBlockedUntil;
-        if (blocked != null && Instant.now().isBefore(blocked)) {
-            throw new GeminiQuotaExceededException(blocked);
-        }
         Map<String, Object> payload = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instructions))),
                 "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", write(input))))),
                 "generationConfig", Map.of("responseMimeType", "application/json", "responseSchema", schema));
-        String body;
-        try {
-            body = client.post().uri("/models/{model}:generateContent", model)
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve().body(String.class);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            Instant until = dailyQuotaResetAt(e.getResponseBodyAsString(), Instant.now());
-            if (until != null) {
-                quotaBlockedUntil = until;
-                throw new GeminiQuotaExceededException(until);
+        List<String> failures = new ArrayList<>();
+        Instant earliestReset = null;
+        boolean otherFailure = false;
+        for (String target : models()) {
+            Instant blocked = quotaBlockedUntil.get(target);
+            if (blocked != null && Instant.now().isBefore(blocked)) {
+                failures.add(target + ": 하루 한도 초과");
+                earliestReset = earliestReset == null || blocked.isBefore(earliestReset) ? blocked : earliestReset;
+                continue;
             }
-            throw e;
+            int attempts = target.equals(model) ? PRIMARY_ATTEMPTS : 1;
+            for (int attempt = 1; attempt <= attempts; attempt++) {
+                try {
+                    return call(target, payload);
+                } catch (HttpClientErrorException.TooManyRequests e) {
+                    Instant until = dailyQuotaResetAt(e.getResponseBodyAsString(), Instant.now());
+                    if (until != null) {
+                        quotaBlockedUntil.put(target, until);
+                        log.warn("Gemini {} 하루 한도 초과, {} 까지 부르지 않음", target, until);
+                        failures.add(target + ": 하루 한도 초과");
+                        earliestReset = earliestReset == null || until.isBefore(earliestReset) ? until : earliestReset;
+                        break;
+                    }
+                    otherFailure = true;
+                    failures.add(failure(target, attempt, e));
+                } catch (HttpClientErrorException e) {
+                    // 요청 자체 문제(400·404 등)는 같은 모델로 다시 보내도 같다. 예비 모델로 넘어간다
+                    otherFailure = true;
+                    failures.add(failure(target, attempt, e));
+                    break;
+                } catch (RuntimeException e) {
+                    otherFailure = true;
+                    failures.add(failure(target, attempt, e));
+                }
+                if (attempt < attempts) {
+                    pause();
+                }
+            }
         }
+        if (!otherFailure && earliestReset != null) {
+            throw new GeminiQuotaExceededException(earliestReset);
+        }
+        throw new IllegalStateException("Gemini 호출 실패 (" + String.join("; ", failures) + ")");
+    }
+
+    private List<String> models() {
+        return fallbackModel == null ? List.of(model) : List.of(model, fallbackModel);
+    }
+
+    private String failure(String target, int attempt, Exception e) {
+        String reason = describe(e);
+        log.warn("Gemini {} {}회째 실패: {}", target, attempt, reason);
+        return target + " " + attempt + "회째: " + reason;
+    }
+
+    private void pause() {
+        try {
+            sleeper.sleep(RETRY_WAIT);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Gemini 재시도 대기 중 중단됨", e);
+        }
+    }
+
+    /** 실패 이유를 로그에 남길 짧은 문장으로 (시간 초과처럼 메시지가 없는 예외도 종류가 보이게) **/
+    public static String describe(Throwable e) {
+        String message = e.getMessage();
+        if (message == null && e.getCause() != null) {
+            return e.getClass().getSimpleName() + " ← " + describe(e.getCause());
+        }
+        message = message == null ? "" : ": " + message.replaceAll("\\s+", " ");
+        return e.getClass().getSimpleName() + (message.length() > 300 ? message.substring(0, 300) + "…" : message);
+    }
+
+    private JsonNode call(String target, Map<String, Object> payload) {
+        String body = client.post().uri("/models/{model}:generateContent", target)
+                .header("x-goog-api-key", apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve().body(String.class);
         try {
             StringBuilder text = new StringBuilder();
             for (JsonNode part : mapper.readTree(body).path("candidates").path(0).path("content").path("parts")) {
@@ -326,10 +413,13 @@ public class GeminiTrendClient {
         return delay.find() ? now.plusSeconds(Long.parseLong(delay.group(1))) : now.plus(Duration.ofHours(24));
     }
 
-    /** 하루 한도를 다 써서 부르지 않는 중인지 (일괄 작업이 남은 호출을 건너뛸 때) **/
+    /** 모든 모델(기본·예비)이 하루 한도를 다 써서 부르지 않는 중인지 (일괄 작업이 남은 호출을 건너뛸 때) **/
     public boolean quotaExhausted() {
-        Instant blocked = quotaBlockedUntil;
-        return blocked != null && Instant.now().isBefore(blocked);
+        Instant now = Instant.now();
+        return models().stream().allMatch(m -> {
+            Instant blocked = quotaBlockedUntil.get(m);
+            return blocked != null && now.isBefore(blocked);
+        });
     }
 
     /** 분류 응답을 읽는다. 이름·분류가 비었거나 근거 id 가 범위 밖이면 그 근거·후보는 뺀다 **/
