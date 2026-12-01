@@ -107,6 +107,43 @@ class SearchServiceTest {
         assertTypePassedThrough("VIDEO", "VIDEO");
     }
 
+    // 음식은 type=FOOD 로 지정했을 때 검색한다
+    @Test
+    void search_typeFood() {
+        assertTypePassedThrough("FOOD", "FOOD");
+    }
+
+    // 소문자 food 도 FOOD 로 바꿔 검색한다
+    @Test
+    void search_typeFoodLowercaseNormalized() {
+        assertTypePassedThrough("food", "FOOD");
+    }
+
+    // 음식 결과는 resultType FOOD, 음식 ID 를 domainId·contentId 로, 분류 이름을 부제목으로 돌려준다
+    @Test
+    void search_mapsFoodTuple() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Tuple tuple = mock(Tuple.class);
+        when(tuple.get("result_type", String.class)).thenReturn("FOOD");
+        when(tuple.get("subtype", String.class)).thenReturn("RICE");
+        when(tuple.get("domain_id")).thenReturn(17301);
+        when(tuple.get("content_id")).thenReturn(17301);
+        when(tuple.get("title", String.class)).thenReturn("Bibimbap");
+        when(tuple.get("subtitle", String.class)).thenReturn("Rice");
+        when(tuple.get("image_url", String.class)).thenReturn("https://upload.wikimedia.org/bibimbap.jpg");
+        when(searchQueryRepository.search(any(), any(), eq("FOOD"), any()))
+                .thenReturn(new PageImpl<>(List.of(tuple), pageable, 1));
+
+        SearchResultResponse response = searchService.search("비빔밥", "en", "FOOD", pageable).getContent().get(0);
+
+        assertThat(response.resultType()).isEqualTo("FOOD");
+        assertThat(response.domainId()).isEqualTo(17301);
+        assertThat(response.contentId()).isEqualTo(17301);
+        assertThat(response.title()).isEqualTo("Bibimbap");
+        assertThat(response.subtitle()).isEqualTo("Rice");
+        assertThat(response.thumbnailUrl()).isEqualTo("https://upload.wikimedia.org/bibimbap.jpg");
+    }
+
     @Test
     @DisplayName("type 은 대소문자를 구분하지 않고 대문자로 정규화된다 (artist -> ARTIST)")
     void search_typeLowercaseNormalized() {

@@ -3,9 +3,9 @@ package com.init.kwave.search.dto;
 import com.init.kwave.common.util.ImageUrls;
 
 public record SearchResultResponse(
-        String resultType,   // "ARTIST" | "SONG" | "VIDEO"
-        String subtype,      // VIDEO 인 경우 subcategory code(MOVIE/DRAMA 등), 그 외에는 null
-        Integer domainId,    // artistId | songId | videoId(=contentId)
+        String resultType,   // "ARTIST" | "SONG" | "VIDEO" | "FOOD"
+        String subtype,      // VIDEO 는 subcategory code(MOVIE/DRAMA 등), FOOD 는 음식 분류 code(RICE 등), 그 외에는 null
+        Integer domainId,    // artistId | songId | videoId(=contentId) | foodId(=contentId)
         Integer contentId,
         String title,
         String subtitle,
