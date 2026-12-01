@@ -19,7 +19,7 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class SearchService {
 
-    private static final Set<String> ALLOWED_TYPES = Set.of("ARTIST", "SONG", "VIDEO");
+    private static final Set<String> ALLOWED_TYPES = Set.of("ARTIST", "SONG", "VIDEO", "FOOD");
     private static final String DEFAULT_LANG = "ko";
 
     private final SearchQueryRepository searchQueryRepository;
@@ -41,7 +41,7 @@ public class SearchService {
         return page.map(this::toResponse);
     }
 
-    // 허용되지 않은 type 값은 무시하고 전체(ARTIST/SONG/VIDEO) 검색으로 처리한다
+    // 허용되지 않은 type 값은 무시하고 전체(ARTIST/SONG/VIDEO) 검색으로 처리한다. FOOD 는 지정했을 때만 검색한다
     private String normalizeType(String type) {
         if (type == null || type.isBlank()) {
             return null;
