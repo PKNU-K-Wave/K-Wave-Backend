@@ -60,7 +60,7 @@ class MemberCsvImportServiceTest {
                 A0022,2,지민,Jimin,N,https://img/jimin.jpg,위키미디어 공용,작성자,CC BY 4.0,https://commons/jimin
                 """));
 
-        assertThat(result).isEqualTo(new MemberImportResult(2, 1, 1, 1, 0, 0, 0));
+        assertThat(result).isEqualTo(new MemberImportResult(2, 1, 1, 1, 0, 0, 0, 0, 0));
         assertThat(jimin.getNameEn()).isEqualTo("Jimin");
         assertThat(jimin.getMemberOrder()).isEqualTo(2);
         assertThat(jimin.getPhotoAuthor()).isEqualTo("작성자");
@@ -117,7 +117,7 @@ class MemberCsvImportServiceTest {
                 A0005,4,,EMPTY,N,,,,,
                 """));
 
-        assertThat(result).isEqualTo(new MemberImportResult(5, 2, 0, 0, 0, 1, 2));
+        assertThat(result).isEqualTo(new MemberImportResult(5, 2, 0, 0, 0, 1, 2, 0, 0));
         verify(memberRepository, times(2)).save(any(Member.class));
         assertThat(saved).extracting(Member::getMemberOrder).containsExactly(1, 2);
     }
