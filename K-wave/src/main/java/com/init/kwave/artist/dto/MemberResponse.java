@@ -7,7 +7,8 @@ import java.util.Map;
 
 // name 은 요청 언어로 보여 줄 이름 (ko 는 한글 활동명, en·zh·ja 는 영문 활동명, 영문이 없으면 한글).
 // 위키미디어 사진은 화면에 photoAuthor·photoLicense 를, Spotify 사진은 photoLicense("Spotify 제공" 등)와 photoPage 링크를 표시해야 한다.
-// photoSource·photoLicense 의 한국어 고정 문구(위키미디어 공용, Spotify 제공)는 요청 언어로 바꾼다. CC BY 4.0 같은 라이선스 이름은 그대로
+// photoSource·photoLicense 의 한국어 고정 문구(위키미디어 공용, Spotify 제공)는 요청 언어로 바꾼다. CC BY 4.0 같은 라이선스 이름은 그대로.
+// soloArtistId 는 이 멤버의 솔로 아티스트 ID (아티스트 상세 /api/v1/artists/{artistId} 로 이동), 솔로 활동이 없으면 null
 public record MemberResponse(
         Integer memberId,
         String name,
@@ -19,7 +20,8 @@ public record MemberResponse(
         String photoSource,
         String photoAuthor,
         String photoLicense,
-        String photoPage
+        String photoPage,
+        Integer soloArtistId
 ) {
     public static MemberResponse from(Member member, String language) {
         String name = !SupportedLanguage.KOREAN.equals(language) && member.getNameEn() != null
@@ -36,7 +38,8 @@ public record MemberResponse(
                 localizedPhotoText(member.getPhotoSource(), language),
                 member.getPhotoAuthor(),
                 localizedPhotoText(member.getPhotoLicense(), language),
-                member.getPhotoPage()
+                member.getPhotoPage(),
+                member.getSoloArtist() == null ? null : member.getSoloArtist().getArtistId()
         );
     }
 
