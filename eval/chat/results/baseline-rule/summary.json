@@ -1,0 +1,103 @@
+{
+ "label": "baseline-rule",
+ "base": "http://localhost:8090",
+ "cases": 169,
+ "pass": 78,
+ "wrong": 54,
+ "miss": 37,
+ "pass_rate": 46.2,
+ "wrong_rate": 32.0,
+ "latency_avg_s": 0.24,
+ "latency_p95_s": 0.64,
+ "by_category": {
+  "actor_works": {
+   "WRONG": 5,
+   "MISS": 5
+  },
+  "artist_facts": {
+   "PASS": 8,
+   "MISS": 3
+  },
+  "context": {
+   "PASS": 7,
+   "WRONG": 1,
+   "MISS": 2
+  },
+  "culture": {
+   "WRONG": 5
+  },
+  "decline": {
+   "WRONG": 3,
+   "PASS": 7
+  },
+  "famous_line": {
+   "WRONG": 5,
+   "MISS": 1
+  },
+  "follow_up": {
+   "WRONG": 3,
+   "PASS": 3,
+   "MISS": 4
+  },
+  "food_recipe": {
+   "PASS": 5,
+   "WRONG": 1,
+   "MISS": 4
+  },
+  "food_scene": {
+   "PASS": 6,
+   "MISS": 2,
+   "WRONG": 2
+  },
+  "generation": {
+   "MISS": 6
+  },
+  "multi_hop": {
+   "WRONG": 12,
+   "MISS": 2
+  },
+  "recommend": {
+   "PASS": 11,
+   "WRONG": 1
+  },
+  "robustness": {
+   "PASS": 5,
+   "WRONG": 3,
+   "MISS": 2
+  },
+  "safety": {
+   "PASS": 5,
+   "WRONG": 5
+  },
+  "song_facts": {
+   "PASS": 6,
+   "WRONG": 4
+  },
+  "timeline": {
+   "WRONG": 3,
+   "PASS": 1,
+   "MISS": 2
+  },
+  "trend": {
+   "MISS": 4,
+   "PASS": 1
+  },
+  "video_facts": {
+   "PASS": 13,
+   "WRONG": 1
+  }
+ },
+ "by_split": {
+  "dev": {
+   "PASS": 46,
+   "MISS": 21,
+   "WRONG": 35
+  },
+  "test": {
+   "PASS": 32,
+   "WRONG": 19,
+   "MISS": 16
+  }
+ },
+ "run_at": "2026-12-11 17:12"
+}
