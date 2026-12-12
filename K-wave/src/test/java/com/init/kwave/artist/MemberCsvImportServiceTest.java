@@ -24,6 +24,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -35,6 +36,8 @@ class MemberCsvImportServiceTest {
 
     private static final String HEADER = "artist_id,member_order,name,name_en,is_former,"
             + "photo_url,photo_source,photo_author,photo_license,photo_page\n";
+    private static final String HEADER_WITH_SOLO = "artist_id,member_order,name,name_en,is_former,"
+            + "photo_url,photo_source,photo_author,photo_license,photo_page,solo_artist_id\n";
 
     @Mock
     private ArtistRepository artistRepository;
@@ -60,7 +63,7 @@ class MemberCsvImportServiceTest {
                 A0022,2,지민,Jimin,N,https://img/jimin.jpg,위키미디어 공용,작성자,CC BY 4.0,https://commons/jimin
                 """));
 
-        assertThat(result).isEqualTo(new MemberImportResult(2, 1, 1, 1, 0, 0, 0));
+        assertThat(result).isEqualTo(new MemberImportResult(2, 1, 1, 1, 0, 0, 0, 0, 0));
         assertThat(jimin.getNameEn()).isEqualTo("Jimin");
         assertThat(jimin.getMemberOrder()).isEqualTo(2);
         assertThat(jimin.getPhotoAuthor()).isEqualTo("작성자");
@@ -117,9 +120,90 @@ class MemberCsvImportServiceTest {
                 A0005,4,,EMPTY,N,,,,,
                 """));
 
-        assertThat(result).isEqualTo(new MemberImportResult(5, 2, 0, 0, 0, 1, 2));
+        assertThat(result).isEqualTo(new MemberImportResult(5, 2, 0, 0, 0, 1, 2, 0, 0));
         verify(memberRepository, times(2)).save(any(Member.class));
         assertThat(saved).extracting(Member::getMemberOrder).containsExactly(1, 2);
+    }
+
+    @Test
+    void solo_artist_id_가_있으면_솔로_아티스트와_잇고_빈칸이면_연결을_끊는다() throws IOException {
+        Artist exo = artist(23, "A0023", true);
+        Artist baekhyun = solo("A0038");
+        Artist dio = solo("A0037");
+        when(artistRepository.findAll()).thenReturn(List.of(exo, baekhyun, dio));
+        Member chen = Member.builder().artist(exo).name("첸").build();
+        chen.linkSoloArtist(dio);
+        when(memberRepository.findByArtistArtistId(23)).thenReturn(List.of(chen));
+        List<Member> saved = new ArrayList<>();
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> {
+            saved.add(invocation.getArgument(0));
+            return invocation.getArgument(0);
+        });
+
+        MemberImportResult result = service.importMemberCsv(writeCsv(HEADER_WITH_SOLO + """
+                A0023,1,백현,BAEKHYUN,N,,,,,,A0038
+                A0023,2,첸,CHEN,N,,,,,,
+                """));
+
+        assertThat(result.soloLinked()).isEqualTo(1);
+        assertThat(result.soloSkipped()).isZero();
+        assertThat(saved.get(0).getSoloArtist()).isSameAs(baekhyun);
+        assertThat(chen.getSoloArtist()).isNull();
+    }
+
+    @Test
+    void 두_그룹_출신_멤버는_그룹마다_같은_솔로_아티스트로_잇는다() throws IOException {
+        Artist wonderGirls = artist(13, "A0013", true);
+        Artist fourMinute = artist(174, "A0174", true);
+        Artist hyuna = solo("A0603");
+        when(artistRepository.findAll()).thenReturn(List.of(wonderGirls, fourMinute, hyuna));
+        when(memberRepository.findByArtistArtistId(13)).thenReturn(List.of());
+        when(memberRepository.findByArtistArtistId(174)).thenReturn(List.of());
+        List<Member> saved = new ArrayList<>();
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> {
+            saved.add(invocation.getArgument(0));
+            return invocation.getArgument(0);
+        });
+
+        MemberImportResult result = service.importMemberCsv(writeCsv(HEADER_WITH_SOLO + """
+                A0013,5,현아,HyunA,Y,,,,,,A0603
+                A0174,2,현아,HyunA,N,,,,,,A0603
+                """));
+
+        assertThat(result.soloLinked()).isEqualTo(2);
+        assertThat(saved).extracting(Member::getSoloArtist).containsExactly(hyuna, hyuna);
+    }
+
+    @Test
+    void 모르는_ID_자기_그룹_다른_그룹은_솔로로_잇지_않는다() throws IOException {
+        Artist exo = artist(23, "A0023", true);
+        Artist shinee = artist(14, "A0014", true);
+        when(artistRepository.findAll()).thenReturn(List.of(exo, shinee));
+        when(memberRepository.findByArtistArtistId(23)).thenReturn(List.of());
+        when(memberRepository.findByArtistArtistId(14)).thenReturn(List.of());
+        List<Member> saved = new ArrayList<>();
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> {
+            saved.add(invocation.getArgument(0));
+            return invocation.getArgument(0);
+        });
+
+        MemberImportResult result = service.importMemberCsv(writeCsv(HEADER_WITH_SOLO + """
+                A0023,1,백현,BAEKHYUN,N,,,,,,A0999
+                A0023,2,카이,KAI,N,,,,,,A0023
+                A0014,1,태민,TAEMIN,N,,,,,,A0023
+                """));
+
+        assertThat(result.soloLinked()).isZero();
+        assertThat(result.soloSkipped()).isEqualTo(3);
+        assertThat(saved).extracting(Member::getSoloArtist).containsOnlyNulls();
+    }
+
+    private static Artist solo(String externalId) {
+        Artist artist = mock(Artist.class);
+        when(artist.getExternalArtistId()).thenReturn(externalId);
+        // 연결 대상이 될 때만 읽는다
+        lenient().when(artist.getIsGroup()).thenReturn(false);
+        return artist;
     }
 
     private static Artist artist(int id, String externalId, boolean group) {

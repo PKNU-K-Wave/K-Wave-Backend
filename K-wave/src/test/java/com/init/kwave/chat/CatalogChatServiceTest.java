@@ -51,7 +51,7 @@ class CatalogChatServiceTest {
     @Test void castAnswerIncludesNamesAndRoles(){var v=video();when(v.actors()).thenReturn(List.of(new ActorResponse(1,"Actor","배우",null,null,"Character","배역")));assertThat(ask("cast of this movie",context).answer()).contains("Actor (Character)");}
     @Test void connectedOstUsesSongDomainAndContentIds(){var v=video();when(v.osts()).thenReturn(List.of(new OstResponse(31,301,"Theme",21,"Artist",null,null)));var r=ask("show me its OST",context);assertThat(r.suggestions()).extracting(x->x.id()).containsExactly("song-31");assertThat(r.suggestions().get(0).contentId()).isEqualTo(301);assertThat(r.answer()).contains("Theme");}
     @Test void missingOstDoesNotTurnIntoRandomMusicRecommendations(){video();var r=ask("recommend an OST like this",context);assertThat(r.answer()).contains("No OST");verifyNoInteractions(songs);}
-    @Test void memberAnswerUsesCurrentGroupMembers(){artist();doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null))).when(artists).getMembers(21,"en",false);assertThat(ask("members of this group",new ChatContextRequest("idol",21,201,null)).answer()).contains("Karina");verify(artists).getMembers(21,"en",false);}
+    @Test void memberAnswerUsesCurrentGroupMembers(){artist();doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null,null))).when(artists).getMembers(21,"en",false);assertThat(ask("members of this group",new ChatContextRequest("idol",21,201,null)).answer()).contains("Karina");verify(artists).getMembers(21,"en",false);}
     @Test void soloArtistsDoNotGetInventedGroupMembers(){var a=artist();when(a.isGroup()).thenReturn(false);assertThat(ask("members of this artist",new ChatContextRequest("idol",21,201,null)).answer()).contains("solo artist");verify(artists,never()).getMembers(anyInt(),anyString(),anyBoolean());}
     @Test void artistTrackAnswerIsCappedAtSix(){artist();doReturn(IntStream.rangeClosed(1,10).mapToObj(this::song).toList()).when(artists).getSongs(21,"en");var r=ask("show me this artist's songs",new ChatContextRequest("idol",21,201,null));assertThat(r.suggestions()).hasSize(6);assertThat(r.answer()).contains("Song 1").doesNotContain("Song 7");}
     @Test void namedArtistSongsResolveThroughArtistSearch(){artist();when(search.searchExcludingFood(eq("aespa"),eq("en"),eq("ARTIST"),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));doReturn(List.of(song(1))).when(artists).getSongs(21,"en");assertThat(ask("show me aespa songs",null).suggestions()).hasSize(1);}
@@ -81,7 +81,7 @@ class CatalogChatServiceTest {
     @Test void whoIsInAGroupAnswersMembersWhenNoVideoMatches(){
         artist();
         when(search.searchExcludingFood(eq("aespa"),eq("en"),eq("ARTIST"),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));
-        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
+        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
         assertThat(ask("Who is in aespa?",null).answer()).contains("Karina");
     }
 
@@ -89,7 +89,7 @@ class CatalogChatServiceTest {
     @Test void whoIsInPrefersTheGroupOverAVideoWithTheSameName(){
         artist();
         when(search.searchExcludingFood(eq("aespa"),eq("en"),eq("ARTIST"),any())).thenReturn(new PageImpl<>(List.of(new SearchResultResponse("ARTIST",null,21,201,"aespa",null,null))));
-        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
+        doReturn(List.of(new MemberResponse(1,"Karina",null,null,1,false,null,null,null,null,null,null))).when(artists).getMembers(21,"en",false);
         assertThat(ask("Who is in aespa?",null).answer()).contains("Karina");
         verify(search,never()).searchExcludingFood(eq("aespa"),eq("en"),eq("VIDEO"),any());
     }

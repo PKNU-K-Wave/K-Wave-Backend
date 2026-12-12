@@ -2,8 +2,10 @@ package com.init.kwave.artist.service;
 
 import com.init.kwave.artist.dto.ArtistResponse;
 import com.init.kwave.artist.dto.MemberResponse;
+import com.init.kwave.artist.dto.SoloGroupResponse;
 import com.init.kwave.artist.entity.Artist;
 import com.init.kwave.artist.entity.ArtistTranslation;
+import com.init.kwave.artist.entity.Member;
 import com.init.kwave.artist.repository.ArtistRepository;
 import com.init.kwave.artist.repository.ArtistSpecifications;
 import com.init.kwave.artist.repository.ArtistTranslationRepository;
@@ -144,6 +146,19 @@ public class ArtistService {
         return memberRepository.findByArtistArtistIdOrderByMemberOrderAscMemberIdAsc(artistId).stream()
                 .filter(member -> includeFormer || !Boolean.TRUE.equals(member.getIsFormer()))
                 .map(member -> MemberResponse.from(member, language))
+                .toList();
+    }
+
+    /** 솔로 아티스트의 원래 그룹 목록 (멤버 CSV 의 solo_artist_id 로 이어진 그룹). 이어진 그룹이 없으면 빈 목록 **/
+    public List<SoloGroupResponse> getSoloGroups(Integer artistId, String language) {
+        if (!artistRepository.existsById(artistId)) {
+            throw new EntityNotFoundException("존재하지 않는 아티스트입니다.");
+        }
+        List<Member> members = memberRepository.findBySoloArtistArtistIdOrderByMemberIdAsc(artistId);
+        List<Integer> contentIds = members.stream().map(m -> m.getArtist().getContent().getContentId()).distinct().toList();
+        Map<Integer, String> names = contentIds.isEmpty() ? Map.of() : translatedTitleLoader.titles(contentIds, language);
+        return members.stream()
+                .map(m -> SoloGroupResponse.from(m, names.get(m.getArtist().getContent().getContentId()), language))
                 .toList();
     }
 

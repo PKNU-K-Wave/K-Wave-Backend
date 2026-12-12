@@ -37,7 +37,8 @@ public class MemberCsvImportService {
 
     // k_music_member.csv 를 적재한다. 아티스트 안에서 이름으로 멤버를 찾아 있으면 덮어쓰고 없으면 만든다.
     // CSV 에 나온 아티스트의 멤버 중 CSV 에 없는 멤버는 지워서, 재적재하면 CSV 와 똑같아지게 한다.
-    // 멤버가 생긴 아티스트가 솔로로 들어가 있으면 그룹으로 바꾼다
+    // 멤버가 생긴 아티스트가 솔로로 들어가 있으면 그룹으로 바꾼다.
+    // solo_artist_id 가 있으면 그 솔로 아티스트와 잇고, 비어 있으면 연결을 끊는다 (열이 없는 예전 CSV 도 그대로 적재된다)
     @Transactional
     public MemberImportResult importMemberCsv(Path csvPath) {
         Map<String, Artist> artists = artistRepository.findAll().stream()
@@ -66,6 +67,8 @@ public class MemberCsvImportService {
         int updated = 0;
         int deleted = 0;
         int markedAsGroup = 0;
+        int soloLinked = 0;
+        int soloSkipped = 0;
         for (Map.Entry<Artist, List<Map<String, String>>> entry : rowsByArtist.entrySet()) {
             Artist artist = entry.getKey();
             Map<String, Member> existing = memberRepository.findByArtistArtistId(artist.getArtistId()).stream()
@@ -81,12 +84,22 @@ public class MemberCsvImportService {
                     continue;
                 }
                 Member.Details details = details(row, position);
+                String soloArtistId = text(row, "solo_artist_id");
+                Artist soloArtist = soloArtist(soloArtistId, artist, artists, rowsByArtist.keySet());
+                if (soloArtist != null) {
+                    soloLinked++;
+                } else if (soloArtistId != null) {
+                    soloSkipped++;
+                }
                 Member member = existing.get(name);
                 if (member != null) {
                     member.update(details);
+                    member.linkSoloArtist(soloArtist);
                     updated++;
                 } else {
-                    memberRepository.save(Member.builder().artist(artist).name(name).details(details).build());
+                    Member created = Member.builder().artist(artist).name(name).details(details).build();
+                    created.linkSoloArtist(soloArtist);
+                    memberRepository.save(created);
                     inserted++;
                 }
             }
@@ -102,9 +115,18 @@ public class MemberCsvImportService {
         }
 
         MemberImportResult result = new MemberImportResult(
-                total, inserted, updated, deleted, markedAsGroup, skippedNoArtist, skippedInvalid);
+                total, inserted, updated, deleted, markedAsGroup, skippedNoArtist, skippedInvalid, soloLinked, soloSkipped);
         log.info("멤버 적재 완료: {}", result);
         return result;
+    }
+
+    // 솔로 아티스트로 이을 수 있는 아티스트. 모르는 ID, 자기 그룹, 그룹(멤버가 있는 아티스트)이면 잇지 않는다
+    private static Artist soloArtist(String externalId, Artist group, Map<String, Artist> artists, Set<Artist> groups) {
+        Artist solo = externalId == null ? null : artists.get(externalId);
+        if (solo == null || solo == group || groups.contains(solo) || Boolean.TRUE.equals(solo.getIsGroup())) {
+            return null;
+        }
+        return solo;
     }
 
     // member_order 가 비었으면 CSV 안 순서를 쓴다
