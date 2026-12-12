@@ -21,6 +21,11 @@ public class Member {
     @JoinColumn(name = "artist_id", nullable = false)
     private Artist artist;
 
+    // 이 멤버의 솔로 아티스트 (없으면 null)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "solo_artist_id")
+    private Artist soloArtist;
+
     @Column(nullable = false, length = 100)
     private String name;
 
@@ -75,6 +80,11 @@ public class Member {
         this.photoAuthor = details.photoAuthor();
         this.photoLicense = details.photoLicense();
         this.photoPage = details.photoPage();
+    }
+
+    // 멤버 CSV 의 solo_artist_id 로 연결한다 (null 이면 연결을 끊는다)
+    public void linkSoloArtist(Artist soloArtist) {
+        this.soloArtist = soloArtist;
     }
 
     public record Details(
