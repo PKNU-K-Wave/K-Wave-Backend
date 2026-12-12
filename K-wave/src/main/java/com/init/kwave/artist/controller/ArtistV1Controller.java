@@ -2,6 +2,7 @@ package com.init.kwave.artist.controller;
 
 import com.init.kwave.artist.dto.ArtistResponse;
 import com.init.kwave.artist.dto.MemberResponse;
+import com.init.kwave.artist.dto.SoloGroupResponse;
 import com.init.kwave.artist.service.ArtistService;
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.common.util.SupportedLanguage;
@@ -102,6 +103,16 @@ public class ArtistV1Controller {
     ) {
         return ResponseEntity.ok(ApiResponse.ok(artistService.getMembers(
                 artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE), includeFormer)));
+    }
+
+    // 솔로 아티스트의 원래 그룹 (그룹이 여러 개면 모두, 없으면 빈 목록)
+    @GetMapping("/{artistId}/groups")
+    public ResponseEntity<ApiResponse<List<SoloGroupResponse>>> getSoloGroups(
+            @PathVariable Integer artistId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(artistService.getSoloGroups(
+                artistId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     // 같은 소속사 아티스트 (같은 레이블 먼저, 이어서 같은 그룹사 계열)
