@@ -94,6 +94,12 @@ WRONG 비율이 "그럴듯하게 틀린 답"의 비율이다. 개선 목표는 P
    ```
 3. 문항을 고치거나 데이터가 바뀌면 `python eval/chat/build_cases.py <K-Wave-Data 경로>` 로 `cases.jsonl` 을 다시 만든다
 
+### AI 엔진으로 채점할 때 (#144)
+
+- 서버 환경변수: `KWAVE_CHAT_AGENT_ENABLED=true`, `KWAVE_CHAT_AGENT_TRACE=true`(도구 호출 기록 → `tools_used`·도구 선택률), 키는 `GEMINI_API_KEY` 또는 `KWAVE_CHAT_GEMINI_API_KEY`, 모델 비교는 `KWAVE_CHAT_AGENT_MODEL`
+- 3.1 Flash-Lite 기준 질문당 약 3원, dev 102문항 1번 약 400원, 전체 169문항 1번 약 500원
+- 채점 결과에 `tools_used`(부른 도구)와 `tools_expected`(문항의 tools 열)를 남기고, summary 에 "기대 도구를 모두 불렀는지" 비율을 적는다 (순서·추가 호출은 보지 않음)
+
 ### LLM 호출량
 
 - 기존 챗봇(규칙 기반)은 키 없이 돌릴 수 있어 호출 0
