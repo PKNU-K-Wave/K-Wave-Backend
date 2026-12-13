@@ -31,7 +31,9 @@ class FindActorTool implements ChatTool {
     @Override
     public String description() {
         return "Find an actor or actress by name in any language (Korean, English, Japanese, Chinese). "
-                + "Returns actorId candidates, most prolific first. Then use get_actor_works.";
+                + "Returns actorId candidates, most prolific first. Then use get_actor_works. "
+                + "Actors only, not directors: for a director's other films, find one film they directed with search_catalog "
+                + "and read directorOtherWorks from get_video.";
     }
 
     @Override
