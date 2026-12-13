@@ -55,7 +55,7 @@ public final class ChatConversationStore {
         snapshots.values().removeIf(row->row.expires()<clock.millis());
         while(snapshots.size()>=512)snapshots.remove(snapshots.keySet().iterator().next());
         snapshots.put(token,new Snapshot(clock.millis()+Duration.ofMinutes(15).toMillis(),lang,cards,constraints));
-        return new ChatResponse(response.answer(),response.suggestions(),response.responseMode(),response.citations(),token);
+        return new ChatResponse(response.answer(),response.suggestions(),response.responseMode(),response.citations(),token,response.toolCalls());
     }
     private static String canonical(CatalogIntent i) {
         String domain=Objects.toString(i.domain(),"video");
