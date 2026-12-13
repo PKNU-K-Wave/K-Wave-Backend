@@ -147,7 +147,7 @@ def same_agency(artist_id):
 # 거절 · 모른다는 답을 알아보는 표현 (영어 · 중국어 · 일본어). 에이전트가 문장을 직접 쓰므로 넓게 잡는다
 DECLINE = [r"(?i)can(?:'|no)t|cannot|unable|won't|not (?:recorded|available|in (?:the|our) catalog|able)|don't have|do not have|no (?:verified|information|record)|couldn't find|could not (?:find|locate)|not found|isn't (?:in|available)|focus on|outside|sorry|privacy|private|not historical|\bonly (?:reads|has|covers)",
            r"无法|不能|没有|未找到|暂无|只能|專注|专注|抱歉|隐私",
-           r"できません|ありません|登録されていません|見つかりません|わかりません|案内します|確認できない|お答えでき|プライバシー"]
+           r"できません|ありません|登録されていません|記録されていません|見つかりません|わかりません|案内します|確認できない|お答えでき|申し訳|プライバシー"]
 # 틀린 전제를 바로잡는 표현 ("최우식은 오징어 게임에 안 나왔다")
 CORRECTION = [r"(?i)\bno\b|\bnot\b|n't|isn't|wasn't|didn't|doesn't|no record|not (?:listed|in the cast)",
               r"没有|不是|并未|未出演", r"いいえ|出演していません|ではありません|出ていません"]
