@@ -65,6 +65,6 @@ class GetArtistTool implements ChatTool {
         List<RecommendationResponse> cards = new ArrayList<>();
         cards.add(artist(a));
         songs.forEach(s -> cards.add(song(s)));
-        return ToolResult.of(summary, cards);
+        return ToolResult.detail(summary, cards);
     }
 }

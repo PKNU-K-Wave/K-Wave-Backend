@@ -56,6 +56,8 @@ class RecipesTool implements ChatTool {
                 "foodId", f.foodId(), "name", f.name(), "nameKo", f.nameKo(), "category", f.categoryName(),
                 "about", clip(f.description(), 250), "taste", clip(f.taste(), 120), "spiceLevel", f.spiceLevel(),
                 "vegetarian", f.isVegetarian(),
+                // 레시피가 없으면 0 으로 분명히 알려서 모델이 만들어 내지 않게 한다
+                "recipeCount", recipes.size(),
                 "recipes", recipes.stream().map(r -> row("recipeId", r.recipeId(), "name", r.name())).toList(),
                 "firstRecipe", detail == null ? null : row(
                         "ingredients", clip(detail.ingredients(), 300),
@@ -63,6 +65,7 @@ class RecipesTool implements ChatTool {
         List<RecommendationResponse> cards = new ArrayList<>();
         recipes.forEach(r -> cards.add(recipe(r)));
         cards.add(food(f.foodId(), f.foodId(), f.name(), f.categoryName(), f.imageUrl(), f.description()));
-        return ToolResult.of(summary, cards);
+        // 레시피가 있으면 첫 레시피가 주인공 카드, 없으면 음식 카드만 (고정하지 않음)
+        return recipes.isEmpty() ? ToolResult.of(summary, cards) : ToolResult.detail(summary, cards);
     }
 }

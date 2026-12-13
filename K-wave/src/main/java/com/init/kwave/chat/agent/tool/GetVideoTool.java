@@ -67,6 +67,6 @@ class GetVideoTool implements ChatTool {
         first(v.foods(), 5).forEach(f -> cards.add(food(f.foodId(), f.contentId(), f.name(), v.title(), f.imageUrl(), f.scene())));
         first(v.relatedContents(), 5).forEach(r -> cards.add(video(r.contentId(), r.type(), r.title(), r.relationType(),
                 r.posterUrl(), List.of(), "")));
-        return ToolResult.of(summary, cards);
+        return ToolResult.detail(summary, cards);
     }
 }

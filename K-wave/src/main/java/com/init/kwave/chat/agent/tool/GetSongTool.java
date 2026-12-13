@@ -60,6 +60,6 @@ class GetSongTool implements ChatTool {
         List<RecommendationResponse> cards = new ArrayList<>();
         cards.add(song(s));
         videos.forEach(v -> cards.add(video(v.contentId(), v.type(), v.title(), v.director(), v.posterUrl(), v.genres(), v.description())));
-        return ToolResult.of(summary, cards);
+        return ToolResult.detail(summary, cards);
     }
 }
