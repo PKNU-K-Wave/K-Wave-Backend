@@ -69,6 +69,20 @@ public class SongService {
         return result.map(song -> SongResponse.from(song, titles, language));
     }
 
+    /** 조건(장르·분위기·OST·발매 연도 범위)에 맞는 곡을 Last.fm 청취자 순으로 (챗봇 AI 엔진의 곡 추천, "옛날 노래" 등) **/
+    public Page<SongResponse> getSongsInYears(int limit, String genre, String mood, boolean ost,
+                                              Integer fromYear, Integer toYear, String language) {
+        Specification<Song> spec = SongSpecifications.all();
+        if (genre != null) spec = spec.and(SongSpecifications.hasGenreMain(genre));
+        if (mood != null) spec = spec.and(SongSpecifications.hasMoodMain(mood));
+        if (ost) spec = spec.and(SongSpecifications.isOst());
+        if (fromYear != null || toYear != null) spec = spec.and(SongSpecifications.releasedBetweenYears(fromYear, toYear));
+        spec = spec.and(SongSpecifications.orderByPopularity(false));
+        Page<Song> result = songRepository.findAll(spec, PageRequest.of(0, limit));
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(result.getContent()), language);
+        return result.map(song -> SongResponse.from(song, titles, language));
+    }
+
     /** 그해 발매된 곡을 Last.fm 청취자 순으로 조회한다. */
     public Page<SongResponse> getPopularSongsOfYear(int year, int limit, String language) {
         Specification<Song> spec = SongSpecifications.releasedInYear(year)
