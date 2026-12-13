@@ -178,6 +178,11 @@ class AgentToolsTest {
         ToolResult result = search.execute(args(Map.of("spicy", true)), "en");
 
         assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("food-1", "food-3");
+        // 안 매운 음식은 맵기 0 만
+        assertThat(search.execute(args(Map.of("mild", true)), "en").cards())
+                .extracting(RecommendationResponse::id).containsExactly("food-2");
+        assertThatThrownBy(() -> search.execute(args(Map.of("spicy", true, "mild", true)), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

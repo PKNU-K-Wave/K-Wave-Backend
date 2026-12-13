@@ -91,6 +91,7 @@ class SearchCatalogTool implements ChatTool {
         p.put("generation", integer("K-pop generation 1-5"));
         p.put("isGroup", bool("true for groups, false for solo artists"));
         p.put("spicy", bool("Only spicy foods"));
+        p.put("mild", bool("Only foods that are not spicy at all"));
         p.put("vegetarian", bool("Only vegetarian foods"));
         p.put("limit", integer("Max results, default 8, up to 10"));
         return object(p);
@@ -192,9 +193,15 @@ class SearchCatalogTool implements ChatTool {
     private ToolResult foods(JsonNode args, int limit, String language) {
         boolean vegetarian = Boolean.TRUE.equals(optionalBool(args, "vegetarian"));
         boolean spicy = Boolean.TRUE.equals(optionalBool(args, "spicy"));
+        boolean mild = Boolean.TRUE.equals(optionalBool(args, "mild"));
+        if (spicy && mild) {
+            throw new IllegalArgumentException("spicy and mild cannot both be true");
+        }
         List<FoodResponse> found = foodService.getFoods(PageRequest.of(0, 60), new FoodListFilter(null, vegetarian, Set.of()), language)
                 .getContent().stream()
                 .filter(f -> !spicy || f.spiceLevel() != null && f.spiceLevel() >= 2)
+                // 안 매운 음식은 맵기 0 만 (맵기 정보가 없으면 모르니 뺀다)
+                .filter(f -> !mild || f.spiceLevel() != null && f.spiceLevel() == 0)
                 .limit(limit).toList();
         List<Map<String, Object>> rows = found.stream().map(f -> row("foodId", f.foodId(), "name", f.name(),
                 "category", f.categoryName(), "spiceLevel", f.spiceLevel(), "vegetarian", f.isVegetarian())).toList();
@@ -219,7 +226,7 @@ class SearchCatalogTool implements ChatTool {
     private static String guessType(JsonNode args) {
         if (args.hasNonNull("songGenre") || args.hasNonNull("mood")) return "song";
         if (args.hasNonNull("generation") || args.hasNonNull("isGroup")) return "artist";
-        if (args.hasNonNull("spicy") || args.hasNonNull("vegetarian")) return "food";
+        if (args.hasNonNull("spicy") || args.hasNonNull("mild") || args.hasNonNull("vegetarian")) return "food";
         return "video";
     }
 
