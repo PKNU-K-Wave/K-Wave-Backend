@@ -36,8 +36,9 @@ class YearTool implements ChatTool {
 
     @Override
     public String description() {
-        return "What came out in a given year: popular dramas and movies, popular songs, and K-pop artists who debuted that year. "
-                + "Use 'kind' to get only one of them.";
+        return "What came out in one specific year: popular dramas and movies, popular songs, and K-pop artists who debuted that year. "
+                + "Use 'kind' to get only one of them. For a range of years (the 2000s, older or recent ones), "
+                + "use search_catalog with yearFrom/yearTo instead of calling this tool year by year.";
     }
 
     @Override

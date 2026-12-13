@@ -127,13 +127,35 @@ class AgentToolsTest {
     }
 
     @Test
-    void 곡_조건은_곡_추천으로_간다() {
-        when(songService.getChatSongs(any(), eq("Ballad"), eq("sad"), eq(false), eq(List.of()), isNull(), eq("en")))
+    void 곡_조건은_인기순_곡_추천으로_가고_연도_범위도_넘긴다() {
+        when(songService.getSongsInYears(8, "Ballad", "sad", false, null, null, "en"))
                 .thenReturn(new PageImpl<>(List.of(song(7, "Spring Day"))));
 
         ToolResult result = search.execute(args(Map.of("songGenre", "Ballad", "mood", "sad")), "en");
 
         assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-7");
+        // "옛날 노래" → 2009년 이전
+        when(songService.getSongsInYears(8, "Dance", null, false, null, 2009, "en")).thenReturn(new PageImpl<>(List.of()));
+        search.execute(args(Map.of("songGenre", "Dance", "yearTo", 2009)), "en");
+        verify(songService).getSongsInYears(8, "Dance", null, false, null, 2009, "en");
+        // 곡인데 genre 칸에 곡 장르를 넣어도 곡 장르로 받는다
+        when(songService.getSongsInYears(8, "Ballad", null, false, null, 2012, "en")).thenReturn(new PageImpl<>(List.of()));
+        search.execute(args(Map.of("type", "song", "genre", "ballad", "yearTo", 2012)), "en");
+        verify(songService).getSongsInYears(8, "Ballad", null, false, null, 2012, "en");
+        assertThatThrownBy(() -> search.execute(args(Map.of("type", "song", "yearFrom", 2020, "yearTo", 2010)), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 영상도_연도_범위로_찾는다() {
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(Page.empty());
+
+        search.execute(args(Map.of("videoType", "drama", "yearTo", 2009)), "en");
+
+        ArgumentCaptor<VideoListFilter> filter = ArgumentCaptor.forClass(VideoListFilter.class);
+        verify(videoService).getVideos(filter.capture(), eq("en"), any(Pageable.class));
+        assertThat(filter.getValue().yearFrom()).isNull();
+        assertThat(filter.getValue().yearTo()).isEqualTo(2009);
     }
 
     @Test

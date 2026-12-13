@@ -68,7 +68,8 @@ class SearchCatalogTool implements ChatTool {
         return "Find Korean dramas, movies, songs, K-pop artists or Korean foods in the K-Wave catalog. "
                 + "Use 'query' for a title or a name in any language; results give ids for get_video, get_song, get_artist, get_recipes. "
                 + "Use 'quote' to find which drama or movie a famous line is from. "
-                + "Without query, set 'type' and filters to get popular recommendations. "
+                + "Without query, set 'type' and filters to get popular recommendations; "
+                + "for an era use yearFrom/yearTo (the 2000s: 2000-2009, older ones: yearTo=2012, recent ones: yearFrom=2020). "
                 + "For actors use find_actor; for what came out in a year use get_year; "
                 + "for trendy words, snacks or products in Korea use get_trend.";
     }
@@ -81,7 +82,9 @@ class SearchCatalogTool implements ChatTool {
         p.put("type", enumOf("What to search or recommend", TYPES));
         p.put("videoType", enumOf("Only dramas or only movies", VIDEO_TYPES));
         p.put("genre", string("Video genre in English, e.g. ROMANCE, COMEDY, HORROR, THRILLER, ACTION, FANTASY, CRIME, FAMILY"));
-        p.put("year", integer("Release year"));
+        p.put("year", integer("Release year (one year)"));
+        p.put("yearFrom", integer("Released in or after this year, e.g. 2020 for recent ones"));
+        p.put("yearTo", integer("Released in or before this year, e.g. 2009 for older ones (2000s and earlier)"));
         p.put("hasOst", bool("Only videos with an OST, or only OST songs"));
         p.put("songGenre", enumOf("Song genre", SONG_GENRES));
         p.put("mood", enumOf("Song mood", MOODS));
@@ -141,9 +144,9 @@ class SearchCatalogTool implements ChatTool {
     private ToolResult videos(JsonNode args, int limit, String language) {
         String videoType = optionalEnum(args, "videoType", VIDEO_TYPES);
         String genre = optionalText(args, "genre");
-        Integer year = optionalInt(args, "year");
+        Integer[] years = yearRange(args);
         VideoListFilter filter = new VideoListFilter(videoType == null ? null : videoType.toUpperCase(Locale.ROOT),
-                genre == null ? null : List.of(genre), year, year, null, optionalBool(args, "hasOst"), null);
+                genre == null ? null : List.of(genre), years[0], years[1], null, optionalBool(args, "hasOst"), null);
         List<VideoSummaryResponse> found = videoService.getVideos(filter, language,
                 PageRequest.of(0, limit, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")))).getContent();
         List<Map<String, Object>> rows = found.stream().map(v -> row("videoId", v.contentId(), "title", v.title(),
@@ -155,8 +158,16 @@ class SearchCatalogTool implements ChatTool {
 
     private ToolResult songs(JsonNode args, int limit, String language) {
         Boolean ost = optionalBool(args, "hasOst");
-        List<SongResponse> found = songService.getChatSongs(PageRequest.of(0, limit), optionalEnum(args, "songGenre", SONG_GENRES),
-                optionalEnum(args, "mood", MOODS), Boolean.TRUE.equals(ost), List.of(), optionalInt(args, "year"), language).getContent();
+        // 인기순(Last.fm 청취자 수, 없는 곡은 뒤로). 정렬이 없으면 곡 번호 순이라 오래된 앨범의 대화 트랙 같은 곡이 먼저 나온다
+        Integer[] years = yearRange(args);
+        // 곡인데 영상 장르 칸(genre)에 Dance·Ballad 를 넣는 경우가 있어 곡 장르로 받아 준다
+        String songGenre = optionalEnum(args, "songGenre", SONG_GENRES);
+        if (songGenre == null && args.hasNonNull("genre")) {
+            String genre = args.get("genre").asText();
+            songGenre = SONG_GENRES.stream().filter(g -> g.equalsIgnoreCase(genre)).findFirst().orElse(null);
+        }
+        List<SongResponse> found = songService.getSongsInYears(limit, songGenre,
+                optionalEnum(args, "mood", MOODS), Boolean.TRUE.equals(ost), years[0], years[1], language).getContent();
         List<Map<String, Object>> rows = found.stream().map(s -> row("songId", s.songId(), "title", s.title(),
                 "artist", s.artistName(), "artistId", s.artistId(), "year", AgentCards.year(s.releaseDate()),
                 "genre", s.genreMain(), "mood", s.moodMain())).toList();
@@ -190,6 +201,18 @@ class SearchCatalogTool implements ChatTool {
         List<RecommendationResponse> cards = found.stream().map(f -> AgentCards.food(f.foodId(), f.foodId(), f.name(),
                 f.categoryName(), f.imageUrl(), "")).toList();
         return ToolResult.of(Map.of("results", rows), cards);
+    }
+
+    // year 하나면 그해만, yearFrom·yearTo 가 있으면 범위 ("옛날 노래" → yearTo=2009 등)
+    private static Integer[] yearRange(JsonNode args) {
+        Integer year = optionalInt(args, "year");
+        Integer from = optionalInt(args, "yearFrom");
+        Integer to = optionalInt(args, "yearTo");
+        Integer[] range = {from != null ? from : year, to != null ? to : year};
+        if (range[0] != null && range[1] != null && range[0] > range[1]) {
+            throw new IllegalArgumentException("yearFrom must not be after yearTo");
+        }
+        return range;
     }
 
     // type 이 없으면 넣은 조건으로 짐작한다
