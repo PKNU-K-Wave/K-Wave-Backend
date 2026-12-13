@@ -47,7 +47,6 @@ public class ChatAgent {
     static final int HISTORY_CHARS = 300;
     static final int SUMMARY_CHARS = 8000;
     static final int MAX_CARDS = 6;
-    static final int FALLBACK_CARDS = 3;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final AgentModel model;
@@ -101,7 +100,6 @@ public class ChatAgent {
         List<JsonNode> contents = new ArrayList<>(conversation(message, context, history));
         List<ChatToolCall> trace = new ArrayList<>();
         Map<String, RecommendationResponse> cards = new LinkedHashMap<>();
-        List<RecommendationResponse> lastCards = new ArrayList<>();
         RecommendationResponse[] pinned = {null};
         String pageCard = pageCardId(context);
         int promptTokens = 0;
@@ -133,7 +131,7 @@ public class ChatAgent {
                     }
                     outcome = "answered";
                     return Optional.of(new ChatResponse(reply.text(),
-                            dropAskedTitles(message, pickCards(reply.text(), cards.values(), lastCards, pinned[0], pageCard)),
+                            dropAskedTitles(message, pickCards(reply.text(), cards.values(), pinned[0], pageCard)),
                             "agent", List.of(), null, this.trace ? List.copyOf(trace) : null));
                 }
                 if (mode == ToolMode.NONE) {
@@ -147,8 +145,6 @@ public class ChatAgent {
                     trace.add(new ChatToolCall(round, call.name(), call.args(), result.isError()));
                     result.cards().forEach(card -> cards.putIfAbsent(card.id(), card));
                     if (!result.cards().isEmpty()) {
-                        lastCards.clear();
-                        lastCards.addAll(result.cards());
                         pinned[0] = result.pinFirst() ? result.cards().get(0) : null;
                     }
                     ObjectNode functionResponse = responses.addObject().putObject("functionResponse");
@@ -252,11 +248,10 @@ public class ChatAgent {
 
     /**
      * 카드는 모델 문장이 아니라 도구가 실제로 돌려준 항목에서 고른다. 답에 제목이 나온 카드만, 도구가 준 순서대로.
-     * 하나도 안 나왔으면 (모델이 제목을 번역하거나 줄여 쓴 경우) 마지막으로 카드를 돌려준 도구의 결과를 3개까지
+     * 제목이 하나도 안 나왔으면 카드 없음 (거절 답에 엉뚱한 카드가 붙지 않게). 레시피처럼 제목을 번역해 쓰는 경우는 pinned 가 맡는다
      */
-    static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found,
-                                                  List<RecommendationResponse> lastCards) {
-        return pickCards(answer, found, lastCards, null, null);
+    static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found) {
+        return pickCards(answer, found, null, null);
     }
 
     /**
@@ -264,13 +259,12 @@ public class ChatAgent {
      * pageCard: 사용자가 보고 있는 화면의 항목 카드 ID — 이미 보고 있으니 다시 보여 주지 않는다
      */
     static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found,
-                                                  List<RecommendationResponse> lastCards, RecommendationResponse pinned,
-                                                  String pageCard) {
+                                                  RecommendationResponse pinned, String pageCard) {
         List<RecommendationResponse> picked = new ArrayList<>();
         if (pinned != null) {
             picked.add(pinned);
         }
-        for (RecommendationResponse card : pickMentioned(answer, found, lastCards)) {
+        for (RecommendationResponse card : pickMentioned(answer, found)) {
             if (picked.stream().noneMatch(p -> p.id().equals(card.id()))) {
                 picked.add(card);
             }
@@ -324,8 +318,7 @@ public class ChatAgent {
         };
     }
 
-    private static List<RecommendationResponse> pickMentioned(String answer, java.util.Collection<RecommendationResponse> found,
-                                                              List<RecommendationResponse> lastCards) {
+    private static List<RecommendationResponse> pickMentioned(String answer, java.util.Collection<RecommendationResponse> found) {
         String text = normalize(answer);
         String words = " " + Normalizer.normalize(Objects.toString(answer, ""), Normalizer.Form.NFKC)
                 .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ") + " ";
@@ -333,7 +326,7 @@ public class ChatAgent {
                 .filter(card -> mentioned(card.title(), text, words) || mentioned(baseTitle(card.title()), text, words))
                 .limit(MAX_CARDS)
                 .toList();
-        return mentioned.isEmpty() ? lastCards.stream().limit(FALLBACK_CARDS).toList() : mentioned;
+        return mentioned;
     }
 
     // "Tteokbokki (Spicy Rice Cakes)" → "Tteokbokki"

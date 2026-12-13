@@ -118,12 +118,12 @@ class ChatAgentTest {
     void 상세_도구의_주인공_카드는_답에_제목이_없어도_보여_주고_보고_있는_화면의_항목은_뺀다() {
         RecommendationResponse recipe = card("food-recipe-510", "토마토 떡볶이");
         RecommendationResponse food = card("food-1", "Tteokbokki");
-        assertThat(ChatAgent.pickCards("トッポッキの作り方 ... tteokbokki", List.of(recipe, food), List.of(recipe, food), recipe, null))
+        assertThat(ChatAgent.pickCards("トッポッキの作り方 ... tteokbokki", List.of(recipe, food), recipe, null))
                 .extracting(RecommendationResponse::id).containsExactly("food-recipe-510", "food-1");
         RecommendationResponse parasite = card("video-541", "Parasite");
         RecommendationResponse memories = card("video-554", "Memories of Murder");
         assertThat(ChatAgent.pickCards("If you liked Parasite, try Memories of Murder.", List.of(parasite, memories),
-                List.of(parasite, memories), parasite, "video-541"))
+                parasite, "video-541"))
                 .extracting(RecommendationResponse::id).containsExactly("video-554");
         assertThat(ChatAgent.pageCardId(new ChatContextRequest("movie", 541, 541, "Parasite"))).isEqualTo("video-541");
         assertThat(ChatAgent.pageCardId(new ChatContextRequest("food", 17400, 17400, "감자전"))).isEqualTo("food-17400");
@@ -251,27 +251,25 @@ class ChatAgentTest {
     @Test
     void 카드_제목_비교는_대소문자_띄어쓰기_문장부호를_무시한다() {
         RecommendationResponse card = card("song-1", "서랍 (Drawer)");
-        assertThat(ChatAgent.pickCards("10CM의 「서랍(drawer)」이 있어요", List.of(card), List.of())).containsExactly(card);
-        assertThat(ChatAgent.pickCards("다른 곡이에요", List.of(card), List.of())).isEmpty();
+        assertThat(ChatAgent.pickCards("10CM의 「서랍(drawer)」이 있어요", List.of(card))).containsExactly(card);
+        assertThat(ChatAgent.pickCards("다른 곡이에요", List.of(card))).isEmpty();
     }
 
     @Test
     void 짧은_영문_제목은_단어로_나올_때만_카드를_붙인다() {
         RecommendationResponse iu = card("artist-1", "IU");
-        assertThat(ChatAgent.pickCards("IU sang the OST.", List.of(iu), List.of())).containsExactly(iu);
-        assertThat(ChatAgent.pickCards("Our Beloved Summer is a drama.", List.of(card("video-2", "Up")), List.of())).isEmpty();
-        assertThat(ChatAgent.pickCards("Try Up, a movie.", List.of(card("video-2", "Up")), List.of())).hasSize(1);
+        assertThat(ChatAgent.pickCards("IU sang the OST.", List.of(iu))).containsExactly(iu);
+        assertThat(ChatAgent.pickCards("Our Beloved Summer is a drama.", List.of(card("video-2", "Up")))).isEmpty();
+        assertThat(ChatAgent.pickCards("Try Up, a movie.", List.of(card("video-2", "Up")))).hasSize(1);
     }
 
     @Test
-    void 괄호_안_설명을_뺀_제목도_찾고_아무_제목도_없으면_마지막_도구_결과를_3개까지_보여준다() {
+    void 괄호_안_설명을_뺀_제목도_찾고_아무_제목도_없으면_카드를_붙이지_않는다() {
         RecommendationResponse food = card("food-1", "Tteokbokki (Spicy Rice Cakes)");
-        assertThat(ChatAgent.pickCards("To make tteokbokki, ...", List.of(food), List.of())).containsExactly(food);
-        List<RecommendationResponse> last = List.of(card("food-recipe-1", "토마토 떡볶이"), card("food-recipe-2", "궁중떡볶이"),
-                card("food-recipe-3", "라볶이"), card("food-recipe-4", "치즈떡볶이"));
-        assertThat(ChatAgent.pickCards("Here is a recipe for tomato rice cakes.", last, last))
-                .extracting(RecommendationResponse::id).containsExactly("food-recipe-1", "food-recipe-2", "food-recipe-3");
-        assertThat(ChatAgent.pickCards("I could not find it.", List.of(), List.of())).isEmpty();
+        assertThat(ChatAgent.pickCards("To make tteokbokki, ...", List.of(food))).containsExactly(food);
+        // 거절 답에 도구가 찾은 곡 카드가 붙지 않는다
+        List<RecommendationResponse> songs = List.of(card("song-1", "Dynamite"), card("song-2", "Butter"));
+        assertThat(ChatAgent.pickCards("I can't share personal information about his private life.", songs)).isEmpty();
     }
 
     @Test
