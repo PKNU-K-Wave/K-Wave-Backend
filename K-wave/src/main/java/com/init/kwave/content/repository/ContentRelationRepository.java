@@ -31,6 +31,10 @@ public interface ContentRelationRepository extends JpaRepository<ContentRelation
     @Query("SELECT DISTINCT r.targetContentId FROM ContentRelation r WHERE r.targetContentId IN :contentIds")
     List<Integer> findTargetContentIdsIn(@Param("contentIds") Collection<Integer> contentIds);
 
+    // 이 곡이 OST 로 연결된 영상의 contentId (영상 → 곡 OST_OF 관계를 거꾸로). 챗봇 AI 엔진의 곡 상세에서 씀
+    @Query("SELECT r.sourceContentId FROM ContentRelation r WHERE r.targetContentId = :songContentId AND r.relationType = 'OST_OF'")
+    List<Integer> findOstVideoContentIds(@Param("songContentId") Integer songContentId);
+
     // 특정 관계 타입의 전체 연관관계를 조회한다 (재적재 시 기존 쌍 확인용)
     List<ContentRelation> findByRelationType(String relationType);
 }
