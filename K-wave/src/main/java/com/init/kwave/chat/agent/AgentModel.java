@@ -19,9 +19,9 @@ public interface AgentModel {
     AgentReply generate(String systemInstruction, List<JsonNode> contents,
                         List<Map<String, Object>> declarations, Duration timeout) throws AgentModelException;
 
-    /** allowTools 가 false 면 도구를 더 부르지 못하고 지금까지 결과로 답만 하게 한다 (왕복 한도의 마지막 호출) */
+    /** mode 로 이번 호출의 도구 사용을 정한다 (AUTO, 반드시 부르기 ANY, 못 부르기 NONE) */
     default AgentReply generate(String systemInstruction, List<JsonNode> contents, List<Map<String, Object>> declarations,
-                                Duration timeout, boolean allowTools) throws AgentModelException {
+                                Duration timeout, ToolMode mode) throws AgentModelException {
         return generate(systemInstruction, contents, declarations, timeout);
     }
 }

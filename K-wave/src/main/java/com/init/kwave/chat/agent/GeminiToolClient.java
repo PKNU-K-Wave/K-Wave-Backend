@@ -60,18 +60,18 @@ public class GeminiToolClient implements AgentModel {
     @Override
     public AgentReply generate(String systemInstruction, List<JsonNode> contents,
                                List<Map<String, Object>> declarations, Duration timeout) throws AgentModelException {
-        return generate(systemInstruction, contents, declarations, timeout, true);
+        return generate(systemInstruction, contents, declarations, timeout, ToolMode.AUTO);
     }
 
     @Override
     public AgentReply generate(String systemInstruction, List<JsonNode> contents, List<Map<String, Object>> declarations,
-                               Duration timeout, boolean allowTools) throws AgentModelException {
+                               Duration timeout, ToolMode mode) throws AgentModelException {
         if (!isConfigured()) {
             throw new AgentModelException(AgentModelException.Reason.ERROR, "Gemini 키 또는 모델 없음");
         }
         HttpResponse<String> response;
         try {
-            String body = mapper.writeValueAsString(body(mapper, systemInstruction, contents, declarations, allowTools));
+            String body = mapper.writeValueAsString(body(mapper, systemInstruction, contents, declarations, mode));
             HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + model + ":generateContent"))
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
@@ -110,18 +110,18 @@ public class GeminiToolClient implements AgentModel {
     /** 요청 본문 (Gemini generateContent) */
     static ObjectNode body(ObjectMapper mapper, String systemInstruction, List<JsonNode> contents,
                            List<Map<String, Object>> declarations) {
-        return body(mapper, systemInstruction, contents, declarations, true);
+        return body(mapper, systemInstruction, contents, declarations, ToolMode.AUTO);
     }
 
-    // 도구 설명서는 대화에 이미 있는 도구 호출 때문에 계속 보내고, 마지막 호출만 mode NONE 으로 더 못 부르게 한다
+    // 도구 설명서는 대화에 이미 있는 도구 호출 때문에 계속 보내고, mode 로 이번 호출의 도구 사용만 바꾼다
     static ObjectNode body(ObjectMapper mapper, String systemInstruction, List<JsonNode> contents,
-                           List<Map<String, Object>> declarations, boolean allowTools) {
+                           List<Map<String, Object>> declarations, ToolMode mode) {
         ObjectNode body = mapper.createObjectNode();
         body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemInstruction);
         body.putArray("contents").addAll(contents);
         if (!declarations.isEmpty()) {
             body.putArray("tools").addObject().set("functionDeclarations", mapper.valueToTree(declarations));
-            body.putObject("toolConfig").putObject("functionCallingConfig").put("mode", allowTools ? "AUTO" : "NONE");
+            body.putObject("toolConfig").putObject("functionCallingConfig").put("mode", mode.name());
         }
         body.putObject("generationConfig").put("maxOutputTokens", 1024);
         return body;

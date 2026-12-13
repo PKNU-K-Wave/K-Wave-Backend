@@ -105,10 +105,15 @@ public class ChatAgent {
                     outcome = "timeout";
                     return Optional.empty();
                 }
-                // 마지막 왕복은 도구를 더 못 부르게 하고 지금까지 찾은 것으로 답하게 한다
-                boolean allowTools = round < MAX_ROUNDS;
+                // 마지막 왕복은 도구를 더 못 부르게 하고 지금까지 찾은 것으로 답하라고 한 번 더 말한다.
+                // 이어지는 질문의 첫 왕복은 앞 대화 글만 보고 답하지 않게 도구를 반드시 부르게 한다 (카드가 생기게)
+                ToolMode mode = round == MAX_ROUNDS ? ToolMode.NONE
+                        : round == 1 && hasHistory(history) ? ToolMode.ANY : ToolMode.AUTO;
+                if (mode == ToolMode.NONE) {
+                    contents.add(textContent("user", "Answer now using only the tool results above. Do not call any more tools."));
+                }
                 AgentReply reply = model.generate(systemInstruction(language), contents, tools.declarations(),
-                        left.compareTo(CALL_TIMEOUT) < 0 ? left : CALL_TIMEOUT, allowTools);
+                        left.compareTo(CALL_TIMEOUT) < 0 ? left : CALL_TIMEOUT, mode);
                 promptTokens += reply.promptTokens();
                 outputTokens += reply.outputTokens();
                 if (!reply.hasCalls()) {
@@ -119,10 +124,10 @@ public class ChatAgent {
                     }
                     outcome = "answered";
                     return Optional.of(new ChatResponse(reply.text(),
-                            pickCards(reply.text(), cards.values(), lastCards, pinned[0], pageCard),
+                            dropAskedTitles(message, pickCards(reply.text(), cards.values(), lastCards, pinned[0], pageCard)),
                             "agent", List.of(), null, List.copyOf(trace)));
                 }
-                if (!allowTools) {
+                if (mode == ToolMode.NONE) {
                     outcome = "rounds";
                     return Optional.empty();
                 }
@@ -199,7 +204,7 @@ public class ChatAgent {
         }
         String page = context == null || context.contentType() == null ? "" :
                 "[The user is viewing: " + context.contentType()
-                        + (context.domainId() == null ? "" : " id=" + context.domainId())
+                        + (context.domainId() == null ? "" : " " + idName(context.contentType()) + "=" + context.domainId())
                         + (context.title() == null ? "" : " title=\"" + clip(context.title(), 100) + "\"") + "]\n";
         contents.add(textContent("user", page + message));
         return contents;
@@ -262,6 +267,37 @@ public class ChatAgent {
             }
         }
         return picked.stream().filter(card -> !card.id().equals(pageCard)).limit(MAX_CARDS).toList();
+    }
+
+    private static boolean hasHistory(List<ChatTurnRequest> history) {
+        return history != null && history.stream().anyMatch(t -> t != null && t.content() != null && !t.content().isBlank());
+    }
+
+    // 화면 정보의 ID 이름을 도구 값 이름과 맞춘다 (아티스트 번호를 배우 번호로 쓰는 실수 방지)
+    static String idName(String contentType) {
+        return switch (Objects.toString(contentType, "").toLowerCase(Locale.ROOT)) {
+            case "movie", "drama", "video" -> "videoId";
+            case "song" -> "songId";
+            case "idol", "artist" -> "artistId";
+            case "food" -> "foodId";
+            case "recipe" -> "recipeId";
+            default -> "id";
+        };
+    }
+
+    private static final java.util.regex.Pattern ASKS_OTHERS = java.util.regex.Pattern.compile(
+            "(?iu)\\b(?:else|other|others|another|more|similar)\\b|다른|비슷한|ほか|他の|似た|其他|别的|別的|类似|類似|还有|還有");
+
+    /** "그 외에 / 다른 작품" 을 묻는 질문이면 질문에 나온 제목(기준이 되는 작품)의 카드는 빼고 나머지를 보여 준다 */
+    static List<RecommendationResponse> dropAskedTitles(String question, List<RecommendationResponse> cards) {
+        if (question == null || !ASKS_OTHERS.matcher(question).find()) {
+            return cards;
+        }
+        String asked = normalize(question);
+        List<RecommendationResponse> kept = cards.stream()
+                .filter(card -> card.title() == null || normalize(card.title()).length() < 3 || !asked.contains(normalize(card.title())))
+                .toList();
+        return kept.isEmpty() ? cards : kept;
     }
 
     // 보고 있는 화면 → 카드 ID (기존 챗봇 카드 규칙과 같음)

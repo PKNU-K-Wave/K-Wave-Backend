@@ -70,7 +70,7 @@ class GeminiToolClientTest {
         assertThat(body.path("tools").path(0).path("functionDeclarations").path(0).path("name").asText()).isEqualTo("findActor");
         assertThat(body.path("toolConfig").path("functionCallingConfig").path("mode").asText()).isEqualTo("AUTO");
         JsonNode last = GeminiToolClient.body(mapper, "s", List.of(),
-                List.of(Map.of("name", "findActor", "description", "d", "parameters", Map.of("type", "object"))), false);
+                List.of(Map.of("name", "findActor", "description", "d", "parameters", Map.of("type", "object"))), ToolMode.NONE);
         assertThat(last.path("toolConfig").path("functionCallingConfig").path("mode").asText()).isEqualTo("NONE");
     }
 

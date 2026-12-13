@@ -95,7 +95,7 @@ class ChatAgentTest {
         assertThat(agent.answer("q", "en", null, List.of())).isEmpty();
         assertThat(model.requests).hasSize(ChatAgent.MAX_ROUNDS);
         // 마지막 왕복만 도구를 못 부르게 한다
-        assertThat(model.allowTools).containsExactly(true, true, true, true, false);
+        assertThat(model.modes).containsExactly(ToolMode.AUTO, ToolMode.AUTO, ToolMode.AUTO, ToolMode.AUTO, ToolMode.NONE);
     }
 
     @Test
@@ -109,7 +109,9 @@ class ChatAgentTest {
         ChatResponse response = agent.answer("q", "en", null, List.of()).orElseThrow();
 
         assertThat(response.answer()).isEqualTo("Our Beloved Summer.");
-        assertThat(model.allowTools.get(ChatAgent.MAX_ROUNDS - 1)).isFalse();
+        assertThat(model.modes.get(ChatAgent.MAX_ROUNDS - 1)).isEqualTo(ToolMode.NONE);
+        List<JsonNode> last = model.requests.get(ChatAgent.MAX_ROUNDS - 1);
+        assertThat(last.get(last.size() - 1).toString()).contains("Answer now");
     }
 
     @Test
@@ -126,6 +128,20 @@ class ChatAgentTest {
         assertThat(ChatAgent.pageCardId(new ChatContextRequest("movie", 541, 541, "Parasite"))).isEqualTo("video-541");
         assertThat(ChatAgent.pageCardId(new ChatContextRequest("food", 17400, 17400, "감자전"))).isEqualTo("food-17400");
         assertThat(ChatAgent.pageCardId(null)).isNull();
+    }
+
+    @Test
+    void 다른_것을_묻는_질문이면_질문에_나온_기준_작품의_카드는_뺀다() {
+        RecommendationResponse glory = card("video-1", "The Glory");
+        RecommendationResponse sun = card("video-2", "Descendants of the Sun");
+        assertThat(ChatAgent.dropAskedTitles("Who played Moon Dong-eun in The Glory? What else has she been in?", List.of(glory, sun)))
+                .containsExactly(sun);
+        // 다른 것을 묻지 않으면 그대로
+        assertThat(ChatAgent.dropAskedTitles("Who directed The Glory?", List.of(glory))).containsExactly(glory);
+        // 다 빠지면 원래대로
+        assertThat(ChatAgent.dropAskedTitles("Anything similar to The Glory?", List.of(glory))).containsExactly(glory);
+        assertThat(ChatAgent.idName("idol")).isEqualTo("artistId");
+        assertThat(ChatAgent.idName("drama")).isEqualTo("videoId");
     }
 
     @Test
@@ -216,8 +232,10 @@ class ChatAgentTest {
         assertThat(sent).hasSize(5);
         assertThat(sent).extracting(n -> n.path("role").asText()).containsExactly("user", "model", "user", "model", "user");
         assertThat(sent.get(1).path("parts").path(0).path("text").asText()).hasSize(300);
+        // 이어지는 질문의 첫 왕복은 도구를 반드시 부르게 한다
+        assertThat(model.modes).containsExactly(ToolMode.ANY);
         assertThat(sent.get(4).path("parts").path(0).path("text").asText())
-                .startsWith("[The user is viewing: drama id=1203 title=\"Our Beloved Summer\"]")
+                .startsWith("[The user is viewing: drama videoId=1203 title=\"Our Beloved Summer\"]")
                 .endsWith("what about its OST?");
     }
 
@@ -307,7 +325,7 @@ class ChatAgentTest {
         final Deque<AgentReply> replies = new ArrayDeque<>();
         final List<List<JsonNode>> requests = new ArrayList<>();
         final List<Duration> timeouts = new ArrayList<>();
-        final List<Boolean> allowTools = new ArrayList<>();
+        final List<ToolMode> modes = new ArrayList<>();
         AgentModelException failure;
         boolean configured = true;
         Duration elapsedPerCall = Duration.ZERO;
@@ -316,8 +334,8 @@ class ChatAgentTest {
         public boolean isConfigured() { return configured; }
 
         public AgentReply generate(String system, List<JsonNode> contents, List<Map<String, Object>> declarations,
-                                   Duration timeout, boolean allow) throws AgentModelException {
-            allowTools.add(allow);
+                                   Duration timeout, ToolMode mode) throws AgentModelException {
+            modes.add(mode);
             return generate(system, contents, declarations, timeout);
         }
 
