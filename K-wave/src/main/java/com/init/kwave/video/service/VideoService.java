@@ -91,8 +91,25 @@ public class VideoService {
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
-        Page<Video> page = queryVideos(filter, pageable);
+        return toSummaryPage(queryVideos(filter, pageable), language);
+    }
 
+    // 같은 감독(TMDB 인물 번호 기준)의 다른 작품을 투표 수(많이 본 순)로 limit 편까지. 감독 번호가 없으면 빈 목록
+    public List<VideoSummaryResponse> getOtherWorksOfDirector(Integer contentId, int limit, String language) {
+        Video video = videoRepository.findById(contentId)
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 영상입니다."));
+        Long director = video.getDirectorTmdbId();
+        if (director == null) {
+            return List.of();
+        }
+        Specification<Video> sameDirector = (root, query, cb) -> cb.and(
+                cb.equal(root.get("directorTmdbId"), director), cb.notEqual(root.get("contentId"), contentId));
+        Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")));
+        return toSummaryPage(videoRepository.findAll(sameDirector, pageable), language).getContent();
+    }
+
+    // 영상 페이지를 목록 응답으로 (번역·장르·연관 수·감독 이름을 배치로 읽어 N+1 제거)
+    private Page<VideoSummaryResponse> toSummaryPage(Page<Video> page, String language) {
         List<Integer> contentIds = page.getContent().stream().map(Video::getContentId).toList();
         Map<Integer, ContentTranslation> translationMap = videoBatchLoader.translations(contentIds, language);
         Map<Integer, List<String>> genreMap = videoBatchLoader.genres(contentIds, language);
