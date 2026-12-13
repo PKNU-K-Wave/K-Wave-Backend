@@ -173,16 +173,27 @@ class ChatAgentTest {
     @Test
     void 카드_제목_비교는_대소문자_띄어쓰기_문장부호를_무시한다() {
         RecommendationResponse card = card("song-1", "서랍 (Drawer)");
-        assertThat(ChatAgent.pickCards("10CM의 「서랍(drawer)」이 있어요", List.of(card))).containsExactly(card);
-        assertThat(ChatAgent.pickCards("다른 곡이에요", List.of(card))).isEmpty();
+        assertThat(ChatAgent.pickCards("10CM의 「서랍(drawer)」이 있어요", List.of(card), List.of())).containsExactly(card);
+        assertThat(ChatAgent.pickCards("다른 곡이에요", List.of(card), List.of())).isEmpty();
     }
 
     @Test
     void 짧은_영문_제목은_단어로_나올_때만_카드를_붙인다() {
         RecommendationResponse iu = card("artist-1", "IU");
-        assertThat(ChatAgent.pickCards("IU sang the OST.", List.of(iu))).containsExactly(iu);
-        assertThat(ChatAgent.pickCards("Our Beloved Summer is a drama.", List.of(card("video-2", "Up")))).isEmpty();
-        assertThat(ChatAgent.pickCards("Try Up, a movie.", List.of(card("video-2", "Up")))).hasSize(1);
+        assertThat(ChatAgent.pickCards("IU sang the OST.", List.of(iu), List.of())).containsExactly(iu);
+        assertThat(ChatAgent.pickCards("Our Beloved Summer is a drama.", List.of(card("video-2", "Up")), List.of())).isEmpty();
+        assertThat(ChatAgent.pickCards("Try Up, a movie.", List.of(card("video-2", "Up")), List.of())).hasSize(1);
+    }
+
+    @Test
+    void 괄호_안_설명을_뺀_제목도_찾고_아무_제목도_없으면_마지막_도구_결과를_3개까지_보여준다() {
+        RecommendationResponse food = card("food-1", "Tteokbokki (Spicy Rice Cakes)");
+        assertThat(ChatAgent.pickCards("To make tteokbokki, ...", List.of(food), List.of())).containsExactly(food);
+        List<RecommendationResponse> last = List.of(card("food-recipe-1", "토마토 떡볶이"), card("food-recipe-2", "궁중떡볶이"),
+                card("food-recipe-3", "라볶이"), card("food-recipe-4", "치즈떡볶이"));
+        assertThat(ChatAgent.pickCards("Here is a recipe for tomato rice cakes.", last, last))
+                .extracting(RecommendationResponse::id).containsExactly("food-recipe-1", "food-recipe-2", "food-recipe-3");
+        assertThat(ChatAgent.pickCards("I could not find it.", List.of(), List.of())).isEmpty();
     }
 
     @Test
