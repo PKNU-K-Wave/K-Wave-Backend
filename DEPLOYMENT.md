@@ -35,6 +35,10 @@ cd K-wave
 | 선택 | `KWAVE_ALLOWED_ORIGINS` | 프론트를 다른 주소에서 띄울 때만(CORS). 같은 도메인이면 필요 없음 |
 | 선택 | `TMDB_READ_TOKEN` · `GEMINI_API_KEY` · `OPENAI_API_KEY` · `NAVER_DATALAB_CLIENT_ID` · `NAVER_DATALAB_CLIENT_SECRET` | 데이터 수집 · 챗봇 · 유행 수집. 없으면 해당 기능만 꺼짐 |
 | 선택 | `GEMINI_MODEL` · `GEMINI_FALLBACK_MODEL` | 유행 수집 Gemini 모델. 기본 `gemini-3.6-flash`, 막히면(과부하·시간 초과·하루 한도) 예비 `gemini-3-flash-preview`. 무료 한도는 모델마다 하루 20번 따로 |
+| 선택 | `KWAVE_CHAT_AGENT_ENABLED` | 챗봇 AI 엔진(Gemini 도구 호출) 스위치. 기본 `false` — 꺼져 있으면 기존 규칙 기반 챗봇 그대로. 켜도 실패·시간 초과·하루 상한·크레딧 부족이면 자동으로 기존 챗봇이 답한다 |
+| 선택 | `KWAVE_CHAT_GEMINI_API_KEY` | 챗봇 AI 엔진 전용 Gemini 키 (유료 프로젝트). 없으면 `GEMINI_API_KEY` 를 쓴다. 유행 수집 키와 나눠서 요금·한도를 따로 본다 |
+| 선택 | `KWAVE_CHAT_AGENT_MODEL` · `KWAVE_CHAT_AGENT_DAILY_LIMIT` | AI 엔진 모델(기본 `gemini-3.1-flash-lite`)과 하루 질문 상한(기본 200, 넘으면 기존 챗봇) |
+| 선택 | `KWAVE_CHAT_AGENT_TRACE` | 응답에 도구 호출 기록(`toolCalls`)을 넣는다. 평가 채점용이라 운영은 `false`(기본) |
 | 선택 | `LOGGING_FILE_PATH` | 지정하면 그 폴더에 로그 파일을 남기고 10MB 마다 나눠 7일 보관 |
 | 선택 | `LOGGING_LEVEL_ORG_HIBERNATE_SQL=info` | 운영에서 SQL 로그 끄기 |
 

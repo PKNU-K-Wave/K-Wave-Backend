@@ -163,6 +163,40 @@ class VideoServiceVoteTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void 같은_감독의_다른_작품은_투표_수_순으로_limit_편까지() {
+        when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));
+        when(video.getDirectorTmdbId()).thenReturn(21684L);
+        Video other = mock(Video.class);
+        Content content = mock(Content.class);
+        Subcategory subcategory = mock(Subcategory.class);
+        when(other.getContentId()).thenReturn(551);
+        when(other.getContent()).thenReturn(content);
+        when(content.getSubcategory()).thenReturn(subcategory);
+        when(subcategory.getCode()).thenReturn("MOVIE");
+        when(videoRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(other)));
+
+        List<VideoSummaryResponse> works = videoService.getOtherWorksOfDirector(VIDEO_ID, 6, "en");
+
+        assertThat(works).extracting(VideoSummaryResponse::contentId).containsExactly(551);
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoRepository).findAll(any(Specification.class), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(6);
+        assertThat(page.getValue().getSort().getOrderFor("voteCount").isDescending()).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 감독_번호가_없으면_다른_작품은_빈_목록() {
+        when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));
+        when(video.getDirectorTmdbId()).thenReturn(null);
+
+        assertThat(videoService.getOtherWorksOfDirector(VIDEO_ID, 6, "en")).isEmpty();
+        org.mockito.Mockito.verify(videoRepository, org.mockito.Mockito.never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
     void 상세_응답에_평점과_투표수가_들어간다() {
         when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));
 

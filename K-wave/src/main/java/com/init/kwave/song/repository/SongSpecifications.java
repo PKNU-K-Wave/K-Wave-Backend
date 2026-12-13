@@ -46,6 +46,22 @@ public final class SongSpecifications {
         return (root, query, cb) -> cb.between(root.get("releaseDate"), LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
     }
 
+    // 발매 연도 범위 (양 끝 포함). 한쪽이 null 이면 그쪽은 열어 둔다
+    public static Specification<Song> releasedBetweenYears(Integer fromYear, Integer toYear) {
+        return (root, query, cb) -> {
+            if (fromYear != null && toYear != null) {
+                return cb.between(root.get("releaseDate"), LocalDate.of(fromYear, 1, 1), LocalDate.of(toYear, 12, 31));
+            }
+            if (fromYear != null) {
+                return cb.greaterThanOrEqualTo(root.get("releaseDate"), LocalDate.of(fromYear, 1, 1));
+            }
+            if (toYear != null) {
+                return cb.lessThanOrEqualTo(root.get("releaseDate"), LocalDate.of(toYear, 12, 31));
+            }
+            return cb.conjunction();
+        };
+    }
+
     // 인기순 정렬. 방향과 관계없이 Last.fm 청취자 수가 없는 곡은 뒤로 보낸다 (count 쿼리에는 정렬을 붙이지 않음)
     public static Specification<Song> orderByPopularity(boolean ascending) {
         return (root, query, cb) -> {

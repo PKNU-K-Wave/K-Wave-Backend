@@ -1,0 +1,277 @@
+package com.init.kwave.chat.agent.tool;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.init.kwave.artist.dto.ArtistResponse;
+import com.init.kwave.artist.service.ArtistService;
+import com.init.kwave.chat.agent.ChatTool;
+import com.init.kwave.chat.agent.ChatToolRegistry;
+import com.init.kwave.chat.agent.ToolResult;
+import com.init.kwave.content.repository.ContentRelationRepository;
+import com.init.kwave.food.dto.FoodListFilter;
+import com.init.kwave.food.dto.FoodResponse;
+import com.init.kwave.food.service.FoodService;
+import com.init.kwave.food.service.RecipeService;
+import com.init.kwave.foodscene.service.FoodSceneService;
+import com.init.kwave.recommendation.dto.RecommendationResponse;
+import com.init.kwave.search.dto.SearchResultResponse;
+import com.init.kwave.search.service.SearchService;
+import com.init.kwave.song.dto.SongResponse;
+import com.init.kwave.song.service.SongService;
+import com.init.kwave.timeline.service.TimelineService;
+import com.init.kwave.trend.service.TrendService;
+import com.init.kwave.video.dto.FamousLineResponse;
+import com.init.kwave.video.dto.FilmographyItemResponse;
+import com.init.kwave.video.dto.VideoListFilter;
+import com.init.kwave.video.dto.VideoResponse;
+import com.init.kwave.video.entity.FamousLine;
+import com.init.kwave.video.entity.FamousLineTranslation;
+import com.init.kwave.video.repository.FamousLineRepository;
+import com.init.kwave.video.repository.FamousLineTranslationRepository;
+import com.init.kwave.video.service.ActorService;
+import com.init.kwave.video.service.VideoService;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class AgentToolsTest {
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final SearchService searchService = mock(SearchService.class);
+    private final VideoService videoService = mock(VideoService.class);
+    private final SongService songService = mock(SongService.class);
+    private final ArtistService artistService = mock(ArtistService.class);
+    private final FoodService foodService = mock(FoodService.class);
+    private final FamousLineRepository lineRepository = mock(FamousLineRepository.class);
+    private final FamousLineTranslationRepository lineTranslations = mock(FamousLineTranslationRepository.class);
+    private final FamousLineIndex famousLines = new FamousLineIndex(lineRepository, lineTranslations);
+    private final SearchCatalogTool search = new SearchCatalogTool(searchService, videoService, songService, artistService,
+            foodService, famousLines);
+
+    @Test
+    void 도구_이름은_평가_세트의_도구_이름과_같다() {
+        ChatToolRegistry registry = new ChatToolRegistry(List.of(search, new GetVideoTool(videoService),
+                new FindActorTool(mock(ActorService.class)), new ActorWorksTool(mock(ActorService.class)),
+                new GetArtistTool(artistService), new GetSongTool(songService, videoService, mock(ContentRelationRepository.class)),
+                new FoodScenesTool(mock(FoodSceneService.class)), new RecipesTool(foodService, mock(RecipeService.class)),
+                new YearTool(mock(TimelineService.class)), new TrendTool(mock(TrendService.class))));
+
+        assertThat(registry.declarations()).extracting(d -> d.get("name")).containsExactly(
+                "search_catalog", "get_video", "find_actor", "get_actor_works", "get_artist", "get_song",
+                "get_food_scenes", "get_recipes", "get_year", "get_trend");
+    }
+
+    @Test
+    void 이름_검색은_종류를_대문자로_넘기고_ID_는_영상이면_contentId_나머지는_도메인_ID() {
+        when(searchService.search(eq("Drawer"), eq("en"), eq("SONG"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(
+                new SearchResultResponse("SONG", null, 13565, 9001, "Drawer", "10CM", null, null))));
+
+        ToolResult result = search.execute(args(Map.of("query", "Drawer", "type", "song", "limit", 3)), "en");
+
+        assertThat(result.summary().toString()).contains("kind=song", "id=13565", "title=Drawer");
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-13565");
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(searchService).search(eq("Drawer"), eq("en"), eq("SONG"), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(3);
+    }
+
+    @Test
+    void 명대사는_가장_비슷한_작품을_찾고_훨씬_덜_비슷한_작품은_뺀다() {
+        FamousLine exact = line(1, 1532, "사과할까요? 고백할까요?");
+        FamousLine other = line(2, 844, "용서를 받았다고 하더군요");
+        when(lineRepository.findAll()).thenReturn(List.of(exact, other));
+        FamousLineTranslation en = translation(1, "Should I apologize? Or should I confess?");
+        FamousLineTranslation en2 = translation(2, "He said he was forgiven. Should I forgive?");
+        when(lineTranslations.findAll()).thenReturn(List.of(en, en2));
+        when(videoService.getVideo(1532, "en")).thenReturn(video(1532, "Descendants of the Sun",
+                List.of(new FamousLineResponse(1, "Should I apologize? Or should I confess?"))));
+
+        ToolResult result = search.execute(args(Map.of("quote", "should i apologize or should i confess")), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("video-1532");
+        assertThat(result.summary().toString()).contains("Descendants of the Sun", "match=100%");
+    }
+
+    @Test
+    void 짧은_명대사는_찾지_않는다() {
+        assertThat(famousLines.search("네", 3)).isEmpty();
+    }
+
+    @Test
+    void 조건만_있으면_인기순_추천_영상은_장르와_연도를_걸어_찾는다() {
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(Page.empty());
+
+        search.execute(args(Map.of("videoType", "movie", "genre", "HORROR", "year", 2016, "hasOst", true)), "en");
+
+        ArgumentCaptor<VideoListFilter> filter = ArgumentCaptor.forClass(VideoListFilter.class);
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoService).getVideos(filter.capture(), eq("en"), page.capture());
+        assertThat(filter.getValue()).isEqualTo(new VideoListFilter("MOVIE", List.of("HORROR"), 2016, 2016, null, true, null));
+        assertThat(page.getValue().getSort().getOrderFor("voteCount")).isNotNull();
+    }
+
+    @Test
+    void 곡_조건은_인기순_곡_추천으로_가고_연도_범위도_넘긴다() {
+        when(songService.getSongsInYears(8, "Ballad", "sad", false, null, null, "en"))
+                .thenReturn(new PageImpl<>(List.of(song(7, "Spring Day"))));
+
+        ToolResult result = search.execute(args(Map.of("songGenre", "Ballad", "mood", "sad")), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-7");
+        // "옛날 노래" → 2009년 이전
+        when(songService.getSongsInYears(8, "Dance", null, false, null, 2009, "en")).thenReturn(new PageImpl<>(List.of()));
+        search.execute(args(Map.of("songGenre", "Dance", "yearTo", 2009)), "en");
+        verify(songService).getSongsInYears(8, "Dance", null, false, null, 2009, "en");
+        // 곡인데 genre 칸에 곡 장르를 넣어도 곡 장르로 받는다
+        when(songService.getSongsInYears(8, "Ballad", null, false, null, 2012, "en")).thenReturn(new PageImpl<>(List.of()));
+        search.execute(args(Map.of("type", "song", "genre", "ballad", "yearTo", 2012)), "en");
+        verify(songService).getSongsInYears(8, "Ballad", null, false, null, 2012, "en");
+        assertThatThrownBy(() -> search.execute(args(Map.of("type", "song", "yearFrom", 2020, "yearTo", 2010)), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 영상도_연도_범위로_찾는다() {
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(Page.empty());
+
+        search.execute(args(Map.of("videoType", "drama", "yearTo", 2009)), "en");
+
+        ArgumentCaptor<VideoListFilter> filter = ArgumentCaptor.forClass(VideoListFilter.class);
+        verify(videoService).getVideos(filter.capture(), eq("en"), any(Pageable.class));
+        assertThat(filter.getValue().yearFrom()).isNull();
+        assertThat(filter.getValue().yearTo()).isEqualTo(2009);
+    }
+
+    @Test
+    void 세대와_그룹_조건은_그_세대_인기_아티스트에서_고른다() {
+        when(artistService.getPopularArtistsOfGeneration(eq("4세대"), anyInt(), eq("en"))).thenReturn(new PageImpl<>(List.of(
+                artist(49, "NewJeans", true), artist(70, "IU", false))));
+
+        ToolResult result = search.execute(args(Map.of("generation", 4, "isGroup", true)), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("artist-49");
+        assertThatThrownBy(() -> search.execute(args(Map.of("generation", 9)), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 매운_음식은_맵기_2_이상만() {
+        when(foodService.getFoods(any(), eq(new FoodListFilter(null, false, java.util.Set.of())), eq("en")))
+                .thenReturn(new PageImpl<>(List.of(food(1, "Kimchi stew", 2), food(2, "Bibimbap", 0), food(3, "Tteokbokki", 3))));
+
+        ToolResult result = search.execute(args(Map.of("spicy", true)), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("food-1", "food-3");
+        // 안 매운 음식은 맵기 0 만
+        assertThat(search.execute(args(Map.of("mild", true)), "en").cards())
+                .extracting(RecommendationResponse::id).containsExactly("food-2");
+        assertThatThrownBy(() -> search.execute(args(Map.of("spicy", true, "mild", true)), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 출연작은_드라마나_영화만_골라_15개까지() {
+        ActorService actors = mock(ActorService.class);
+        List<FilmographyItemResponse> works = java.util.stream.IntStream.range(0, 20)
+                .mapToObj(i -> new FilmographyItemResponse(i, "T" + i, null, null, LocalDate.of(2020, 1, 1),
+                        i % 2 == 0 ? "DRAMA" : "MOVIE", "role", "role", null, null, List.of(), List.of(), "en")).toList();
+        when(actors.getFilmography(4, "en")).thenReturn(works);
+
+        ToolResult result = new ActorWorksTool(actors).execute(args(Map.of("actorId", 4, "videoType", "drama")), "en");
+
+        assertThat(result.cards()).hasSize(10).allMatch(c -> c.contentType().equals("drama"));
+        assertThat(new ActorWorksTool(actors).execute(args(Map.of("actorId", 4)), "en").cards()).hasSize(15);
+    }
+
+    @Test
+    void 곡_상세는_어느_작품의_OST_인지_알려준다() {
+        ContentRelationRepository relations = mock(ContentRelationRepository.class);
+        SongResponse drawer = song(13565, "Drawer");
+        when(songService.getSong(13565, "en")).thenReturn(drawer);
+        when(relations.findOstVideoContentIds(drawer.contentId())).thenReturn(List.of(1716));
+        when(videoService.getVideo(1716, "en")).thenReturn(video(1716, "Our Beloved Summer", List.of()));
+
+        ToolResult result = new GetSongTool(songService, videoService, relations).execute(args(Map.of("songId", 13565)), "en");
+
+        assertThat(result.summary().toString()).contains("ostOf=[{videoId=1716, title=Our Beloved Summer");
+        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-13565", "video-1716");
+    }
+
+    @Test
+    void 작품_속_음식은_videoId_나_foodId_가_있어야_한다() {
+        ChatTool tool = new FoodScenesTool(mock(FoodSceneService.class));
+        assertThatThrownBy(() -> tool.execute(args(Map.of()), "en")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 받는_값은_숫자_문자열도_받고_잘못된_값은_오류다() {
+        assertThat(ToolArgs.optionalInt(args(Map.of("id", "42")), "id")).isEqualTo(42);
+        assertThatThrownBy(() -> ToolArgs.optionalInt(args(Map.of("id", "forty")), "id")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ToolArgs.optionalEnum(args(Map.of("t", "show")), "t", List.of("drama", "movie")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(ToolArgs.optionalEnum(args(Map.of("t", "DRAMA")), "t", List.of("drama", "movie"))).isEqualTo("drama");
+        assertThatThrownBy(() -> ToolArgs.requiredText(args(Map.of("q", "x".repeat(201))), "q")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 요약_한_줄은_빈_값을_빼서_토큰을_아낀다() {
+        assertThat(AgentCards.row("a", 1, "b", null, "c", " ", "d", List.of(), "e", "x")).containsOnlyKeys("a", "e");
+        assertThat(AgentCards.clip("가나다라마", 3)).isEqualTo("가나다…");
+    }
+
+    private JsonNode args(Map<String, Object> values) {
+        return mapper.valueToTree(values);
+    }
+
+    private static FamousLine line(int lineId, int contentId, String text) {
+        FamousLine line = mock(FamousLine.class);
+        when(line.getLineId()).thenReturn(lineId);
+        when(line.getContentId()).thenReturn(contentId);
+        when(line.getLineText()).thenReturn(text);
+        return line;
+    }
+
+    private static FamousLineTranslation translation(int lineId, String text) {
+        FamousLineTranslation t = mock(FamousLineTranslation.class);
+        when(t.getLineId()).thenReturn(lineId);
+        when(t.getLineText()).thenReturn(text);
+        return t;
+    }
+
+    private static VideoResponse video(int contentId, String title, List<FamousLineResponse> lines) {
+        return new VideoResponse(contentId, "DRAMA", title, "plot", "en", null, LocalDate.of(2016, 2, 24), null, null,
+                "director", null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), lines, List.of(), 0,
+                List.of(), 0, List.of());
+    }
+
+    private static SongResponse song(int songId, String title) {
+        return new SongResponse(songId, songId + 100000, title, "en", null, LocalDate.of(2021, 12, 1), null, 81, "10CM",
+                null, null, "Ballad", null, "sad", null, null, null, null, null, null, null);
+    }
+
+    private static ArtistResponse artist(int id, String name, boolean group) {
+        return new ArtistResponse(id, id + 1000, name, "en", group, null, null, null, null, "4세대", "4th Gen", 2022,
+                null, null, null, null, null, null, null);
+    }
+
+    private static FoodResponse food(int id, String name, int spice) {
+        return new FoodResponse(id, name, "en", name, name, "STEW", "Stew", spice, false, false, false, false, null,
+                null, null, null, null, null);
+    }
+}

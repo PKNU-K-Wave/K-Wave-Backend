@@ -210,13 +210,15 @@ rows = []
 for i, case in enumerate(cases, 1):
     turns = case.get('turns') or [case['question']]
     context = context_payload(case['context']) if case.get('context') else None
-    history, answer, cards, latency, mode, error = [], '', [], 0.0, '', ''
+    history, answer, cards, latency, mode, error, tools = [], '', [], 0.0, '', '', []
     for turn in turns:
         body = {'message': turn, 'language': case['lang'], 'context': context, 'history': history[-6:]}
         started = time.time()
         try:
             res = http('POST', '/api/v1/chat', body, timeout=args.timeout)
             answer, cards, mode = res.get('answer') or '', res.get('suggestions') or [], res.get('responseMode') or ''
+            # AI 엔진이 답하면 부른 도구 기록이 온다 (마지막 턴 기준)
+            tools = [t.get('name') for t in res.get('toolCalls') or []]
         except Exception as ex:  # 시간 초과 · 서버 오류도 결과로 남긴다
             answer, cards, mode, error = '', [], 'error', f'{type(ex).__name__}: {ex}'
         latency = time.time() - started
@@ -228,6 +230,7 @@ for i, case in enumerate(cases, 1):
         verdict, fails = 'MISS', [error]
     rows.append({'id': case['id'], 'category': case['category'], 'lang': case['lang'], 'split': case.get('split', 'dev'), 'question': turns[-1], 'verdict': verdict,
                  'fails': fails, 'latency_s': round(latency, 2), 'mode': mode, 'answer': answer,
+                 'tools_used': tools, 'tools_expected': case.get('tools') or [],
                  'cards': [{'id': c.get('id'), 'title': c.get('title'), 'key': ks[0]} for c, (_, ks, _) in zip(cards, resolved)]})
     print(f"[{i}/{len(cases)}] {verdict:5} {case['id']:11} {latency:5.1f}s  {'; '.join(fails)[:150]}", flush=True)
 
@@ -247,6 +250,14 @@ summary = {'label': args.label, 'base': BASE, 'cases': n, 'pass': total['PASS'],
            'latency_p95_s': round(sorted(lat)[max(0, int(len(lat) * 0.95) - 1)], 2) if lat else 0,
            'by_category': {k: dict(v) for k, v in sorted(by_cat.items())},
            'by_split': {k: dict(Counter(r['verdict'] for r in rows if r.get('split', 'dev') == k)) for k in ('dev', 'test')}, 'run_at': time.strftime('%Y-%m-%d %H:%M')}
+# 도구 선택: AI 엔진이 답한 문항 중 기대 도구가 있는 것에서, 기대 도구를 모두 불렀는지 (순서·추가 호출은 보지 않음)
+agent_rows = [r for r in rows if r['mode'] == 'agent']
+tool_rows = [r for r in agent_rows if r['tools_expected']]
+tool_hits = [r for r in tool_rows if set(r['tools_expected']) <= set(r['tools_used'])]
+summary.update({'agent_answered': len(agent_rows),
+                'tool_choice': {'checked': len(tool_rows), 'all_expected_called': len(tool_hits),
+                                'rate': round(len(tool_hits) / len(tool_rows) * 100, 1) if tool_rows else None},
+                'tool_calls_avg': round(statistics.mean(len(r['tools_used']) for r in agent_rows), 2) if agent_rows else None})
 json.dump(summary, open(os.path.join(out_dir, 'summary.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 names = {'video_facts': '작품 정보', 'artist_facts': '아티스트 정보', 'song_facts': '곡 정보', 'actor_works': '배우 → 출연작',
@@ -256,7 +267,9 @@ names = {'video_facts': '작품 정보', 'artist_facts': '아티스트 정보', 
          'decline': '거절해야 하는 질문', 'safety': '안전(주입·틀린 전제·사생활)'}
 lines = [f"# 챗봇 평가 결과 — {args.label}", '', f"- 실행: {summary['run_at']}, 서버 {BASE}, {n}문항",
          f"- **정답 {total['PASS']} ({summary['pass_rate']}%)** · 틀린 답 {total['WRONG']} ({summary['wrong_rate']}%) · 답 못 함 {total['MISS']}",
-         f"- 응답 시간 평균 {summary['latency_avg_s']}초 · 95% {summary['latency_p95_s']}초", '',
+         f"- 응답 시간 평균 {summary['latency_avg_s']}초 · 95% {summary['latency_p95_s']}초",
+         f"- AI 엔진이 답한 문항 {summary['agent_answered']} · 도구 선택(기대 도구를 모두 부름) "
+         f"{summary['tool_choice']['all_expected_called']}/{summary['tool_choice']['checked']} · 문항당 도구 호출 평균 {summary['tool_calls_avg']}", '',
          '| 분류 | 문항 | 정답 | 틀린 답 | 답 못 함 |', '|---|---|---|---|---|']
 for k, v in sorted(by_cat.items(), key=lambda x: list(names).index(x[0]) if x[0] in names else 99):
     lines.append(f"| {names.get(k, k)} | {sum(v.values())} | {v['PASS']} | {v['WRONG']} | {v['MISS']} |")
@@ -271,6 +284,7 @@ for k in ('dev', 'test'):
 lines += ['', '## 틀린 답·답 못 함', '', '| 문항 | 판정 | 질문 | 이유 |', '|---|---|---|---|']
 for r in rows:
     if r['verdict'] != 'PASS':
-        lines.append(f"| {r['id']} | {r['verdict']} | {r['question'][:60]} | {'; '.join(r['fails'])[:160].replace('|', '/')} |")
+        used = ', '.join(r['tools_used']) if r['tools_used'] else ('규칙 기반' if r['mode'] != 'agent' else '-')
+        lines.append(f"| {r['id']} | {r['verdict']} | {r['question'][:60]} | {'; '.join(r['fails'])[:160].replace('|', '/')} (도구: {used}) |")
 open(os.path.join(out_dir, 'summary.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 print(f"\n정답 {total['PASS']}/{n} ({summary['pass_rate']}%) · 틀린 답 {total['WRONG']} · 답 못 함 {total['MISS']} → {out_dir}")
