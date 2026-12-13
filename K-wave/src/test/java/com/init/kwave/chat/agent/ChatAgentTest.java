@@ -94,6 +94,57 @@ class ChatAgentTest {
 
         assertThat(agent.answer("q", "en", null, List.of())).isEmpty();
         assertThat(model.requests).hasSize(ChatAgent.MAX_ROUNDS);
+        // 마지막 왕복만 도구를 못 부르게 한다
+        assertThat(model.allowTools).containsExactly(true, true, true, true, false);
+    }
+
+    @Test
+    void 마지막_왕복에는_도구_없이_지금까지_찾은_것으로_답한다() {
+        ChatAgent agent = agent(List.of(filmographyTool()));
+        for (int i = 0; i < ChatAgent.MAX_ROUNDS - 1; i++) {
+            model.replies.add(call(null, "getFilmography", Map.of("actorId", 4)));
+        }
+        model.replies.add(text("Our Beloved Summer."));
+
+        ChatResponse response = agent.answer("q", "en", null, List.of()).orElseThrow();
+
+        assertThat(response.answer()).isEqualTo("Our Beloved Summer.");
+        assertThat(model.allowTools.get(ChatAgent.MAX_ROUNDS - 1)).isFalse();
+    }
+
+    @Test
+    void 상세_도구의_주인공_카드는_답에_제목이_없어도_보여_주고_보고_있는_화면의_항목은_뺀다() {
+        RecommendationResponse recipe = card("food-recipe-510", "토마토 떡볶이");
+        RecommendationResponse food = card("food-1", "Tteokbokki");
+        assertThat(ChatAgent.pickCards("トッポッキの作り方 ... tteokbokki", List.of(recipe, food), List.of(recipe, food), recipe, null))
+                .extracting(RecommendationResponse::id).containsExactly("food-recipe-510", "food-1");
+        RecommendationResponse parasite = card("video-541", "Parasite");
+        RecommendationResponse memories = card("video-554", "Memories of Murder");
+        assertThat(ChatAgent.pickCards("If you liked Parasite, try Memories of Murder.", List.of(parasite, memories),
+                List.of(parasite, memories), parasite, "video-541"))
+                .extracting(RecommendationResponse::id).containsExactly("video-554");
+        assertThat(ChatAgent.pageCardId(new ChatContextRequest("movie", 541, 541, "Parasite"))).isEqualTo("video-541");
+        assertThat(ChatAgent.pageCardId(new ChatContextRequest("food", 17400, 17400, "감자전"))).isEqualTo("food-17400");
+        assertThat(ChatAgent.pageCardId(null)).isNull();
+    }
+
+    @Test
+    void 없는_ID_로_부르면_못_찾았다고_돌려준다() {
+        ChatTool missing = new ChatTool() {
+            public String name() { return "getMissing"; }
+            public String description() { return "d"; }
+            public Map<String, Object> parameters() { return Map.of("type", "object"); }
+            public ToolResult execute(JsonNode args, String language) {
+                throw new jakarta.persistence.EntityNotFoundException("no row");
+            }
+        };
+        ChatAgent agent = agent(List.of(missing));
+        model.replies.add(call(null, "getMissing", Map.of()));
+        model.replies.add(text("Not found."));
+
+        agent.answer("q", "en", null, List.of());
+
+        assertThat(model.requests.get(1).get(model.requests.get(1).size() - 1).toString()).contains("not found");
     }
 
     @Test
@@ -256,12 +307,19 @@ class ChatAgentTest {
         final Deque<AgentReply> replies = new ArrayDeque<>();
         final List<List<JsonNode>> requests = new ArrayList<>();
         final List<Duration> timeouts = new ArrayList<>();
+        final List<Boolean> allowTools = new ArrayList<>();
         AgentModelException failure;
         boolean configured = true;
         Duration elapsedPerCall = Duration.ZERO;
         MutableClock clock;
 
         public boolean isConfigured() { return configured; }
+
+        public AgentReply generate(String system, List<JsonNode> contents, List<Map<String, Object>> declarations,
+                                   Duration timeout, boolean allow) throws AgentModelException {
+            allowTools.add(allow);
+            return generate(system, contents, declarations, timeout);
+        }
 
         public AgentReply generate(String system, List<JsonNode> contents, List<Map<String, Object>> declarations,
                                    Duration timeout) throws AgentModelException {
