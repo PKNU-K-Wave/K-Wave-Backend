@@ -56,6 +56,8 @@ public class ChatAgent {
     private final boolean enabled;
     private final int dailyLimit;
     private final Clock clock;
+    // 응답에 도구 호출 기록을 넣을지 (평가 채점용, 운영에서는 끔)
+    private final boolean trace;
 
     private LocalDate countedDay;
     private int usedToday;
@@ -63,11 +65,18 @@ public class ChatAgent {
     @Autowired
     public ChatAgent(AgentModel model, ChatToolRegistry tools, ObjectMapper mapper,
                      @Value("${KWAVE_CHAT_AGENT_ENABLED:false}") boolean enabled,
-                     @Value("${KWAVE_CHAT_AGENT_DAILY_LIMIT:200}") int dailyLimit) {
-        this(model, tools, mapper, enabled, dailyLimit, Clock.systemUTC());
+                     @Value("${KWAVE_CHAT_AGENT_DAILY_LIMIT:200}") int dailyLimit,
+                     @Value("${KWAVE_CHAT_AGENT_TRACE:false}") boolean trace) {
+        this(model, tools, mapper, enabled, dailyLimit, Clock.systemUTC(), trace);
     }
 
     ChatAgent(AgentModel model, ChatToolRegistry tools, ObjectMapper mapper, boolean enabled, int dailyLimit, Clock clock) {
+        this(model, tools, mapper, enabled, dailyLimit, clock, true);
+    }
+
+    ChatAgent(AgentModel model, ChatToolRegistry tools, ObjectMapper mapper, boolean enabled, int dailyLimit, Clock clock,
+              boolean trace) {
+        this.trace = trace;
         this.model = model;
         this.tools = tools;
         this.mapper = mapper;
@@ -125,7 +134,7 @@ public class ChatAgent {
                     outcome = "answered";
                     return Optional.of(new ChatResponse(reply.text(),
                             dropAskedTitles(message, pickCards(reply.text(), cards.values(), lastCards, pinned[0], pageCard)),
-                            "agent", List.of(), null, List.copyOf(trace)));
+                            "agent", List.of(), null, this.trace ? List.copyOf(trace) : null));
                 }
                 if (mode == ToolMode.NONE) {
                     outcome = "rounds";

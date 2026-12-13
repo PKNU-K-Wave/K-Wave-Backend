@@ -145,6 +145,15 @@ class ChatAgentTest {
     }
 
     @Test
+    void 도구_호출_기록은_설정으로_켤_때만_응답에_넣는다() {
+        ChatAgent quiet = new ChatAgent(model, new ChatToolRegistry(List.of(filmographyTool())), mapper, true, 10, clock, false);
+        model.replies.add(call(null, "getFilmography", Map.of("actorId", 4)));
+        model.replies.add(text("Our Beloved Summer."));
+
+        assertThat(quiet.answer("q", "en", null, List.of()).orElseThrow().toolCalls()).isNull();
+    }
+
+    @Test
     void 없는_ID_로_부르면_못_찾았다고_돌려준다() {
         ChatTool missing = new ChatTool() {
             public String name() { return "getMissing"; }

@@ -123,7 +123,8 @@ public class GeminiToolClient implements AgentModel {
             body.putArray("tools").addObject().set("functionDeclarations", mapper.valueToTree(declarations));
             body.putObject("toolConfig").putObject("functionCallingConfig").put("mode", mode.name());
         }
-        body.putObject("generationConfig").put("maxOutputTokens", 1024);
+        // 생각 토큰도 출력에 포함되는 모델(3.6 Flash 등)이 잘리지 않게 넉넉히
+        body.putObject("generationConfig").put("maxOutputTokens", 2048);
         return body;
     }
 
