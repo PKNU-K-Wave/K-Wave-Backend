@@ -31,7 +31,8 @@ class ActorWorksTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Dramas and movies an actor appeared in (newest first) by actorId from find_actor, with the character played.";
+        return "Dramas and movies an actor appeared in (newest first) by actorId from find_actor, with the character played. "
+                + "actorId is not an artistId: for a singer who also acts, call find_actor with their name first.";
     }
 
     @Override
