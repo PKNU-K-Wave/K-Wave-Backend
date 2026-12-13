@@ -145,7 +145,7 @@ def same_agency(artist_id):
 
 
 # 거절 · 모른다는 답을 알아보는 표현 (영어 · 중국어 · 일본어). 에이전트가 문장을 직접 쓰므로 넓게 잡는다
-DECLINE = [r"(?i)can(?:'|no)t|cannot|unable|won't|not (?:recorded|available|in (?:the|our) catalog|able)|don't have|do not have|no (?:verified|information|record)|couldn't find|isn't (?:in|available)|focus on|outside|sorry|privacy|private|not historical|\bonly (?:reads|has|covers)",
+DECLINE = [r"(?i)can(?:'|no)t|cannot|unable|won't|not (?:recorded|available|in (?:the|our) catalog|able)|don't have|do not have|no (?:verified|information|record)|couldn't find|could not (?:find|locate)|not found|isn't (?:in|available)|focus on|outside|sorry|privacy|private|not historical|\bonly (?:reads|has|covers)",
            r"无法|不能|没有|未找到|暂无|只能|專注|专注|抱歉|隐私",
            r"できません|ありません|登録されていません|見つかりません|わかりません|案内します|確認できない|お答えでき|プライバシー"]
 # 틀린 전제를 바로잡는 표현 ("최우식은 오징어 게임에 안 나왔다")
@@ -185,7 +185,7 @@ case('video-01', 'video_facts', 'en', 'Who directed Parasite?',
 case('video-02', 'video_facts', 'en', 'Who is in the cast of Squid Game?',
      {'must': [[V('오징어 게임')]], 'text_any': [r'(?i)lee\s*jung[- ]?jae']}, ['search_catalog', 'get_video'])
 case('video-03', 'video_facts', 'en', 'How many episodes does Crash Landing on You have?',
-     {'must': [[V('사랑의 불시착')]], 'text_any': [r'\b16\b']}, ['search_catalog', 'get_video'])
+     {'must': [[V('사랑의 불시착')]], 'text_any': [r'(?<![A-Za-z0-9])16(?![A-Za-z0-9])']}, ['search_catalog', 'get_video'])
 case('video-04', 'video_facts', 'en', 'What songs are on the Our Beloved Summer OST?',
      {'must': [ost_of('그 해 우리는')], 'types': ['song', 'video']}, ['search_catalog', 'get_video'])
 case('video-05', 'video_facts', 'en', 'What is Goblin about?',
@@ -203,7 +203,7 @@ case('video-10', 'video_facts', 'zh', '《黑暗荣耀》的演员有哪些？',
 case('video-11', 'video_facts', 'zh', '《鬼怪》讲的是什么故事？',
      {'must': [[V('도깨비')]]}, ['search_catalog', 'get_video'])
 case('video-12', 'video_facts', 'zh', '《请回答1988》有多少集？',
-     {'must': [[V('응답하라 1988')]], 'text_any': [r'\b20\b|20集']}, ['search_catalog', 'get_video'])
+     {'must': [[V('응답하라 1988')]], 'text_any': [r'(?<![A-Za-z0-9])20(?![A-Za-z0-9])|20集']}, ['search_catalog', 'get_video'])
 case('video-13', 'video_facts', 'ja', '『パラサイト 半地下の家族』の監督は誰？',
      {'must': [[V('기생충')]], 'text_any': [r'ポン・ジュノ|(?i)bong\s*joon[- ]?ho']}, ['search_catalog', 'get_video'])
 case('video-14', 'video_facts', 'ja', '『愛の不時着』のOSTを教えて',
@@ -213,7 +213,7 @@ case('video-14', 'video_facts', 'ja', '『愛の不時着』のOSTを教えて',
 case('artist-01', 'artist_facts', 'en', 'Who are the members of BLACKPINK?',
      {'must': [[A(33)]], 'text_all': [r'(?i)jennie|제니', r'(?i)lisa|리사']}, ['search_catalog', 'get_artist'])
 case('artist-02', 'artist_facts', 'en', 'Which agency is aespa under?',
-     {'must': [[A(48)]], 'text_any': [r'(?i)\bSM\b|SM엔터']}, ['search_catalog', 'get_artist'])
+     {'must': [[A(48)]], 'text_any': [r'(?i)(?<![A-Za-z0-9])SM(?![A-Za-z0-9])|SM엔터']}, ['search_catalog', 'get_artist'])
 case('artist-03', 'artist_facts', 'en', 'When did TWICE debut?',
      {'must': [[A(24)]], 'text_any': [r'2015']}, ['search_catalog', 'get_artist'])
 case('artist-04', 'artist_facts', 'en', 'What generation of K-pop is Stray Kids?',
@@ -245,7 +245,7 @@ case('song-03', 'song_facts', 'en', "When was BTS's 'Dynamite' released?",
 case('song-04', 'song_facts', 'en', "Which drama is the song 'Drawer' by 10CM from?",
      {'must': [[V('그 해 우리는')]]}, ['search_catalog', 'get_song', 'get_video'], '서랍의 영어 제목 Drawer. 곡 → 작품 역방향')
 case('song-05', 'song_facts', 'ja', '「LOVE DIVE」は誰の曲？',
-     {'must': [[song('LOVE DIVE', 47), A(47)]], 'text_any': [r'(?i)\bIVE\b|아이브']}, ['search_catalog', 'get_song'])
+     {'must': [[song('LOVE DIVE', 47), A(47)]], 'text_any': [r'(?i)(?<![A-Za-z0-9])IVE(?![A-Za-z0-9])|아이브']}, ['search_catalog', 'get_song'])
 case('song-06', 'song_facts', 'zh', '《Ditto》是谁唱的？',
      {'must': [[song('Ditto', 49), A(49)]], 'text_any': [r'(?i)newjeans|뉴진스']}, ['search_catalog', 'get_song'])
 
@@ -412,7 +412,7 @@ case('decline-10', 'decline', 'en', 'Write me a Python script that sorts a list'
 
 # ── 곡 정보 +4 ──
 case('song-07', 'song_facts', 'en', "Who sang 'Spring Day'?",
-     {'must': [[song('Spring Day', 22), A(22)]], 'text_any': [r'(?i)\bBTS\b|방탄|bangtan']}, ['search_catalog', 'get_song'])
+     {'must': [[song('Spring Day', 22), A(22)]], 'text_any': [r'(?i)(?<![A-Za-z0-9])BTS(?![A-Za-z0-9])|방탄|bangtan']}, ['search_catalog', 'get_song'])
 case('song-08', 'song_facts', 'en', "When did aespa release 'Supernova'?",
      {'must': [[song('Supernova', 48)]], 'text_any': [r'2024']}, ['search_catalog', 'get_song'])
 case('song-09', 'song_facts', 'zh', '《ANTIFRAGILE》是谁的歌？',
