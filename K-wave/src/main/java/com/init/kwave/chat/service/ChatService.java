@@ -2,6 +2,7 @@ package com.init.kwave.chat.service;
 
 import com.init.kwave.chat.client.OpenAiChatClient;
 import com.init.kwave.chat.client.GeminiChatClient;
+import com.init.kwave.chat.agent.ChatAgent;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.init.kwave.chat.dto.*;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,9 @@ public class ChatService {
     private final ChatConversationStore conversations = new ChatConversationStore();
     @Autowired(required = false)
     private GeminiChatClient gemini;
+    // AI 엔진 (KWAVE_CHAT_AGENT_ENABLED 로 켬). 못 답하면 기존 규칙 기반 흐름으로 답한다
+    @Autowired(required = false)
+    private ChatAgent agent;
 
     public ChatResponse chat(ChatRequest request) {
         if(request==null||request.message()==null||request.message().isBlank()||request.message().length()>800)
@@ -28,7 +32,9 @@ public class ChatService {
         if(policy.isPresent())return policy.get();
         var plan=conversations.plan(request.message().strip(),request.context(),request.conversationToken(),language);
         if(plan.clarification()!=null){var value=plan.clarification();return new ChatResponse(value.answer(),value.suggestions(),value.responseMode(),value.citations(),request.conversationToken());}
-        ChatResponse response=answer(new ChatRequest(plan.message(),language,plan.context(),request.history()));
+        ChatRequest planned=new ChatRequest(plan.message(),language,plan.context(),request.history());
+        ChatResponse response=(agent==null?Optional.<ChatResponse>empty():agent.answer(plan.message(),language,plan.context(),request.history()))
+                .orElseGet(()->answer(planned));
         // The token is additive; an empty token opts in to server card snapshots.
         return request.conversationToken()==null?response:conversations.remember(plan,response,language);
     }
