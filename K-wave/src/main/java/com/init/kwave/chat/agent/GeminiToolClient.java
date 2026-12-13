@@ -60,12 +60,18 @@ public class GeminiToolClient implements AgentModel {
     @Override
     public AgentReply generate(String systemInstruction, List<JsonNode> contents,
                                List<Map<String, Object>> declarations, Duration timeout) throws AgentModelException {
+        return generate(systemInstruction, contents, declarations, timeout, true);
+    }
+
+    @Override
+    public AgentReply generate(String systemInstruction, List<JsonNode> contents, List<Map<String, Object>> declarations,
+                               Duration timeout, boolean allowTools) throws AgentModelException {
         if (!isConfigured()) {
             throw new AgentModelException(AgentModelException.Reason.ERROR, "Gemini 키 또는 모델 없음");
         }
         HttpResponse<String> response;
         try {
-            String body = mapper.writeValueAsString(body(mapper, systemInstruction, contents, declarations));
+            String body = mapper.writeValueAsString(body(mapper, systemInstruction, contents, declarations, allowTools));
             HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + model + ":generateContent"))
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
@@ -104,12 +110,18 @@ public class GeminiToolClient implements AgentModel {
     /** 요청 본문 (Gemini generateContent) */
     static ObjectNode body(ObjectMapper mapper, String systemInstruction, List<JsonNode> contents,
                            List<Map<String, Object>> declarations) {
+        return body(mapper, systemInstruction, contents, declarations, true);
+    }
+
+    // 도구 설명서는 대화에 이미 있는 도구 호출 때문에 계속 보내고, 마지막 호출만 mode NONE 으로 더 못 부르게 한다
+    static ObjectNode body(ObjectMapper mapper, String systemInstruction, List<JsonNode> contents,
+                           List<Map<String, Object>> declarations, boolean allowTools) {
         ObjectNode body = mapper.createObjectNode();
         body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemInstruction);
         body.putArray("contents").addAll(contents);
         if (!declarations.isEmpty()) {
             body.putArray("tools").addObject().set("functionDeclarations", mapper.valueToTree(declarations));
-            body.putObject("toolConfig").putObject("functionCallingConfig").put("mode", "AUTO");
+            body.putObject("toolConfig").putObject("functionCallingConfig").put("mode", allowTools ? "AUTO" : "NONE");
         }
         body.putObject("generationConfig").put("maxOutputTokens", 1024);
         return body;
