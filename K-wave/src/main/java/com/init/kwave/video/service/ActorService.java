@@ -3,10 +3,12 @@ package com.init.kwave.video.service;
 import com.init.kwave.common.util.ImageUrls;
 import com.init.kwave.content.entity.ContentTranslation;
 import com.init.kwave.video.dto.ActorProfileResponse;
+import com.init.kwave.video.dto.ActorSearchResponse;
 import com.init.kwave.video.dto.FilmographyItemResponse;
 import com.init.kwave.video.entity.Actor;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.video.entity.VideoActor;
+import com.init.kwave.video.repository.ActorFilmographyCountRow;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoRepository;
@@ -15,10 +17,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +36,7 @@ public class ActorService {
     private final VideoBatchLoader videoBatchLoader;
     private final ActorNameLoader actorNameLoader;
     private final CharacterNameLoader characterNameLoader;
+    private final ActorNameIndex actorNameIndex;
 
     // 배우 프로필과 출연작 수를 조회한다. 이름은 요청 언어(없으면 원문)
     public ActorProfileResponse getActorProfile(Integer actorId, String language) {
@@ -46,6 +52,37 @@ public class ActorService {
                 ImageUrls.profileThumb(actor.getProfileUrl()),
                 actor.getTmdbPersonId(),
                 filmographyCount
+        );
+    }
+
+    // 이름(한·영·중·일, 표기 변형 허용)으로 배우를 찾는다. 출연작 많은 순, 못 찾으면 빈 목록
+    public List<ActorSearchResponse> searchByName(String name, String language, int limit) {
+        Set<Integer> matched = actorNameIndex.search(name);
+        if (matched.isEmpty() || limit < 1) {
+            return List.of();
+        }
+        Map<Integer, Long> counts = filmographyCounts(matched);
+        List<Actor> top = actorRepository.findAllById(matched).stream()
+                .sorted(Comparator.comparing((Actor actor) -> counts.getOrDefault(actor.getActorId(), 0L)).reversed()
+                        .thenComparing(Actor::getActorId))
+                .limit(limit)
+                .toList();
+        Map<Integer, String> names = actorNameLoader.names(top.stream().map(Actor::getActorId).toList(), language);
+        return top.stream().map(actor -> toSearchResponse(actor, names, counts)).toList();
+    }
+
+    private Map<Integer, Long> filmographyCounts(Collection<Integer> actorIds) {
+        return videoActorRepository.countByActorIds(actorIds).stream()
+                .collect(Collectors.toMap(ActorFilmographyCountRow::getActorId, ActorFilmographyCountRow::getFilmographyCount));
+    }
+
+    private ActorSearchResponse toSearchResponse(Actor actor, Map<Integer, String> names, Map<Integer, Long> counts) {
+        return new ActorSearchResponse(
+                actor.getActorId(),
+                names.getOrDefault(actor.getActorId(), actor.getName()),
+                actor.getName(),
+                ImageUrls.profileThumb(actor.getProfileUrl()),
+                counts.getOrDefault(actor.getActorId(), 0L)
         );
     }
 
