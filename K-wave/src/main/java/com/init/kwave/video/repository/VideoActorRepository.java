@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface VideoActorRepository extends JpaRepository<VideoActor, VideoActor.PK> {
@@ -16,6 +17,15 @@ public interface VideoActorRepository extends JpaRepository<VideoActor, VideoAct
 
     // 배우의 출연작 수
     long countByActorId(Integer actorId);
+
+    // 배우 여러 명의 출연작 수를 한 번에 센다 (출연 행이 없는 배우는 결과에 없다)
+    @Query("""
+            SELECT va.actorId AS actorId, COUNT(va) AS filmographyCount
+            FROM VideoActor va
+            WHERE va.actorId IN :actorIds
+            GROUP BY va.actorId
+            """)
+    List<ActorFilmographyCountRow> countByActorIds(@Param("actorIds") Collection<Integer> actorIds);
 
     // 배우의 출연작 목록 (배역명 포함)
     List<VideoActor> findByActorId(Integer actorId);
