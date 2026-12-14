@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 // #151: OTT 바로가기 CSV 적재 — DB 를 CSV 와 같게 맞추는지 H2 에서 실제 쿼리로 확인한다
@@ -75,6 +76,39 @@ class VideoOttCsvImportFlowTest {
                 .extracting(VideoOttLink::getProvider, VideoOttLink::getUrl)
                 .containsExactly(tuple("disney", "https://www.disneyplus.com/movies/wd/yubu"),
                         tuple("netflix", "https://www.netflix.com/title/81221938"));
+    }
+
+    @Test
+    void 다시_적재하면_주소는_고치고_CSV_에_없는_줄은_지운다() throws IOException {
+        importer.importOttCsv(csv(HEADER
+                + "496243,기생충,netflix,https://www.netflix.com/title/81221938,Q1\n"
+                + "496243,기생충,disney,https://www.disneyplus.com/movies/wd/yubu,Q1\n"
+                + "93405,오징어 게임,netflix,https://www.netflix.com/title/81040344,Q2\n"));
+        flushAndClear();
+
+        VideoOttImportResult second = importer.importOttCsv(csv(HEADER
+                + "496243,기생충,netflix,https://www.netflix.com/title/99999999,Q1\n"
+                + "93405,오징어 게임,netflix,https://www.netflix.com/title/81040344,Q2\n"));
+        flushAndClear();
+
+        assertThat(second).isEqualTo(new VideoOttImportResult(2, 0, 1, 1, 0, 0));
+        assertThat(ottLinkRepository.findByContentIdOrderByProvider(parasite))
+                .extracting(VideoOttLink::getProvider, VideoOttLink::getUrl)
+                .containsExactly(tuple("netflix", "https://www.netflix.com/title/99999999"));
+        assertThat(ottLinkRepository.findByContentIdOrderByProvider(squidGame)).hasSize(1);
+    }
+
+    @Test
+    void 유효한_줄이_없으면_아무것도_지우지_않고_멈춘다() throws IOException {
+        importer.importOttCsv(csv(HEADER + "496243,기생충,netflix,https://www.netflix.com/title/81221938,Q1\n"));
+        flushAndClear();
+
+        assertThatThrownBy(() -> importer.importOttCsv(csv(HEADER + "496243,기생충,tving,https://www.tving.com/x,Q1\n")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("아무것도 지우지 않음");
+        assertThatThrownBy(() -> importer.importOttCsv(csv(HEADER)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(ottLinkRepository.findAll()).hasSize(1);
     }
 
     @Test
