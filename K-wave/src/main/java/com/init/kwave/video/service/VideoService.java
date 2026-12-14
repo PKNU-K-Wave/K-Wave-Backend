@@ -10,6 +10,7 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
+import com.init.kwave.video.dto.OttLinkResponse;
 import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoListFilter;
@@ -28,6 +29,7 @@ import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
+import com.init.kwave.video.repository.VideoOttLinkRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.repository.VideoSpecifications;
 import com.init.kwave.song.dto.SongResponse;
@@ -78,6 +80,7 @@ public class VideoService {
     private final ActorRepository actorRepository;
     private final FamousLineRepository famousLineRepository;
     private final FamousLineTranslationRepository famousLineTranslationRepository;
+    private final VideoOttLinkRepository videoOttLinkRepository;
     private final VideoGenreRepository videoGenreRepository;
     private final VideoActorRepository videoActorRepository;
     private final ContentTranslationRepository contentTranslationRepository;
@@ -286,8 +289,16 @@ public class VideoService {
                 osts.getTotalElements(),
                 related.getContent(),
                 related.getTotalElements(),
-                foodSceneService.foodsOfVideo(contentId, language)
+                foodSceneService.foodsOfVideo(contentId, language),
+                loadOttLinks(contentId)
         );
+    }
+
+    // 작품의 OTT 바로가기 (OTT 이름 순), 없으면 빈 목록
+    private List<OttLinkResponse> loadOttLinks(Integer contentId) {
+        return videoOttLinkRepository.findByContentIdOrderByProvider(contentId).stream()
+                .map(OttLinkResponse::from)
+                .toList();
     }
 
     // 영상의 연관 작품 전체를 페이지로 조회한다. 없는 영상이면 404
