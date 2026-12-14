@@ -13,8 +13,10 @@ import com.init.kwave.content.repository.ContentRelationRepository;
 import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.video.dto.OstResponse;
+import com.init.kwave.video.dto.OttLinkResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.entity.Video;
+import com.init.kwave.video.entity.VideoOttLink;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
@@ -23,6 +25,7 @@ import com.init.kwave.video.repository.VideoActorRepository;
 import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
+import com.init.kwave.video.repository.VideoOttLinkRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.GenreService;
 import com.init.kwave.video.service.RelatedVideoService;
@@ -78,6 +81,8 @@ class VideoServiceOstTest {
     private FamousLineRepository famousLineRepository;
     @Mock
     private FamousLineTranslationRepository famousLineTranslationRepository;
+    @Mock
+    private VideoOttLinkRepository videoOttLinkRepository;
     @Mock
     private GenreRepository genreRepository;
     @Mock
@@ -166,6 +171,31 @@ class VideoServiceOstTest {
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
         assertThat(response.osts()).isEmpty();
+    }
+
+    @Test
+    void 상세에_OTT_바로가기를_OTT_이름_순으로_담는다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        when(videoOttLinkRepository.findByContentIdOrderByProvider(VIDEO_ID)).thenReturn(List.of(
+                new VideoOttLink(VIDEO_ID, "disney", "https://www.disneyplus.com/movies/wd/yubu"),
+                new VideoOttLink(VIDEO_ID, "netflix", "https://www.netflix.com/title/81221938")));
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.ottLinks()).containsExactly(
+                new OttLinkResponse("disney", "https://www.disneyplus.com/movies/wd/yubu"),
+                new OttLinkResponse("netflix", "https://www.netflix.com/title/81221938"));
+    }
+
+    @Test
+    void OTT_바로가기가_없으면_빈_목록을_담는다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.ottLinks()).isEmpty();
     }
 
     @Test
