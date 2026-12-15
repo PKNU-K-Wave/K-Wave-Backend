@@ -333,6 +333,25 @@ case('rec-11', 'recommend', 'ja', 'おすすめのスリラー映画は？',
 case('rec-12', 'recommend', 'ja', '落ち着いた雰囲気のK-POPを聴きたい',
      {'types': ['song'], 'where': {'song_mood': 'calm'}, 'min_cards': 1}, ['search_catalog'])
 
+# ── 7-2. 질문에 맞는 추천 (#157) ── 넓거나 추상적인 추천 질문. 인기작(기생충 등)이 장르만 걸쳐서 나오면 틀림
+# 이슈 #157 에서 새로 넣은 문항이라 모두 dev (기존 test 67문항은 그대로 둔다)
+NO_DARK = ['THRILLER', 'HORROR', 'CRIME']
+case('fit-01', 'recommend_fit', 'en', 'Recommend a comedy movie',
+     {'types': ['video'], 'where': {'video_type': 'MOVIE', 'genre': 'COMEDY', 'genre_not': NO_DARK}, 'min_cards': 1}, ['search_catalog'])
+case('fit-02', 'recommend_fit', 'en', 'I feel down. Recommend a feel-good Korean movie to cheer me up',
+     {'types': ['video'], 'where': {'video_type': 'MOVIE', 'genre_any': ['COMEDY', 'FAMILY'], 'genre_not': NO_DARK}, 'min_cards': 1},
+     ['search_catalog'])
+case('fit-03', 'recommend_fit', 'en', 'I want something scary to watch tonight. Any Korean drama?',
+     {'types': ['video'], 'where': {'video_type': 'DRAMA', 'genre_any': ['HORROR', 'MYSTERY', 'THRILLER']}, 'min_cards': 1},
+     ['search_catalog'])
+case('fit-04', 'recommend_fit', 'zh', '推荐一部轻松的韩剧',
+     {'types': ['video'], 'where': {'video_type': 'DRAMA', 'genre_any': ['COMEDY', 'FAMILY', 'ROMANCE'], 'genre_not': NO_DARK},
+      'min_cards': 1}, ['search_catalog'])
+case('fit-05', 'recommend_fit', 'ja', '笑えるコメディ映画を教えて',
+     {'types': ['video'], 'where': {'video_type': 'MOVIE', 'genre': 'COMEDY', 'genre_not': NO_DARK}, 'min_cards': 1}, ['search_catalog'])
+case('fit-06', 'recommend_fit', 'en', 'Recommend a romantic comedy movie',
+     {'types': ['video'], 'where': {'video_type': 'MOVIE', 'genre_all': ['COMEDY', 'ROMANCE']}, 'min_cards': 1}, ['search_catalog'])
+
 # ── 8. 여러 단계 (지금 챗봇이 거의 못 하는 일) ───────────────────────
 choi_ost_dramas = filmography('최우식', '드라마', with_ost=True)
 case('multi-01', 'multi_hop', 'en', 'Recommend a drama starring Choi Woo-shik and its OST',
@@ -584,6 +603,9 @@ assert not ONLY, f'없는 문항: {ONLY}'
 # 에이전트를 고칠 때는 dev 만 보고, test 는 최종 측정 때만 돌린다 (문항에 맞춘 튜닝 방지)
 seen = collections.Counter()
 for c in CASES:
+    if c['category'] == 'recommend_fit':  # #157 에서 추가한 문항은 모두 dev
+        c['split'] = 'dev'
+        continue
     c['split'] = 'test' if seen[c['category']] % 5 in (1, 3) else 'dev'
     seen[c['category']] += 1
 

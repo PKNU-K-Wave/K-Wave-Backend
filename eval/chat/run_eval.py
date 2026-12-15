@@ -169,6 +169,9 @@ def grade(case, answer, cards):
         if t == 'video':
             if 'video_type' in w and a.get('video_type') != w['video_type']: problems.append(a.get('video_type'))
             if 'genre' in w and w['genre'] not in a.get('genres', []): problems.append(f"장르 {a.get('genres')}")
+            if 'genre_any' in w and not set(w['genre_any']) & set(a.get('genres', [])): problems.append(f"장르 {a.get('genres')}")
+            if 'genre_all' in w and not set(w['genre_all']) <= set(a.get('genres', [])): problems.append(f"장르 {a.get('genres')}")
+            if 'genre_not' in w and set(w['genre_not']) & set(a.get('genres', [])): problems.append(f"빼야 할 장르 {a.get('genres')}")
             if 'year' in w and a.get('year') != w['year']: problems.append(f"연도 {a.get('year')}")
             if w.get('has_ost') and not a.get('has_ost'): problems.append('OST 없음')
         if t in ('song', 'artist') and 'year' in w and a.get('year') != w['year']:

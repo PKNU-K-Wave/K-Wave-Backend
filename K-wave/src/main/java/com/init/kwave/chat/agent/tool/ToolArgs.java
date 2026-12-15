@@ -77,6 +77,30 @@ final class ToolArgs {
                 .orElseThrow(() -> new IllegalArgumentException(name + " must be one of " + allowed));
     }
 
+    // 여러 값 (배열, 또는 쉼표로 이은 글자). 허용 값이 아니면 오류. 없으면 빈 목록
+    static List<String> optionalEnumList(JsonNode args, String name, List<String> allowed) {
+        JsonNode node = args.path(name);
+        List<String> values = new java.util.ArrayList<>();
+        if (node.isArray()) {
+            node.forEach(item -> values.add(item.asText()));
+        } else if (node.isTextual()) {
+            values.addAll(List.of(node.asText().split(",")));
+        }
+        List<String> result = new java.util.ArrayList<>();
+        for (String raw : values) {
+            String value = raw.strip();
+            if (value.isEmpty()) {
+                continue;
+            }
+            String matched = allowed.stream().filter(a -> a.equalsIgnoreCase(value)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException(name + " must be from " + allowed));
+            if (!result.contains(matched)) {
+                result.add(matched);
+            }
+        }
+        return result;
+    }
+
     // ── 설명서 (JSON Schema) ──
 
     static Map<String, Object> object(Map<String, Object> properties, String... required) {
@@ -103,5 +127,9 @@ final class ToolArgs {
 
     static Map<String, Object> enumOf(String description, List<String> values) {
         return Map.of("type", "string", "description", description, "enum", values);
+    }
+
+    static Map<String, Object> enumArray(String description, List<String> values) {
+        return Map.of("type", "array", "description", description, "items", Map.of("type", "string", "enum", values));
     }
 }

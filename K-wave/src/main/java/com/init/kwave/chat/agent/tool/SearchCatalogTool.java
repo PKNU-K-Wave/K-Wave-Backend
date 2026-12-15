@@ -24,6 +24,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +39,8 @@ import static com.init.kwave.chat.agent.tool.ToolArgs.*;
  * 작품·곡·아티스트·음식 찾기. 세 가지 방식
  * - query: 제목·이름 검색 (모든 언어 번역 제목 대상) → 상세 도구에 넘길 ID
  * - quote: 명대사로 작품 찾기
- * - 조건(type + 장르·연도·분위기·세대 등): 추천 목록 (인기순)
+ * - 조건(type + 장르·연도·분위기·세대 등): 추천 목록
+ *   영상은 요청 장르에 맞는 정도 × 인기로 정렬 (#157). 조건 없는 추천은 인기 상위 안에서 섞어 매번 다르게
  */
 @Order(1)
 @Component
@@ -46,6 +49,17 @@ class SearchCatalogTool implements ChatTool {
 
     static final int DEFAULT_LIMIT = 8;
     static final int MAX_LIMIT = 10;
+    // 영상 추천은 모델이 질문에 맞는 작품을 고를 수 있게 후보를 더 준다
+    static final int VIDEO_LIMIT = 15;
+    // 장르 추천: 인기 상위 이만큼 안에서 장르 맞는 정도로 다시 줄 세운다 (너무 안 알려진 작품이 앞에 오지 않게)
+    static final int FIT_POOL = 60;
+    // 장르를 여러 개 다 가진 작품을 찾을 때 DB 에서 먼저 가져오는 수 (DB 조건은 '하나라도 가진')
+    static final int MULTI_GENRE_POOL = 300;
+    // 조건 없는 추천: 인기 상위 이만큼 안에서 섞는다
+    static final int SHUFFLE_POOL = 30;
+    static final List<String> GENRES = List.of("ACTION", "ADVENTURE", "ANIMATION", "COMEDY", "CRIME", "DAILY_DRAMA",
+            "DOCUMENTARY", "DRAMA", "FAMILY", "FANTASY", "HISTORY", "HORROR", "KIDS", "MUSIC", "MYSTERY", "POLITICS",
+            "ROMANCE", "SF", "THRILLER", "WAR", "WESTERN");
     static final List<String> TYPES = List.of("video", "song", "artist", "food");
     static final List<String> VIDEO_TYPES = List.of("drama", "movie");
     static final List<String> SONG_GENRES = List.of("Dance", "Ballad", "Hip-Hop", "Rock", "R&B", "Indie");
@@ -57,6 +71,8 @@ class SearchCatalogTool implements ChatTool {
     private final ArtistService artistService;
     private final FoodService foodService;
     private final FamousLineIndex famousLines;
+    // 조건 없는 추천을 섞을 때 쓴다 (테스트에서 고정 값으로 바꿈)
+    java.util.Random random = new java.util.Random();
 
     @Override
     public String name() {
@@ -68,7 +84,10 @@ class SearchCatalogTool implements ChatTool {
         return "Find Korean dramas, movies, songs, K-pop artists or Korean foods in the K-Wave catalog. "
                 + "Use 'query' for a title or a name in any language; results give ids for get_video, get_song, get_artist, get_recipes. "
                 + "Use 'quote' to find which drama or movie a famous line is from. "
-                + "Without query, set 'type' and filters to get popular recommendations; "
+                + "Without query, set 'type' and filters to get recommendations; "
+                + "turn the user's wish into genres and excludeGenres (feel-good or light: COMEDY or FAMILY excluding THRILLER, HORROR, CRIME; "
+                + "scary: HORROR, or MYSTERY for dramas; exciting: ACTION or THRILLER). "
+                + "Video results are ordered by how well their genres fit, then popularity: recommend the ones that fit the request best, not just the first ones. "
                 + "for an era use yearFrom/yearTo (the 2000s: 2000-2009, older ones: yearTo=2012, recent ones: yearFrom=2020). "
                 + "For actors use find_actor; for what came out in a year use get_year; "
                 + "for trendy words, snacks or products in Korea use get_trend.";
@@ -81,7 +100,9 @@ class SearchCatalogTool implements ChatTool {
         p.put("quote", string("A famous line (any language) to find the drama or movie it is from"));
         p.put("type", enumOf("What to search or recommend", TYPES));
         p.put("videoType", enumOf("Only dramas or only movies", VIDEO_TYPES));
-        p.put("genre", string("Video genre in English, e.g. ROMANCE, COMEDY, HORROR, THRILLER, ACTION, FANTASY, CRIME, FAMILY"));
+        p.put("genres", enumArray("Video genres; results have all of them. Dramas rarely have ROMANCE or THRILLER: "
+                + "use COMEDY for romantic comedies and MYSTERY or CRIME for thrilling dramas", GENRES));
+        p.put("excludeGenres", enumArray("Leave out videos with any of these genres", GENRES));
         p.put("year", integer("Release year (one year)"));
         p.put("yearFrom", integer("Released in or after this year, e.g. 2020 for recent ones"));
         p.put("yearTo", integer("Released in or before this year, e.g. 2009 for older ones (2000s and earlier)"));
@@ -93,13 +114,13 @@ class SearchCatalogTool implements ChatTool {
         p.put("spicy", bool("Only spicy foods"));
         p.put("mild", bool("Only foods that are not spicy at all"));
         p.put("vegetarian", bool("Only vegetarian foods"));
-        p.put("limit", integer("Max results, default 8, up to 10"));
+        p.put("limit", integer("Max results, default 8 (videos 15), up to 10 (videos 15)"));
         return object(p);
     }
 
     @Override
     public ToolResult execute(JsonNode args, String language) {
-        int limit = Math.max(1, Math.min(MAX_LIMIT, optionalInt(args, "limit") == null ? DEFAULT_LIMIT : optionalInt(args, "limit")));
+        Integer asked = optionalInt(args, "limit");
         String quote = optionalText(args, "quote");
         if (quote != null) {
             return byQuote(quote, language);
@@ -107,9 +128,10 @@ class SearchCatalogTool implements ChatTool {
         String query = optionalText(args, "query");
         String type = optionalEnum(args, "type", TYPES);
         if (query != null) {
-            return byName(query, type, limit, language);
+            return byName(query, type, limit(asked, DEFAULT_LIMIT, MAX_LIMIT), language);
         }
         String kind = type != null ? type : guessType(args);
+        int limit = "video".equals(kind) ? limit(asked, VIDEO_LIMIT, VIDEO_LIMIT) : limit(asked, DEFAULT_LIMIT, MAX_LIMIT);
         return switch (kind) {
             case "song" -> songs(args, limit, language);
             case "artist" -> artists(args, limit, language);
@@ -144,17 +166,68 @@ class SearchCatalogTool implements ChatTool {
 
     private ToolResult videos(JsonNode args, int limit, String language) {
         String videoType = optionalEnum(args, "videoType", VIDEO_TYPES);
-        String genre = optionalText(args, "genre");
+        List<String> genres = requestedGenres(args);
+        List<String> excluded = optionalEnumList(args, "excludeGenres", GENRES);
         Integer[] years = yearRange(args);
+        Boolean ost = optionalBool(args, "hasOst");
+        boolean noCondition = genres.isEmpty() && excluded.isEmpty() && years[0] == null && years[1] == null && ost == null;
+        int pool = genres.size() > 1 ? MULTI_GENRE_POOL : !genres.isEmpty() ? FIT_POOL : noCondition ? SHUFFLE_POOL : limit;
         VideoListFilter filter = new VideoListFilter(videoType == null ? null : videoType.toUpperCase(Locale.ROOT),
-                genre == null ? null : List.of(genre), years[0], years[1], null, optionalBool(args, "hasOst"), null);
-        List<VideoSummaryResponse> found = videoService.getVideos(filter, language,
-                PageRequest.of(0, limit, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")))).getContent();
+                genres, years[0], years[1], null, ost, excluded);
+        List<VideoSummaryResponse> found = new ArrayList<>(videoService.getVideos(filter, language,
+                PageRequest.of(0, pool, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")))).getContent());
+        if (!genres.isEmpty()) {
+            // 인기순으로 온 목록에서 요청 장르를 모두 가진 작품만, 인기 상위 FIT_POOL 안에서 맞는 정도로 다시 줄 세운다
+            found = found.stream().filter(v -> codes(v).containsAll(genres)).limit(FIT_POOL)
+                    .sorted(Comparator.comparingDouble((VideoSummaryResponse v) -> -fitScore(genres, codes(v), v.voteCount())))
+                    .toList();
+        } else if (noCondition) {
+            found = shuffled(found, limit);
+        }
+        found = found.stream().limit(limit).toList();
         List<Map<String, Object>> rows = found.stream().map(v -> row("videoId", v.contentId(), "title", v.title(),
-                "type", lower(v.type()), "year", AgentCards.year(v.releaseDate()), "genres", AgentCards.first(v.genres(), 3))).toList();
+                "type", lower(v.type()), "year", AgentCards.year(v.releaseDate()), "genres", AgentCards.first(v.genres(), 4))).toList();
         List<RecommendationResponse> cards = found.stream().map(v -> AgentCards.video(v.contentId(), v.type(), v.title(),
                 v.director(), v.posterUrl(), v.genres(), v.description())).toList();
         return ToolResult.of(Map.of("results", rows), cards);
+    }
+
+    /**
+     * 장르 맞는 정도 × 인기. 맞는 정도 = 작품 장르 중 요청 장르 비율 (코미디만 있는 작품 1, 코미디·스릴러면 1/2).
+     * DRAMA 는 영화 대부분에 붙는 넓은 장르라 요청하지 않았으면 세지 않는다.
+     * 인기는 평가 수 로그 (기생충 20,501 과 코미디 2위 1,132 의 18배 차이가 맞는 정도를 덮지 않게)
+     */
+    static double fitScore(List<String> requested, List<String> videoGenres, Integer voteCount) {
+        List<String> counted = requested.contains("DRAMA") ? videoGenres
+                : videoGenres.stream().filter(g -> !"DRAMA".equals(g)).toList();
+        long matched = counted.stream().filter(requested::contains).count();
+        double fit = counted.isEmpty() ? 0 : (double) matched / counted.size();
+        return fit * Math.log10((voteCount == null ? 0 : voteCount) + 10);
+    }
+
+    private static List<String> codes(VideoSummaryResponse video) {
+        return video.genreCodes() == null ? List.of() : video.genreCodes();
+    }
+
+    // genres 와 예전 이름 genre (한 개, 글자) 를 합친다
+    private static List<String> requestedGenres(JsonNode args) {
+        List<String> genres = new ArrayList<>(optionalEnumList(args, "genres", GENRES));
+        String single = optionalText(args, "genre");
+        if (single != null) {
+            String code = single.strip().toUpperCase(Locale.ROOT).replace(' ', '_');
+            code = List.of("SCI-FI", "SCIFI", "SCIENCE_FICTION").contains(code) ? "SF" : code;
+            if (!GENRES.contains(code)) {
+                throw new IllegalArgumentException("genre must be one of " + GENRES);
+            }
+            if (!genres.contains(code)) {
+                genres.add(code);
+            }
+        }
+        return genres;
+    }
+
+    private static int limit(Integer asked, int defaultLimit, int max) {
+        return Math.max(1, Math.min(max, asked == null ? defaultLimit : asked));
     }
 
     private ToolResult songs(JsonNode args, int limit, String language) {
@@ -167,8 +240,13 @@ class SearchCatalogTool implements ChatTool {
             String genre = args.get("genre").asText();
             songGenre = SONG_GENRES.stream().filter(g -> g.equalsIgnoreCase(genre)).findFirst().orElse(null);
         }
-        List<SongResponse> found = songService.getSongsInYears(limit, songGenre,
-                optionalEnum(args, "mood", MOODS), Boolean.TRUE.equals(ost), years[0], years[1], language).getContent();
+        String mood = optionalEnum(args, "mood", MOODS);
+        boolean noCondition = songGenre == null && mood == null && ost == null && years[0] == null && years[1] == null;
+        List<SongResponse> found = songService.getSongsInYears(noCondition ? SHUFFLE_POOL : limit, songGenre,
+                mood, Boolean.TRUE.equals(ost), years[0], years[1], language).getContent();
+        if (noCondition) {
+            found = shuffled(found, limit);
+        }
         List<Map<String, Object>> rows = found.stream().map(s -> row("songId", s.songId(), "title", s.title(),
                 "artist", s.artistName(), "artistId", s.artistId(), "year", AgentCards.year(s.releaseDate()),
                 "genre", s.genreMain(), "mood", s.moodMain())).toList();
@@ -181,10 +259,14 @@ class SearchCatalogTool implements ChatTool {
             throw new IllegalArgumentException("generation must be 1-5");
         }
         Boolean group = optionalBool(args, "isGroup");
+        // 세대 조건이 없으면 전체 인기순 (예전엔 아티스트 번호 순이었음)
         List<ArtistResponse> pool = generation != null
                 ? artistService.getPopularArtistsOfGeneration(generation + "세대", 40, language).getContent()
-                : artistService.getArtists(PageRequest.of(0, 40), language).getContent();
-        List<ArtistResponse> found = pool.stream().filter(a -> group == null || group.equals(a.isGroup())).limit(limit).toList();
+                : artistService.getArtists(PageRequest.of(0, 40, Sort.by(Sort.Order.desc("lastfmListeners"))), language).getContent();
+        List<ArtistResponse> matched = pool.stream().filter(a -> group == null || group.equals(a.isGroup())).toList();
+        List<ArtistResponse> found = generation == null && group == null
+                ? shuffled(matched.stream().limit(SHUFFLE_POOL).toList(), limit)
+                : matched.stream().limit(limit).toList();
         List<Map<String, Object>> rows = found.stream().map(a -> row("artistId", a.artistId(), "name", a.name(),
                 "group", a.isGroup(), "generation", a.generationName(), "debutYear", a.debutYear(), "agency", a.agency())).toList();
         return ToolResult.of(Map.of("results", rows), found.stream().map(AgentCards::artist).toList());
@@ -208,6 +290,13 @@ class SearchCatalogTool implements ChatTool {
         List<RecommendationResponse> cards = found.stream().map(f -> AgentCards.food(f.foodId(), f.foodId(), f.name(),
                 f.categoryName(), f.imageUrl(), "")).toList();
         return ToolResult.of(Map.of("results", rows), cards);
+    }
+
+    // 인기 상위 후보를 섞어 앞에서 limit 개
+    private <T> List<T> shuffled(List<T> candidates, int limit) {
+        List<T> copy = new ArrayList<>(candidates);
+        Collections.shuffle(copy, random);
+        return copy.stream().limit(limit).toList();
     }
 
     // year 하나면 그해만, yearFrom·yearTo 가 있으면 범위 ("옛날 노래" → yearTo=2009 등)
