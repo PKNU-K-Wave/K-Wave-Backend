@@ -24,6 +24,7 @@ import com.init.kwave.video.dto.FamousLineResponse;
 import com.init.kwave.video.dto.FilmographyItemResponse;
 import com.init.kwave.video.dto.VideoListFilter;
 import com.init.kwave.video.dto.VideoResponse;
+import com.init.kwave.video.dto.VideoSummaryResponse;
 import com.init.kwave.video.entity.FamousLine;
 import com.init.kwave.video.entity.FamousLineTranslation;
 import com.init.kwave.video.repository.FamousLineRepository;
@@ -38,6 +39,8 @@ import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Random;
+import java.util.stream.IntStream;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -235,6 +238,98 @@ class AgentToolsTest {
         assertThat(AgentCards.clip("가나다라마", 3)).isEqualTo("가나다…");
     }
 
+    @Test
+    void 장르_추천은_장르가_요청에_맞는_작품을_인기작보다_앞에_둔다() {
+        // 기생충: 코미디·스릴러 (평가 20,501) / 7번방의 선물: 코미디만 (490) / 모럴센스: 코미디·로맨스 (310). DRAMA 는 세지 않음
+        VideoSummaryResponse parasite = summary(541, "Parasite", 20501, "COMEDY", "DRAMA", "THRILLER");
+        VideoSummaryResponse miracle = summary(600, "Miracle in Cell No.7", 490, "COMEDY", "DRAMA");
+        VideoSummaryResponse moral = summary(700, "Love and Leashes", 310, "COMEDY", "ROMANCE");
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(parasite, miracle, moral)));
+
+        ToolResult result = search.execute(args(Map.of("videoType", "movie", "genres", List.of("COMEDY"))), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::title)
+                .containsExactly("Miracle in Cell No.7", "Parasite", "Love and Leashes");
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoService).getVideos(any(), eq("en"), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(SearchCatalogTool.FIT_POOL);
+    }
+
+    @Test
+    void 장르를_여러_개_주면_모두_가진_작품만_빼는_장르는_필터로_넘긴다() {
+        VideoSummaryResponse parasite = summary(541, "Parasite", 20501, "COMEDY", "DRAMA", "THRILLER");
+        VideoSummaryResponse moral = summary(700, "Love and Leashes", 310, "COMEDY", "ROMANCE");
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(parasite, moral)));
+
+        ToolResult result = search.execute(args(Map.of("genres", List.of("comedy", "ROMANCE"),
+                "excludeGenres", List.of("HORROR", "CRIME"))), "en");
+
+        assertThat(result.cards()).extracting(RecommendationResponse::title).containsExactly("Love and Leashes");
+        ArgumentCaptor<VideoListFilter> filter = ArgumentCaptor.forClass(VideoListFilter.class);
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoService).getVideos(filter.capture(), eq("en"), page.capture());
+        assertThat(filter.getValue().genres()).containsExactly("COMEDY", "ROMANCE");
+        assertThat(filter.getValue().excludeGenres()).containsExactly("HORROR", "CRIME");
+        assertThat(page.getValue().getPageSize()).isEqualTo(SearchCatalogTool.MULTI_GENRE_POOL);
+        assertThatThrownBy(() -> search.execute(args(Map.of("genres", List.of("ROMCOM"))), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 장르_점수는_맞는_비율과_평가_수_로그를_곱한다() {
+        assertThat(SearchCatalogTool.fitScore(List.of("COMEDY"), List.of("COMEDY", "DRAMA"), 490))
+                .isGreaterThan(SearchCatalogTool.fitScore(List.of("COMEDY"), List.of("COMEDY", "DRAMA", "THRILLER"), 20501));
+        // DRAMA 를 요청하면 DRAMA 도 센다
+        assertThat(SearchCatalogTool.fitScore(List.of("DRAMA"), List.of("DRAMA"), 90)).isEqualTo(2.0);
+        assertThat(SearchCatalogTool.fitScore(List.of("COMEDY"), List.of(), null)).isZero();
+    }
+
+    @Test
+    void 조건_없는_영상_추천은_인기_상위_30편을_섞어_15편을_준다() {
+        List<VideoSummaryResponse> popular = IntStream.rangeClosed(1, 30)
+                .mapToObj(i -> summary(i, "Video " + i, 10000 - i, "DRAMA")).toList();
+        when(videoService.getVideos(any(), eq("en"), any(Pageable.class))).thenReturn(new PageImpl<>(popular));
+        search.random = new Random(7);
+
+        ToolResult result = search.execute(args(Map.of("videoType", "movie")), "en");
+
+        assertThat(result.cards()).hasSize(SearchCatalogTool.VIDEO_LIMIT);
+        List<String> top15 = popular.stream().limit(15).map(VideoSummaryResponse::title).toList();
+        assertThat(result.cards()).extracting(RecommendationResponse::title).isNotEqualTo(top15);
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(videoService).getVideos(any(), eq("en"), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(SearchCatalogTool.SHUFFLE_POOL);
+    }
+
+    @Test
+    void 조건_없는_아티스트_추천은_인기순_상위에서_섞는다() {
+        when(artistService.getArtists(any(Pageable.class), eq("en"))).thenReturn(new PageImpl<>(IntStream.rangeClosed(1, 30)
+                .mapToObj(i -> artist(i, "Artist " + i, true)).toList()));
+        search.random = new Random(7);
+
+        ToolResult result = search.execute(args(Map.of("type", "artist")), "en");
+
+        assertThat(result.cards()).hasSize(SearchCatalogTool.DEFAULT_LIMIT);
+        assertThat(result.cards()).extracting(RecommendationResponse::id)
+                .isNotEqualTo(IntStream.rangeClosed(1, 8).mapToObj(i -> "artist-" + i).toList());
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(artistService).getArtists(page.capture(), eq("en"));
+        assertThat(page.getValue().getSort().getOrderFor("lastfmListeners")).isNotNull();
+    }
+
+    @Test
+    void 조건_없는_곡_추천은_인기_상위_30곡을_섞는다() {
+        when(songService.getSongsInYears(SearchCatalogTool.SHUFFLE_POOL, null, null, false, null, null, "en"))
+                .thenReturn(new PageImpl<>(IntStream.rangeClosed(1, 30).mapToObj(i -> song(i, "Song " + i)).toList()));
+        search.random = new Random(7);
+
+        ToolResult result = search.execute(args(Map.of("type", "song")), "en");
+
+        assertThat(result.cards()).hasSize(SearchCatalogTool.DEFAULT_LIMIT);
+        assertThat(result.cards()).extracting(RecommendationResponse::id)
+                .isNotEqualTo(IntStream.rangeClosed(1, 8).mapToObj(i -> "song-" + i).toList());
+    }
+
     private JsonNode args(Map<String, Object> values) {
         return mapper.valueToTree(values);
     }
@@ -258,6 +353,11 @@ class AgentToolsTest {
         return new VideoResponse(contentId, "DRAMA", title, "plot", "en", null, LocalDate.of(2016, 2, 24), null, null,
                 "director", null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), lines, List.of(), 0,
                 List.of(), 0, List.of(), List.of());
+    }
+
+    private static VideoSummaryResponse summary(int contentId, String title, int votes, String... genreCodes) {
+        return new VideoSummaryResponse(contentId, "MOVIE", title, "plot", null, "en", LocalDate.of(2019, 5, 30), null, votes,
+                "director", null, null, null, List.of(genreCodes), List.of(genreCodes), List.of(), 0, 0);
     }
 
     private static SongResponse song(int songId, String title) {
