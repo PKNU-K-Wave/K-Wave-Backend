@@ -48,7 +48,7 @@ public class FoodService {
     private final TranslatedTitleLoader translatedTitleLoader;
     private final FoodSceneService foodSceneService;
 
-    /** 음식 목록 (분류·채식·재료 제외 조건, 이름은 요청 언어, 번역이 없으면 한국어) **/
+    /** 음식 목록 (분류·채식·재료 제외·맵기 조건, 이름은 요청 언어, 번역이 없으면 한국어) **/
     public Page<FoodResponse> getFoods(Pageable pageable, FoodListFilter filter, String language) {
         Specification<Food> spec = FoodSpecifications.all();
         if (filter.categoryCode() != null) {
@@ -62,6 +62,9 @@ public class FoodService {
         }
         for (String excluded : filter.excluded()) {
             spec = spec.and(FoodSpecifications.without(EXCLUDE_FIELDS.get(excluded)));
+        }
+        if (filter.minSpice() != null || filter.maxSpice() != null) {
+            spec = spec.and(FoodSpecifications.spiceBetween(filter.minSpice(), filter.maxSpice()));
         }
         Page<Food> foods = foodRepository.findAll(spec, pageable);
         Map<Integer, String> names = translatedTitleLoader.titles(
