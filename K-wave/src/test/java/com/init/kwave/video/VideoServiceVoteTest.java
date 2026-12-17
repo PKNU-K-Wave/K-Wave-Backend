@@ -23,6 +23,7 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoOttLinkRepository;
+import com.init.kwave.video.repository.VideoTrailerRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.service.GenreService;
 import com.init.kwave.video.service.RelatedVideoService;
@@ -82,6 +83,8 @@ class VideoServiceVoteTest {
     private FamousLineTranslationRepository famousLineTranslationRepository;
     @Mock
     private VideoOttLinkRepository videoOttLinkRepository;
+    @Mock
+    private VideoTrailerRepository videoTrailerRepository;
     @Mock
     private GenreRepository genreRepository;
     @Mock
