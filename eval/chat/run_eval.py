@@ -76,11 +76,17 @@ def resolve(card):
     if kind == 'food':
         d = detail(f'/api/v1/foods/{num}?lang=ko') or {}
         return 'food', [f"food:{d.get('nameKo') or d.get('name')}"], {'spice': d.get('spiceLevel'), 'vegetarian': d.get('isVegetarian'),
-                                                                     'category': d.get('categoryCode')}
+                                                                     'category': d.get('categoryCode'), **ingredients(d)}
     d = detail(f'/api/v1/recipes/{num}?lang=ko') or {}
     f = detail(f"/api/v1/foods/{d.get('foodId')}?lang=ko") or {} if d.get('foodId') else {}
     name = f.get('nameKo') or f.get('name')
-    return 'recipe', [f'recipe_food:{name}'], {'spice': f.get('spiceLevel'), 'vegetarian': f.get('isVegetarian'), 'category': f.get('categoryCode')}
+    return 'recipe', [f'recipe_food:{name}'], {'spice': f.get('spiceLevel'), 'vegetarian': f.get('isVegetarian'), 'category': f.get('categoryCode'),
+                                              **ingredients(f)}
+
+
+def ingredients(food):
+    # 돼지고기·소고기·해산물 포함 여부 (음식 상세의 containsPork 등). 모르면 None
+    return {'pork': food.get('containsPork'), 'beef': food.get('containsBeef'), 'seafood': food.get('containsSeafood')}
 
 
 def found(rx, text):
@@ -196,6 +202,10 @@ def grade(case, answer, cards):
             if 'vegetarian' in w and a.get('vegetarian') is not True: problems.append('채식 아님')
             if 'spice_max' in w and (a.get('spice') or 0) > w['spice_max']: problems.append(f"맵기 {a.get('spice')}")
             if 'food_category' in w and a.get('category') != w['food_category']: problems.append(f"분류 {a.get('category')}")
+            if 'food_category_any' in w and a.get('category') not in w['food_category_any']: problems.append(f"분류 {a.get('category')}")
+            # 빼야 할 재료: 들어 있거나 모르면 틀림
+            for item in w.get('no_ingredients', []):
+                if a.get(item) is not False: problems.append(f'{item} 포함 또는 모름')
         if problems:
             fails.append(f'조건 위반 {ks[0]}: {", ".join(map(str, problems))}')
     text = answer or ''

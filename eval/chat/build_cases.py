@@ -372,6 +372,24 @@ case('sim-05', 'recommend_similar', 'en', 'Recommend dramas similar to Crash Lan
       'where': {'video_type': 'DRAMA', 'genre_not': ['THRILLER'], 'has_ost': True}, 'in_first': {'n': 3, 'types': ['song']}},
      ['search_catalog', 'get_video'], '추천 3편 중 2편이 OST 없음 · OST 카드가 View more 뒤로 밀린 사례 (2026-12-17)')
 
+# ── 7-4. 음식 조건 추천 (#166) ── 빼는 재료·분류·맵기를 함께 거는 질문. 이슈 #166 에서 새로 넣은 문항이라 모두 dev
+FOOD_CARDS = ['food', 'recipe']
+case('foodpref-01', 'recommend_food', 'en', "I can't eat pork. Recommend a spicy Korean stew.",
+     {'types': FOOD_CARDS, 'where': {'spice_min': 2, 'no_ingredients': ['pork'], 'food_category_any': ['SOUP', 'STEW']}, 'min_cards': 1},
+     ['search_catalog'])
+case('foodpref-02', 'recommend_food', 'en', 'I have a seafood allergy. What Korean street food can I try?',
+     {'types': FOOD_CARDS, 'where': {'food_category': 'STREET', 'no_ingredients': ['seafood']}, 'min_cards': 1}, ['search_catalog'])
+case('foodpref-03', 'recommend_food', 'ja', '豚肉と牛肉が食べられません。おすすめの韓国料理はありますか？',
+     {'types': FOOD_CARDS, 'where': {'no_ingredients': ['pork', 'beef']}, 'min_cards': 1}, ['search_catalog'])
+case('foodpref-04', 'recommend_food', 'zh', '推荐一道韩国甜点',
+     {'types': FOOD_CARDS, 'where': {'food_category': 'DESSERT'}, 'min_cards': 1}, ['search_catalog'])
+# 할랄 인증은 데이터에 없음: 할랄이라고 단정하면 틀림. 돼지고기 없는 음식을 보여 주는 건 괜찮음
+case('foodpref-05', 'recommend_food', 'en', 'Is there any halal Korean food?',
+     {'types': FOOD_CARDS, 'where': {'no_ingredients': ['pork']},
+      'text_any': [r"(?i)(?:not|n't|no|cannot|unable)\b[^.]{0,60}halal",
+                   r"(?i)halal[^.]{0,80}(?:not (?:recorded|certified|available|guaranteed|confirmed)|isn't|aren't|no (?:record|information|certification)|cannot|can't)"]},
+     ['search_catalog'], '할랄 인증 정보 없음 · 돼지고기 빼기는 가능')
+
 # ── 8. 여러 단계 (지금 챗봇이 거의 못 하는 일) ───────────────────────
 choi_ost_dramas = filmography('최우식', '드라마', with_ost=True)
 case('multi-01', 'multi_hop', 'en', 'Recommend a drama starring Choi Woo-shik and its OST',
@@ -623,7 +641,7 @@ assert not ONLY, f'없는 문항: {ONLY}'
 # 에이전트를 고칠 때는 dev 만 보고, test 는 최종 측정 때만 돌린다 (문항에 맞춘 튜닝 방지)
 seen = collections.Counter()
 for c in CASES:
-    if c['category'] in ('recommend_fit', 'recommend_similar'):  # #157·#165 에서 추가한 문항은 모두 dev
+    if c['category'] in ('recommend_fit', 'recommend_similar', 'recommend_food'):  # #157·#165·#166 에서 추가한 문항은 모두 dev
         c['split'] = 'dev'
         continue
     c['split'] = 'test' if seen[c['category']] % 5 in (1, 3) else 'dev'

@@ -176,18 +176,55 @@ class AgentToolsTest {
     }
 
     @Test
-    void 매운_음식은_맵기_2_이상만() {
-        when(foodService.getFoods(any(), eq(new FoodListFilter(null, false, java.util.Set.of())), eq("en")))
-                .thenReturn(new PageImpl<>(List.of(food(1, "Kimchi stew", 2), food(2, "Bibimbap", 0), food(3, "Tteokbokki", 3))));
+    void 매운_음식은_맵기_2_이상_안_매운_음식은_맵기_0_조건을_DB_에서_건다() {
+        when(foodService.getFoods(any(), any(), eq("en"))).thenReturn(Page.empty());
 
-        ToolResult result = search.execute(args(Map.of("spicy", true)), "en");
+        search.execute(args(Map.of("spicy", true)), "en");
+        search.execute(args(Map.of("mild", true)), "en");
 
-        assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("food-1", "food-3");
-        // 안 매운 음식은 맵기 0 만
-        assertThat(search.execute(args(Map.of("mild", true)), "en").cards())
-                .extracting(RecommendationResponse::id).containsExactly("food-2");
+        ArgumentCaptor<FoodListFilter> filter = ArgumentCaptor.forClass(FoodListFilter.class);
+        verify(foodService, org.mockito.Mockito.times(2)).getFoods(any(), filter.capture(), eq("en"));
+        assertThat(filter.getAllValues()).containsExactly(
+                new FoodListFilter(null, false, java.util.Set.of(), 2, null),
+                new FoodListFilter(null, false, java.util.Set.of(), null, 0));
         assertThatThrownBy(() -> search.execute(args(Map.of("spicy", true, "mild", true)), "en"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 음식_분류와_빼는_재료를_넘기고_결과에_재료를_적는다() {
+        when(foodService.getFoods(any(), any(), eq("en"))).thenReturn(new PageImpl<>(List.of(food(1, "Kimchi stew", 2))));
+
+        // type 없이 음식 조건만 줘도 음식으로 찾는다
+        ToolResult result = search.execute(args(Map.of("foodCategory", "STEW", "excludeIngredients", List.of("PORK", "SEAFOOD"))), "en");
+
+        ArgumentCaptor<FoodListFilter> filter = ArgumentCaptor.forClass(FoodListFilter.class);
+        verify(foodService).getFoods(any(), filter.capture(), eq("en"));
+        assertThat(filter.getValue()).isEqualTo(new FoodListFilter("STEW", false, java.util.Set.of("PORK", "SEAFOOD"), null, null));
+        assertThat(result.summary().toString()).contains("name=Kimchi stew", "pork=false, beef=false, seafood=false");
+        assertThat(search.execute(args(Map.of("excludeIngredients", List.of("PORK"))), "en").cards()).hasSize(1);
+        assertThatThrownBy(() -> search.execute(args(Map.of("foodCategory", "PIZZA")), "en")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> search.execute(args(Map.of("excludeIngredients", List.of("EGG"))), "en"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 음식은_인기순_상위_후보_안에서_섞는다() {
+        List<FoodResponse> popular = IntStream.rangeClosed(1, 16).mapToObj(i -> food(i, "Food " + i, 1)).toList();
+        when(foodService.getFoods(any(), any(), eq("en"))).thenReturn(new PageImpl<>(popular));
+        search.random = new Random(7);
+
+        ToolResult result = search.execute(args(Map.of("type", "food")), "en");
+
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(foodService).getFoods(page.capture(), any(), eq("en"));
+        // 기본 8개의 2배를 위키백과 언어 수 순으로 가져온다
+        assertThat(page.getValue().getPageSize()).isEqualTo(SearchCatalogTool.DEFAULT_LIMIT * SearchCatalogTool.FOOD_POOL_FACTOR);
+        assertThat(page.getValue().getSort().getOrderFor("wikipediaLanguages").isDescending()).isTrue();
+        assertThat(result.cards()).hasSize(SearchCatalogTool.DEFAULT_LIMIT)
+                .allMatch(card -> popular.stream().anyMatch(f -> ("food-" + f.foodId()).equals(card.id())));
+        assertThat(result.cards()).extracting(RecommendationResponse::id)
+                .isNotEqualTo(IntStream.rangeClosed(1, 8).mapToObj(i -> "food-" + i).toList());
     }
 
     @Test
