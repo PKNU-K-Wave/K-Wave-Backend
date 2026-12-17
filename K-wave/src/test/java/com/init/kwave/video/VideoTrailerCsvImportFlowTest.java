@@ -75,6 +75,45 @@ class VideoTrailerCsvImportFlowTest {
         assertThat(trailerRepository.findById(rookie).orElseThrow().getName()).isNull();
     }
 
+    @Test
+    void 다시_적재하면_영상은_고치고_CSV_에_없는_줄은_지운다() throws IOException {
+        importer.importTrailerCsv(csv(HEADER
+                + "412485,영화,형,ls6_sLGtcwM,Trailer,en,a\n"
+                + "101399,TV,편의점 샛별이,WGKJ08gEnh4,Trailer,en,b\n"));
+        flushAndClear();
+
+        VideoTrailerImportResult second = importer.importTrailerCsv(csv(HEADER
+                + "412485,영화,형,vdaRGnrkWF0,Teaser,ko,c\n"));
+        flushAndClear();
+
+        assertThat(second).isEqualTo(new VideoTrailerImportResult(1, 0, 1, 1, 0, 0));
+        VideoTrailer trailer = trailerRepository.findById(brother).orElseThrow();
+        assertThat(trailer.getYoutubeKey()).isEqualTo("vdaRGnrkWF0");
+        assertThat(trailer.getKind()).isEqualTo("Teaser");
+        assertThat(trailerRepository.findById(rookie)).isEmpty();
+    }
+
+    @Test
+    void 같은_내용을_다시_적재하면_아무것도_바뀌지_않는다() throws IOException {
+        String body = HEADER + "412485,영화,형,ls6_sLGtcwM,Trailer,en,a\n";
+        importer.importTrailerCsv(csv(body));
+        flushAndClear();
+
+        assertThat(importer.importTrailerCsv(csv(body))).isEqualTo(new VideoTrailerImportResult(1, 0, 0, 0, 0, 0));
+    }
+
+    @Test
+    void 유효한_줄이_없으면_아무것도_지우지_않고_멈춘다() throws IOException {
+        importer.importTrailerCsv(csv(HEADER + "412485,영화,형,ls6_sLGtcwM,Trailer,en,a\n"));
+        flushAndClear();
+
+        assertThatThrownBy(() -> importer.importTrailerCsv(csv(HEADER + "412485,영화,형,short,Trailer,en,a\n")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("아무것도 지우지 않음");
+        assertThatThrownBy(() -> importer.importTrailerCsv(csv(HEADER)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(trailerRepository.findAll()).hasSize(1);
+    }
 
     private Integer video(Subcategory subcategory, Long tmdbId, String title) {
         Content content = em.persist(Content.builder().subcategory(subcategory).tmdbId(tmdbId).build());
