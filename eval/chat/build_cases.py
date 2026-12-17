@@ -370,7 +370,17 @@ case('sim-04', 'recommend_similar', 'en', "I like 'Spring Day' by BTS. Recommend
 case('sim-05', 'recommend_similar', 'en', 'Recommend dramas similar to Crash Landing on You. Exclude thrillers and tell me their OSTs too.',
      {'need_types': ['video', 'song'], 'types': ['video', 'song'], 'forbid': [V('사랑의 불시착')],
       'where': {'video_type': 'DRAMA', 'genre_not': ['THRILLER'], 'has_ost': True}, 'in_first': {'n': 3, 'types': ['song']}},
-     ['search_catalog', 'get_video'], '추천 3편 중 2편이 OST 없음 · OST 카드가 View more 뒤로 밀린 사례 (2026-12-17)')
+     ['search_catalog', 'find_similar_videos', 'get_video'], '추천 3편 중 2편이 OST 없음 · OST 카드가 View more 뒤로 밀린 사례 (2026-12-17)')
+# 비슷한 작품 (#167): 기준 작품은 빼고 같은 유형으로. 내용이 비슷한지는 도구 기록(find_similar_videos)과 실제 답으로 확인
+case('simv-01', 'recommend_similar', 'en', 'Recommend dramas like Crash Landing on You.',
+     {'types': ['video'], 'where': {'video_type': 'DRAMA'}, 'forbid': [V('사랑의 불시착')], 'min_cards': 1},
+     ['search_catalog', 'find_similar_videos'])
+case('simv-02', 'recommend_similar', 'ja', '『パラサイト 半地下の家族』みたいな映画を教えて',
+     {'types': ['video'], 'where': {'video_type': 'MOVIE'}, 'forbid': [V('기생충')], 'min_cards': 1},
+     ['search_catalog', 'find_similar_videos'])
+case('simv-03', 'recommend_similar', 'zh', '推荐几部和《鬼怪》类似的韩剧',
+     {'types': ['video'], 'where': {'video_type': 'DRAMA'}, 'forbid': [V('도깨비')], 'min_cards': 1},
+     ['search_catalog', 'find_similar_videos'])
 
 # ── 7-4. 음식 조건 추천 (#166) ── 빼는 재료·분류·맵기를 함께 거는 질문. 이슈 #166 에서 새로 넣은 문항이라 모두 dev
 FOOD_CARDS = ['food', 'recipe']
