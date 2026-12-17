@@ -161,6 +161,13 @@ def grade(case, answer, cards):
         bad = [ks[0] for t, ks, _ in resolved if t not in e['types']]
         if bad:
             fails.append(f'다른 종류 카드: {bad[:4]}')
+    # 이 종류 카드가 하나 이상 있어야 함 (예: 곡과 그 곡의 드라마)
+    for t in e.get('need_types', []):
+        if not any(rt == t for rt, _, _ in resolved):
+            fails.append(f'{t} 카드 없음')
+    # 화면은 카드를 앞 n장만 먼저 보여 주므로 이 종류 카드가 앞 n장 안에 있어야 함
+    if e.get('in_first') and not set(e['in_first']['types']) & {t for t, _, _ in resolved[:e['in_first']['n']]}:
+        fails.append(f"앞 {e['in_first']['n']}장에 {e['in_first']['types']} 카드 없음")
     if len(cards) < e.get('min_cards', 0):
         fails.append(f"카드 {len(cards)}개 (최소 {e['min_cards']})")
     w = e.get('where', {})
@@ -179,6 +186,7 @@ def grade(case, answer, cards):
         if t == 'song':
             if 'song_genre' in w and a.get('song_genre') != w['song_genre']: problems.append(f"장르 {a.get('song_genre')}")
             if 'song_mood' in w and a.get('song_mood') != w['song_mood']: problems.append(f"분위기 {a.get('song_mood')}")
+            if 'song_mood_any' in w and a.get('song_mood') not in w['song_mood_any']: problems.append(f"분위기 {a.get('song_mood')}")
         if t == 'artist':
             if 'generation' in w and a.get('generation') != w['generation']: problems.append(a.get('generation'))
             if 'is_group' in w and a.get('is_group') != w['is_group']: problems.append('그룹/솔로 불일치')

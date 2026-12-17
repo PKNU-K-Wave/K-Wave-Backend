@@ -10,6 +10,7 @@ import com.init.kwave.song.entity.Song;
 import com.init.kwave.song.repository.ArtistOstRow;
 import com.init.kwave.song.repository.OstVideoRow;
 import com.init.kwave.song.repository.SongOstRepository;
+import com.init.kwave.song.repository.SongOstVideoRow;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.song.repository.SongSpecifications;
 import jakarta.persistence.EntityNotFoundException;
@@ -23,9 +24,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -123,6 +127,33 @@ public class SongService {
 
         Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(List.of(song)), language);
         return SongResponse.from(song, titles, language);
+    }
+
+    /** 곡 여러 개를 준 순서대로 (없는 곡은 빠짐). 제목·가수 이름은 요청 언어, 번역이 없으면 한국어 **/
+    public List<SongResponse> getSongsInOrder(List<Integer> songIds, String language) {
+        if (songIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Song> byId = new HashMap<>();
+        songRepository.findBySongIdIn(songIds).forEach(song -> byId.put(song.getSongId(), song));
+        List<Song> songs = songIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+        Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(songs), language);
+        return songs.stream().map(song -> SongResponse.from(song, titles, language)).toList();
+    }
+
+    /** 곡 contentId 별로 그 곡이 OST 로 나온 영상들 (최근 작품 먼저, 제목은 요청 언어). OST 가 아닌 곡은 빠짐 **/
+    public Map<Integer, List<OstVideoResponse>> getOstVideosOfSongs(Collection<Integer> songContentIds, String language) {
+        if (songContentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<SongOstVideoRow> rows = songOstRepository.findOstVideosOfSongs(songContentIds.stream().distinct().toList());
+        Map<Integer, String> titles = translatedTitleLoader.titles(rows.stream().map(SongOstVideoRow::contentId).toList(), language);
+        Map<Integer, List<OstVideoResponse>> videos = new LinkedHashMap<>();
+        for (SongOstVideoRow row : rows) {
+            videos.computeIfAbsent(row.songContentId(), key -> new ArrayList<>()).add(
+                    OstVideoResponse.of(row.contentId(), row.type(), row.title(), row.releaseDate(), row.posterUrl(), titles));
+        }
+        return videos;
     }
 
     /** 곡의 OST 연결: 이 곡이 나온 영상 + 같은 가수의 다른 OST 곡과 영상 (OST 가 아닌 곡도 가수 OST 는 돌려준다) **/

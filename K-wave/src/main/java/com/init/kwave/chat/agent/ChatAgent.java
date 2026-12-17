@@ -305,7 +305,8 @@ public class ChatAgent {
     }
 
     /**
-     * 카드는 모델 문장이 아니라 도구가 실제로 돌려준 항목에서 고른다. 답에 제목이 나온 카드만, 도구가 준 순서대로.
+     * 카드는 모델 문장이 아니라 도구가 실제로 돌려준 항목에서 고른다. 답에 제목이 나온 카드만, 답에 처음 나온 순서대로
+     * (도구가 찾은 순서로 두면 먼저 찾은 작품 카드가 앞을 차지해 뒤에 찾은 OST 카드가 화면의 앞 3장에서 밀린다, #165).
      * 제목이 하나도 안 나왔으면 카드 없음 (거절 답에 엉뚱한 카드가 붙지 않게). 레시피처럼 제목을 번역해 쓰는 경우는 pinned 가 맡는다
      */
     static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found) {
@@ -380,11 +381,22 @@ public class ChatAgent {
         String text = normalize(answer);
         String words = " " + Normalizer.normalize(Objects.toString(answer, ""), Normalizer.Form.NFKC)
                 .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ") + " ";
-        List<RecommendationResponse> mentioned = found.stream()
-                .filter(card -> mentioned(card.title(), text, words) || mentioned(baseTitle(card.title()), text, words))
+        record Mention(RecommendationResponse card, int position, int order) {
+        }
+        List<Mention> mentions = new ArrayList<>();
+        int order = 0;
+        for (RecommendationResponse card : found) {
+            int position = Math.min(position(card.title(), text, words), position(baseTitle(card.title()), text, words));
+            if (position != NOT_MENTIONED) {
+                mentions.add(new Mention(card, position, order));
+            }
+            order++;
+        }
+        return mentions.stream()
+                .sorted(java.util.Comparator.comparingInt(Mention::position).thenComparingInt(Mention::order))
                 .limit(MAX_CARDS)
+                .map(Mention::card)
                 .toList();
-        return mentioned;
     }
 
     // "Tteokbokki (Spicy Rice Cakes)" → "Tteokbokki"
@@ -392,21 +404,39 @@ public class ChatAgent {
         return title == null ? null : title.replaceAll("\\s*[(\\[（].*?[)\\]）]\\s*", " ").strip();
     }
 
-    // "IU"·"Up" 처럼 4글자 미만 영문 제목은 다른 단어 안에 들어 있어도 걸리므로 단어 단위로만 본다
-    private static boolean mentioned(String title, String normalizedAnswer, String answerWords) {
+    private static final int NOT_MENTIONED = Integer.MAX_VALUE;
+
+    /**
+     * 답에서 제목이 처음 나온 위치. 없으면 NOT_MENTIONED.
+     * 위치는 그 앞에 있는 글자·숫자 수로 센다 (붙여 쓴 비교와 단어 비교의 위치를 같은 기준으로 견주려고).
+     * "IU"·"Up" 처럼 4글자 미만 영문 제목은 다른 단어 안에 들어 있어도 걸리므로 단어 단위로만 본다
+     */
+    private static int position(String title, String normalizedAnswer, String answerWords) {
         if (title == null) {
-            return false;
+            return NOT_MENTIONED;
         }
         String key = normalize(title);
         if (key.length() < 2) {
-            return false;
+            return NOT_MENTIONED;
         }
         if (key.length() < 4 && key.matches("[a-z0-9]+")) {
             String titleWords = Normalizer.normalize(title, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
                     .replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
-            return answerWords.contains(" " + titleWords + " ");
+            int at = answerWords.indexOf(" " + titleWords + " ");
+            return at < 0 ? NOT_MENTIONED : lettersBefore(answerWords, at);
         }
-        return normalizedAnswer.contains(key);
+        int at = normalizedAnswer.indexOf(key);
+        return at < 0 ? NOT_MENTIONED : lettersBefore(normalizedAnswer, at);
+    }
+
+    private static int lettersBefore(String text, int end) {
+        int count = 0;
+        for (int i = 0; i < end; i++) {
+            if (Character.isLetterOrDigit(text.charAt(i))) {
+                count++;
+            }
+        }
+        return count;
     }
 
     static String normalize(String value) {
