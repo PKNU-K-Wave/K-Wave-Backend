@@ -14,9 +14,11 @@ import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.song.entity.Song;
 import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.OttLinkResponse;
+import com.init.kwave.video.dto.TrailerResponse;
 import com.init.kwave.video.dto.VideoResponse;
 import com.init.kwave.video.entity.Video;
 import com.init.kwave.video.entity.VideoOttLink;
+import com.init.kwave.video.entity.VideoTrailer;
 import com.init.kwave.video.repository.ActorRepository;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
@@ -199,6 +201,28 @@ class VideoServiceOstTest {
         VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
 
         assertThat(response.ottLinks()).isEmpty();
+    }
+
+    @Test
+    void 상세에_유튜브_예고편을_담는다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        when(videoTrailerRepository.findById(VIDEO_ID)).thenReturn(java.util.Optional.of(
+                new VideoTrailer(VIDEO_ID, "ls6_sLGtcwM", "Trailer", "en", "Official Trailer")));
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.trailer()).isEqualTo(new TrailerResponse("ls6_sLGtcwM", "Trailer", "en", "Official Trailer"));
+    }
+
+    @Test
+    void 예고편이_없으면_null_을_담는다() {
+        when(videoOstRepository.findOstsByVideoContentId(eq(VIDEO_ID), any(Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        VideoResponse response = videoService.getVideo(VIDEO_ID, "ko");
+
+        assertThat(response.trailer()).isNull();
     }
 
     @Test
