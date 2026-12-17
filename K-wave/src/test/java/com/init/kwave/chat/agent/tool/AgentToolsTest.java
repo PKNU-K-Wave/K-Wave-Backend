@@ -16,6 +16,7 @@ import com.init.kwave.foodscene.service.FoodSceneService;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.search.dto.SearchResultResponse;
 import com.init.kwave.search.service.SearchService;
+import com.init.kwave.song.dto.OstVideoResponse;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.service.SongService;
 import com.init.kwave.timeline.service.TimelineService;
@@ -73,11 +74,12 @@ class AgentToolsTest {
                 new FindActorTool(mock(ActorService.class)), new ActorWorksTool(mock(ActorService.class)),
                 new GetArtistTool(artistService), new GetSongTool(songService, videoService, mock(ContentRelationRepository.class)),
                 new FoodScenesTool(mock(FoodSceneService.class)), new RecipesTool(foodService, mock(RecipeService.class)),
-                new YearTool(mock(TimelineService.class)), new TrendTool(mock(TrendService.class))));
+                new YearTool(mock(TimelineService.class)), new TrendTool(mock(TrendService.class)),
+                new FindSimilarSongsTool(songService, mock(SongSimilarityIndex.class))));
 
         assertThat(registry.declarations()).extracting(d -> d.get("name")).containsExactly(
                 "search_catalog", "get_video", "find_actor", "get_actor_works", "get_artist", "get_song",
-                "get_food_scenes", "get_recipes", "get_year", "get_trend");
+                "get_food_scenes", "get_recipes", "get_year", "get_trend", "find_similar_songs");
     }
 
     @Test
@@ -214,6 +216,22 @@ class AgentToolsTest {
 
         assertThat(result.summary().toString()).contains("ostOf=[{videoId=1716, title=Our Beloved Summer");
         assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-13565", "video-1716");
+    }
+
+    @Test
+    void 곡_추천_결과에_어느_작품의_OST_인지_붙인다() {
+        SongResponse drawer = song(13565, "Drawer");
+        SongResponse other = song(7, "Spring Day");
+        when(songService.getSongsInYears(8, null, "sad", true, null, null, "en")).thenReturn(new PageImpl<>(List.of(drawer, other)));
+        when(songService.getOstVideosOfSongs(List.of(drawer.contentId(), other.contentId()), "en")).thenReturn(Map.of(
+                drawer.contentId(), List.of(new OstVideoResponse(1716, "DRAMA", "Our Beloved Summer", 2021, null, null))));
+
+        ToolResult result = search.execute(args(Map.of("type", "song", "mood", "sad", "hasOst", true)), "en");
+
+        assertThat(result.summary().toString())
+                .contains("title=Drawer, artist=10CM, artistId=81, year=2021, genre=Ballad, mood=sad, ostOf=[{videoId=1716, title=Our Beloved Summer}]")
+                // OST 가 아닌 곡은 ostOf 칸이 없다
+                .contains("title=Spring Day, artist=10CM, artistId=81, year=2021, genre=Ballad, mood=sad}");
     }
 
     @Test
