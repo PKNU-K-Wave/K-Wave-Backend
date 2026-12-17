@@ -11,6 +11,7 @@ import com.init.kwave.food.service.FoodService;
 import com.init.kwave.recommendation.dto.RecommendationResponse;
 import com.init.kwave.search.dto.SearchResultResponse;
 import com.init.kwave.search.service.SearchService;
+import com.init.kwave.song.dto.OstVideoResponse;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.service.SongService;
 import com.init.kwave.video.dto.VideoListFilter;
@@ -88,6 +89,8 @@ class SearchCatalogTool implements ChatTool {
                 + "turn the user's wish into genres and excludeGenres (feel-good or light: COMEDY or FAMILY excluding THRILLER, HORROR, CRIME; "
                 + "scary: HORROR, or MYSTERY for dramas; exciting: ACTION or THRILLER). "
                 + "Video results are ordered by how well their genres fit, then popularity: recommend the ones that fit the request best, not just the first ones. "
+                + "If the user also wants the OSTs of recommended videos, set hasOst so every result has an OST. "
+                + "For songs similar to a given song, use find_similar_songs. "
                 + "for an era use yearFrom/yearTo (the 2000s: 2000-2009, older ones: yearTo=2012, recent ones: yearFrom=2020). "
                 + "For actors use find_actor; for what came out in a year use get_year; "
                 + "for trendy words, snacks or products in Korea use get_trend.";
@@ -106,7 +109,7 @@ class SearchCatalogTool implements ChatTool {
         p.put("year", integer("Release year (one year)"));
         p.put("yearFrom", integer("Released in or after this year, e.g. 2020 for recent ones"));
         p.put("yearTo", integer("Released in or before this year, e.g. 2009 for older ones (2000s and earlier)"));
-        p.put("hasOst", bool("Only videos with an OST, or only OST songs"));
+        p.put("hasOst", bool("Only videos with an OST (set it when the user also asks for OSTs), or only OST songs"));
         p.put("songGenre", enumOf("Song genre", SONG_GENRES));
         p.put("mood", enumOf("Song mood", MOODS));
         p.put("generation", integer("K-pop generation 1-5"));
@@ -247,9 +250,13 @@ class SearchCatalogTool implements ChatTool {
         if (noCondition) {
             found = shuffled(found, limit);
         }
+        // OST 면 어느 작품의 OST 인지 (한 번에 조회). 없으면 모델이 "다른 드라마" 같은 조건을 확인할 수 없다 (#165)
+        Map<Integer, List<OstVideoResponse>> osts = songService.getOstVideosOfSongs(found.stream().map(SongResponse::contentId).toList(), language);
         List<Map<String, Object>> rows = found.stream().map(s -> row("songId", s.songId(), "title", s.title(),
                 "artist", s.artistName(), "artistId", s.artistId(), "year", AgentCards.year(s.releaseDate()),
-                "genre", s.genreMain(), "mood", s.moodMain())).toList();
+                "genre", s.genreMain(), "mood", s.moodMain(),
+                "ostOf", AgentCards.first(osts.get(s.contentId()), 2).stream()
+                        .map(v -> row("videoId", v.contentId(), "title", v.title())).toList())).toList();
         return ToolResult.of(Map.of("results", rows), found.stream().map(AgentCards::song).toList());
     }
 
