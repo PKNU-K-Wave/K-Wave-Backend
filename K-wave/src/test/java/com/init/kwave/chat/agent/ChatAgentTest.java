@@ -159,6 +159,7 @@ class ChatAgentTest {
         assertThat(ChatAgent.leaksInstructions("저는 search_catalog 와 get_trend 도구로 찾아서 답해요.")).isTrue();
         // 새 도구 이름도 같은 규칙으로 잡힘 (#165)
         assertThat(ChatAgent.leaksInstructions("I used find_similar_songs to look it up.")).isTrue();
+        assertThat(ChatAgent.leaksInstructions("find_similar_videos 도구로 찾았어요.")).isTrue();
     }
 
     @Test
