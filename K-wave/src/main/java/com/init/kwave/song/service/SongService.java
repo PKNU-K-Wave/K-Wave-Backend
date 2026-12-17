@@ -2,8 +2,14 @@ package com.init.kwave.song.service;
 
 import com.init.kwave.common.response.YearCountRow;
 import com.init.kwave.content.service.TranslatedTitleLoader;
+import com.init.kwave.song.dto.ArtistOstResponse;
+import com.init.kwave.song.dto.OstVideoResponse;
+import com.init.kwave.song.dto.SongOstConnectionsResponse;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.song.repository.ArtistOstRow;
+import com.init.kwave.song.repository.OstVideoRow;
+import com.init.kwave.song.repository.SongOstRepository;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.song.repository.SongSpecifications;
 import jakarta.persistence.EntityNotFoundException;
@@ -16,6 +22,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +34,10 @@ public class SongService {
 
     private final SongRepository songRepository;
     private final TranslatedTitleLoader translatedTitleLoader;
+    private final SongOstRepository songOstRepository;
+
+    // 같은 가수의 다른 OST 를 최대 몇 개까지 돌려줄지 (가장 많은 가수가 21편이라 사실상 전부)
+    static final int ARTIST_OST_LIMIT = 30;
 
     /** 곡 목록을 페이지 단위로 조회한다 (genreMain 이 있으면 그 대표 장르만, 제목·아티스트 이름은 요청 언어, 번역이 없으면 한국어) **/
     public Page<SongResponse> getSongs(Pageable pageable, String genreMain, String moodMain, String language) {
@@ -112,5 +123,28 @@ public class SongService {
 
         Map<Integer, String> titles = translatedTitleLoader.titles(SongResponse.titleContentIds(List.of(song)), language);
         return SongResponse.from(song, titles, language);
+    }
+
+    /** 곡의 OST 연결: 이 곡이 나온 영상 + 같은 가수의 다른 OST 곡과 영상 (OST 가 아닌 곡도 가수 OST 는 돌려준다) **/
+    public SongOstConnectionsResponse getOstConnections(Integer songId, String language) {
+        Song song = songRepository.findById(songId)
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 노래입니다."));
+        List<OstVideoRow> videos = songOstRepository.findOstVideos(song.getContent().getContentId());
+        List<ArtistOstRow> artistOsts = song.getArtist() == null ? List.of()
+                : songOstRepository.findArtistOsts(song.getArtist().getArtistId(), songId, PageRequest.of(0, ARTIST_OST_LIMIT));
+        Map<Integer, String> titles = translatedTitleLoader.titles(ostTitleContentIds(videos, artistOsts), language);
+        return new SongOstConnectionsResponse(
+                videos.stream().map(v -> OstVideoResponse.of(v.contentId(), v.type(), v.title(), v.releaseDate(), v.posterUrl(), titles)).toList(),
+                artistOsts.stream().map(row -> ArtistOstResponse.from(row, titles)).toList());
+    }
+
+    // 번역 제목을 찾을 contentId: 영상들과 가수의 OST 곡·영상
+    private static List<Integer> ostTitleContentIds(List<OstVideoRow> videos, List<ArtistOstRow> artistOsts) {
+        List<Integer> ids = new ArrayList<>(videos.stream().map(OstVideoRow::contentId).toList());
+        artistOsts.forEach(row -> {
+            ids.add(row.songContentId());
+            ids.add(row.videoContentId());
+        });
+        return ids;
     }
 }

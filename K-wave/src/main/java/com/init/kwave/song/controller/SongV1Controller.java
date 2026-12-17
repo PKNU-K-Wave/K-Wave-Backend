@@ -2,6 +2,7 @@ package com.init.kwave.song.controller;
 
 import com.init.kwave.common.response.ApiResponse;
 import com.init.kwave.common.util.SupportedLanguage;
+import com.init.kwave.song.dto.SongOstConnectionsResponse;
 import com.init.kwave.song.dto.SongResponse;
 import com.init.kwave.song.service.SongService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -81,6 +82,15 @@ public class SongV1Controller {
             @RequestParam(required = false) String lang
     ) {
         return ResponseEntity.ok(ApiResponse.ok(songService.getSong(songId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
+    }
+
+    // 곡의 OST 연결: 이 곡이 나온 작품 + 같은 가수의 다른 OST (최대 30개)
+    @GetMapping("/{songId}/ost-connections")
+    public ResponseEntity<ApiResponse<SongOstConnectionsResponse>> getOstConnections(
+            @PathVariable Integer songId,
+            @RequestParam(required = false) String lang
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(songService.getOstConnections(songId, SupportedLanguage.normalize(lang, DEFAULT_LANGUAGE))));
     }
 
     // page 가 음수이거나 page × size 가 상한을 넘으면 400 으로 거절한다

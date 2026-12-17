@@ -3,6 +3,7 @@ package com.init.kwave.song;
 import com.init.kwave.content.service.TranslatedTitleLoader;
 import com.init.kwave.song.controller.SongV1Controller;
 import com.init.kwave.song.entity.Song;
+import com.init.kwave.song.repository.SongOstRepository;
 import com.init.kwave.song.repository.SongRepository;
 import com.init.kwave.song.service.SongService;
 import org.junit.jupiter.api.Test;
@@ -98,7 +99,7 @@ class SongListQueryTest {
         SongRepository repository = repository();
         Pageable pageable = PageRequest.of(3, 12, Sort.by(Sort.Order.asc("lastfmListeners"), Sort.Order.asc("songId")));
 
-        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, "Ballad", null, "en");
+        new SongService(repository, mock(TranslatedTitleLoader.class), mock(SongOstRepository.class)).getSongs(pageable, "Ballad", null, "en");
 
         Pageable passed = capturePageable(repository);
         assertThat(passed.getSort().isUnsorted()).isTrue();
@@ -111,7 +112,7 @@ class SongListQueryTest {
         SongRepository repository = repository();
         Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("releaseDate"), Sort.Order.asc("songId")));
 
-        new SongService(repository, mock(TranslatedTitleLoader.class)).getSongs(pageable, null, null, "en");
+        new SongService(repository, mock(TranslatedTitleLoader.class), mock(SongOstRepository.class)).getSongs(pageable, null, null, "en");
 
         assertThat(capturePageable(repository).getSort()).isEqualTo(pageable.getSort());
     }
@@ -120,7 +121,7 @@ class SongListQueryTest {
     void 연도별_인기곡은_첫_페이지_limit_곡만_가져오고_정렬은_Specification_이_붙인다() {
         SongRepository repository = repository();
 
-        new SongService(repository, mock(TranslatedTitleLoader.class)).getPopularSongsOfYear(2016, 10, "en");
+        new SongService(repository, mock(TranslatedTitleLoader.class), mock(SongOstRepository.class)).getPopularSongsOfYear(2016, 10, "en");
 
         Pageable passed = capturePageable(repository);
         assertThat(passed.getPageNumber()).isZero();
