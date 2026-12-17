@@ -40,6 +40,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -112,6 +113,17 @@ public class VideoService {
                 cb.equal(root.get("directorTmdbId"), director), cb.notEqual(root.get("contentId"), contentId));
         Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.desc("voteCount"), Sort.Order.asc("contentId")));
         return toSummaryPage(videoRepository.findAll(sameDirector, pageable), language).getContent();
+    }
+
+    // 영상 여러 편을 준 순서대로 목록 응답으로 (없는 영상은 빠짐). 챗봇 비슷한 작품 찾기에서 씀 (#167)
+    public List<VideoSummaryResponse> getVideosInOrder(List<Integer> contentIds, String language) {
+        if (contentIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Video> byId = new HashMap<>();
+        videoRepository.findByContentIdIn(contentIds).forEach(video -> byId.put(video.getContentId(), video));
+        List<Video> videos = contentIds.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
+        return toSummaryPage(new PageImpl<>(videos), language).getContent();
     }
 
     // 영상 페이지를 목록 응답으로 (번역·장르·연관 수·감독 이름을 배치로 읽어 N+1 제거)

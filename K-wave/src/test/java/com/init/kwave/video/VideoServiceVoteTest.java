@@ -169,6 +169,24 @@ class VideoServiceVoteTest {
     }
 
     @Test
+    void 여러_편을_준_순서대로_목록_응답으로_주고_없는_영상은_뺀다() {
+        Video other = mock(Video.class);
+        Content content = mock(Content.class);
+        Subcategory movie = mock(Subcategory.class);
+        when(other.getContentId()).thenReturn(8);
+        when(other.getContent()).thenReturn(content);
+        when(content.getSubcategory()).thenReturn(movie);
+        when(movie.getCode()).thenReturn("MOVIE");
+        when(videoRepository.findByContentIdIn(List.of(8, 99, VIDEO_ID))).thenReturn(List.of(video, other));
+
+        List<VideoSummaryResponse> result = videoService.getVideosInOrder(List.of(8, 99, VIDEO_ID), "en");
+
+        assertThat(result).extracting(VideoSummaryResponse::contentId).containsExactly(8, VIDEO_ID);
+        assertThat(result).extracting(VideoSummaryResponse::type).containsExactly("MOVIE", "DRAMA");
+        assertThat(videoService.getVideosInOrder(List.of(), "en")).isEmpty();
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void 같은_감독의_다른_작품은_투표_수_순으로_limit_편까지() {
         when(videoRepository.findById(VIDEO_ID)).thenReturn(Optional.of(video));

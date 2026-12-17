@@ -11,6 +11,7 @@ import com.init.kwave.video.dto.TranslationImportResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.dto.VideoOttImportResult;
+import com.init.kwave.video.dto.VideoSimilarImportResult;
 import com.init.kwave.video.dto.VideoTrailerImportResult;
 import com.init.kwave.video.service.ActorTranslationCsvImportService;
 import com.init.kwave.video.service.CrewNameTranslationCsvImportService;
@@ -21,6 +22,7 @@ import com.init.kwave.video.service.VideoBackgroundTranslationCsvImportService;
 import com.init.kwave.video.service.VideoCastOrderFillService;
 import com.init.kwave.video.service.VideoCsvImportService;
 import com.init.kwave.video.service.VideoOttCsvImportService;
+import com.init.kwave.video.service.VideoSimilarCsvImportService;
 import com.init.kwave.video.service.VideoTrailerCsvImportService;
 import com.init.kwave.video.service.VideoTranslationCsvImportService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +50,7 @@ public class VideoCsvImportController {
     private final CrewNameTranslationCsvImportService crewNameTranslationCsvImportService;
     private final VideoOttCsvImportService videoOttCsvImportService;
     private final VideoTrailerCsvImportService videoTrailerCsvImportService;
+    private final VideoSimilarCsvImportService videoSimilarCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -144,6 +147,15 @@ public class VideoCsvImportController {
     ) {
         VideoTrailerImportResult result = videoTrailerCsvImportService.importTrailerCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "예고편 CSV 적재 완료"));
+    }
+
+    // 작품별 내용이 비슷한 작품(k_video_similar.csv)으로 다시 채운다 (기존 줄 모두 지우고 적재, #167)
+    @PostMapping("/similar")
+    public ResponseEntity<ApiResponse<VideoSimilarImportResult>> importSimilarCsv(
+            @RequestParam String path
+    ) {
+        VideoSimilarImportResult result = videoSimilarCsvImportService.importSimilarCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "비슷한 작품 CSV 적재 완료"));
     }
 
     // CSV 전체 적재 (video 2000행 + actor + video_actor)

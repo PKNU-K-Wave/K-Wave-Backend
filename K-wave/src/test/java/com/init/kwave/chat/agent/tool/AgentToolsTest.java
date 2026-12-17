@@ -30,6 +30,7 @@ import com.init.kwave.video.entity.FamousLine;
 import com.init.kwave.video.entity.FamousLineTranslation;
 import com.init.kwave.video.repository.FamousLineRepository;
 import com.init.kwave.video.repository.FamousLineTranslationRepository;
+import com.init.kwave.video.repository.VideoSimilarRepository;
 import com.init.kwave.video.service.ActorService;
 import com.init.kwave.video.service.VideoService;
 import org.junit.jupiter.api.Test;
@@ -75,11 +76,12 @@ class AgentToolsTest {
                 new GetArtistTool(artistService), new GetSongTool(songService, videoService, mock(ContentRelationRepository.class)),
                 new FoodScenesTool(mock(FoodSceneService.class)), new RecipesTool(foodService, mock(RecipeService.class)),
                 new YearTool(mock(TimelineService.class)), new TrendTool(mock(TrendService.class)),
-                new FindSimilarSongsTool(songService, mock(SongSimilarityIndex.class))));
+                new FindSimilarSongsTool(songService, mock(SongSimilarityIndex.class)),
+                new FindSimilarVideosTool(videoService, mock(VideoSimilarRepository.class))));
 
         assertThat(registry.declarations()).extracting(d -> d.get("name")).containsExactly(
                 "search_catalog", "get_video", "find_actor", "get_actor_works", "get_artist", "get_song",
-                "get_food_scenes", "get_recipes", "get_year", "get_trend", "find_similar_songs");
+                "get_food_scenes", "get_recipes", "get_year", "get_trend", "find_similar_songs", "find_similar_videos");
     }
 
     @Test
