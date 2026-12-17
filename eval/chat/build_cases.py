@@ -352,6 +352,26 @@ case('fit-05', 'recommend_fit', 'ja', '笑えるコメディ映画を教えて',
 case('fit-06', 'recommend_fit', 'en', 'Recommend a romantic comedy movie',
      {'types': ['video'], 'where': {'video_type': 'MOVIE', 'genre_all': ['COMEDY', 'ROMANCE']}, 'min_cards': 1}, ['search_catalog'])
 
+# ── 7-3. 비슷한 곡 · 추천 + OST (#165) ── 이슈 #165 에서 새로 넣은 문항이라 모두 dev
+# 서랍과 비슷한 다른 드라마 OST: 같은 드라마(그 해 우리는) 곡이 나오면 틀림, 곡과 그 곡의 드라마 카드가 같이 나와야 함
+drawer = song('서랍', 81)
+beloved_summer_others = [r for r in ost_of('그 해 우리는') if r != drawer]
+SIMILAR_TO_DRAWER = {'need_types': ['song', 'video'], 'types': ['song', 'video'], 'forbid': beloved_summer_others,
+                     'where': {'song_mood_any': ['sad', 'calm', 'romantic']}, 'min_cards': 2}
+case('sim-01', 'recommend_similar', 'en', "I loved 'Drawer' by 10CM. Recommend other drama OSTs with a similar mood.",
+     SIMILAR_TO_DRAWER, ['search_catalog', 'find_similar_songs'], '같은 드라마(그 해 우리는) 곡 1곡만 추천한 오답 사례 (2026-12-18)')
+case('sim-02', 'recommend_similar', 'ja', '10CMの「Drawer」が大好きです。雰囲気が似ている他のドラマのOSTを教えて',
+     SIMILAR_TO_DRAWER, ['search_catalog', 'find_similar_songs'])
+case('sim-03', 'recommend_similar', 'zh', '我很喜欢10CM的《Drawer》，推荐几首氛围相似的其他韩剧OST',
+     SIMILAR_TO_DRAWER, ['search_catalog', 'find_similar_songs'])
+case('sim-04', 'recommend_similar', 'en', "I like 'Spring Day' by BTS. Recommend songs with a similar mood.",
+     {'types': ['song', 'video'], 'forbid': [song('봄날', 22)], 'min_cards': 1}, ['search_catalog', 'find_similar_songs'])
+# 추천 + OST: 추천 작품이 모두 OST 가 있어야 하고, OST 곡 카드가 화면에 먼저 보이는 앞 3장 안에 있어야 함
+case('sim-05', 'recommend_similar', 'en', 'Recommend dramas similar to Crash Landing on You. Exclude thrillers and tell me their OSTs too.',
+     {'need_types': ['video', 'song'], 'types': ['video', 'song'], 'forbid': [V('사랑의 불시착')],
+      'where': {'video_type': 'DRAMA', 'genre_not': ['THRILLER'], 'has_ost': True}, 'in_first': {'n': 3, 'types': ['song']}},
+     ['search_catalog', 'get_video'], '추천 3편 중 2편이 OST 없음 · OST 카드가 View more 뒤로 밀린 사례 (2026-12-17)')
+
 # ── 8. 여러 단계 (지금 챗봇이 거의 못 하는 일) ───────────────────────
 choi_ost_dramas = filmography('최우식', '드라마', with_ost=True)
 case('multi-01', 'multi_hop', 'en', 'Recommend a drama starring Choi Woo-shik and its OST',
@@ -603,7 +623,7 @@ assert not ONLY, f'없는 문항: {ONLY}'
 # 에이전트를 고칠 때는 dev 만 보고, test 는 최종 측정 때만 돌린다 (문항에 맞춘 튜닝 방지)
 seen = collections.Counter()
 for c in CASES:
-    if c['category'] == 'recommend_fit':  # #157 에서 추가한 문항은 모두 dev
+    if c['category'] in ('recommend_fit', 'recommend_similar'):  # #157·#165 에서 추가한 문항은 모두 dev
         c['split'] = 'dev'
         continue
     c['split'] = 'test' if seen[c['category']] % 5 in (1, 3) else 'dev'
