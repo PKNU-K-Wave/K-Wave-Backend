@@ -42,6 +42,7 @@ import static com.init.kwave.chat.agent.tool.ToolArgs.*;
  * - quote: 명대사로 작품 찾기
  * - 조건(type + 장르·연도·분위기·세대 등): 추천 목록
  *   영상은 요청 장르에 맞는 정도 × 인기로 정렬 (#157). 조건 없는 추천은 인기 상위 안에서 섞어 매번 다르게
+ *   음식은 분류·재료 빼기·맵기·채식 조건을 DB 에서 걸고, 인기(위키백과 언어 수) 상위 안에서 섞는다 (#166)
  */
 @Order(1)
 @Component
@@ -65,6 +66,11 @@ class SearchCatalogTool implements ChatTool {
     static final List<String> VIDEO_TYPES = List.of("drama", "movie");
     static final List<String> SONG_GENRES = List.of("Dance", "Ballad", "Hip-Hop", "Rock", "R&B", "Indie");
     static final List<String> MOODS = List.of("intense", "happy", "calm", "romantic", "sad");
+    static final List<String> FOOD_CATEGORIES = List.of("GRILL", "SIDE", "SOUP", "RICE", "NOODLE", "STREET", "STEW",
+            "RICE_CAKE", "DRINK", "DESSERT");
+    static final List<String> INGREDIENTS = List.of("PORK", "BEEF", "SEAFOOD");
+    // 음식 추천: 조건에 맞는 음식 중 인기 상위 limit 의 이 배수 안에서 섞는다 (유명한 음식이 먼저, 매번 같은 결과는 아니게, #166)
+    static final int FOOD_POOL_FACTOR = 2;
 
     private final SearchService searchService;
     private final VideoService videoService;
@@ -93,7 +99,9 @@ class SearchCatalogTool implements ChatTool {
                 + "For songs similar to a given song, use find_similar_songs. "
                 + "for an era use yearFrom/yearTo (the 2000s: 2000-2009, older ones: yearTo=2012, recent ones: yearFrom=2020). "
                 + "For actors use find_actor; for what came out in a year use get_year; "
-                + "for trendy words, snacks or products in Korea use get_trend.";
+                + "for trendy words, snacks or products in Korea use get_trend. "
+                + "Foods are ordered by how well known they are abroad. For what the user cannot eat (diet, religion, allergy) "
+                + "set excludeIngredients; only pork, beef and seafood are recorded, so never call a food halal or free of other allergens.";
     }
 
     @Override
@@ -117,6 +125,8 @@ class SearchCatalogTool implements ChatTool {
         p.put("spicy", bool("Only spicy foods"));
         p.put("mild", bool("Only foods that are not spicy at all"));
         p.put("vegetarian", bool("Only vegetarian foods"));
+        p.put("foodCategory", enumOf("Food category (soups and stews: SOUP or STEW)", FOOD_CATEGORIES));
+        p.put("excludeIngredients", enumArray("Leave out foods with any of these ingredients", INGREDIENTS));
         p.put("limit", integer("Max results, default 8 (videos 15), up to 10 (videos 15)"));
         return object(p);
     }
@@ -286,14 +296,18 @@ class SearchCatalogTool implements ChatTool {
         if (spicy && mild) {
             throw new IllegalArgumentException("spicy and mild cannot both be true");
         }
-        List<FoodResponse> found = foodService.getFoods(PageRequest.of(0, 60), new FoodListFilter(null, vegetarian, Set.of()), language)
-                .getContent().stream()
-                .filter(f -> !spicy || f.spiceLevel() != null && f.spiceLevel() >= 2)
-                // 안 매운 음식은 맵기 0 만 (맵기 정보가 없으면 모르니 뺀다)
-                .filter(f -> !mild || f.spiceLevel() != null && f.spiceLevel() == 0)
-                .limit(limit).toList();
+        String category = optionalEnum(args, "foodCategory", FOOD_CATEGORIES);
+        List<String> excluded = optionalEnumList(args, "excludeIngredients", INGREDIENTS);
+        // 조건은 모두 DB 에서 건다 (예전엔 앞 60개만 가져와 맵기를 걸러 매운 음식 38개 중 일부만 후보였음).
+        // 매운 음식은 맵기 2 이상, 안 매운 음식은 맵기 0 만 (맵기 정보가 없으면 모르니 뺀다)
+        FoodListFilter filter = new FoodListFilter(category, vegetarian, Set.copyOf(excluded), spicy ? 2 : null, mild ? 0 : null);
+        // 인기순 = 위키백과 언어 수 (웹 음식 목록 인기순과 같은 기준)
+        List<FoodResponse> pool = foodService.getFoods(PageRequest.of(0, limit * FOOD_POOL_FACTOR,
+                Sort.by(Sort.Order.desc("wikipediaLanguages"), Sort.Order.asc("contentId"))), filter, language).getContent();
+        List<FoodResponse> found = shuffled(pool, limit);
         List<Map<String, Object>> rows = found.stream().map(f -> row("foodId", f.foodId(), "name", f.name(),
-                "category", f.categoryName(), "spiceLevel", f.spiceLevel(), "vegetarian", f.isVegetarian())).toList();
+                "category", f.categoryName(), "spiceLevel", f.spiceLevel(), "vegetarian", f.isVegetarian(),
+                "pork", f.containsPork(), "beef", f.containsBeef(), "seafood", f.containsSeafood())).toList();
         List<RecommendationResponse> cards = found.stream().map(f -> AgentCards.food(f.foodId(), f.foodId(), f.name(),
                 f.categoryName(), f.imageUrl(), "")).toList();
         return ToolResult.of(Map.of("results", rows), cards);
@@ -322,7 +336,8 @@ class SearchCatalogTool implements ChatTool {
     private static String guessType(JsonNode args) {
         if (args.hasNonNull("songGenre") || args.hasNonNull("mood")) return "song";
         if (args.hasNonNull("generation") || args.hasNonNull("isGroup")) return "artist";
-        if (args.hasNonNull("spicy") || args.hasNonNull("mild") || args.hasNonNull("vegetarian")) return "food";
+        if (args.hasNonNull("spicy") || args.hasNonNull("mild") || args.hasNonNull("vegetarian")
+                || args.hasNonNull("foodCategory") || args.hasNonNull("excludeIngredients")) return "food";
         return "video";
     }
 
