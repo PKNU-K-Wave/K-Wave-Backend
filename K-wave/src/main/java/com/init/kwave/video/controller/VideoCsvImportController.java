@@ -11,6 +11,7 @@ import com.init.kwave.video.dto.TranslationImportResult;
 import com.init.kwave.video.dto.VideoBulkImportResult;
 import com.init.kwave.video.dto.VideoCsvImportResult;
 import com.init.kwave.video.dto.VideoOttImportResult;
+import com.init.kwave.video.dto.VideoTrailerImportResult;
 import com.init.kwave.video.service.ActorTranslationCsvImportService;
 import com.init.kwave.video.service.CrewNameTranslationCsvImportService;
 import com.init.kwave.video.service.FamousLineCsvImportService;
@@ -20,6 +21,7 @@ import com.init.kwave.video.service.VideoBackgroundTranslationCsvImportService;
 import com.init.kwave.video.service.VideoCastOrderFillService;
 import com.init.kwave.video.service.VideoCsvImportService;
 import com.init.kwave.video.service.VideoOttCsvImportService;
+import com.init.kwave.video.service.VideoTrailerCsvImportService;
 import com.init.kwave.video.service.VideoTranslationCsvImportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +47,7 @@ public class VideoCsvImportController {
     private final ActorTranslationCsvImportService actorTranslationCsvImportService;
     private final CrewNameTranslationCsvImportService crewNameTranslationCsvImportService;
     private final VideoOttCsvImportService videoOttCsvImportService;
+    private final VideoTrailerCsvImportService videoTrailerCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -132,6 +135,15 @@ public class VideoCsvImportController {
     ) {
         VideoOttImportResult result = videoOttCsvImportService.importOttCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "OTT 바로가기 CSV 적재 완료"));
+    }
+
+    // 작품별 유튜브 예고편(k_video_trailer.csv)을 DB 와 같게 맞춘다 (추가·수정·CSV 에 없는 줄 삭제, #161)
+    @PostMapping("/trailer")
+    public ResponseEntity<ApiResponse<VideoTrailerImportResult>> importTrailerCsv(
+            @RequestParam String path
+    ) {
+        VideoTrailerImportResult result = videoTrailerCsvImportService.importTrailerCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "예고편 CSV 적재 완료"));
     }
 
     // CSV 전체 적재 (video 2000행 + actor + video_actor)
