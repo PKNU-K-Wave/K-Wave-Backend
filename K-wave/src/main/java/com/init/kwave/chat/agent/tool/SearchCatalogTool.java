@@ -96,7 +96,7 @@ class SearchCatalogTool implements ChatTool {
                 + "scary: HORROR, or MYSTERY for dramas; exciting: ACTION or THRILLER). "
                 + "Video results are ordered by how well their genres fit, then popularity: recommend the ones that fit the request best, not just the first ones. "
                 + "If the user also wants the OSTs of recommended videos, set hasOst so every result has an OST. "
-                + "For songs similar to a given song, use find_similar_songs. "
+                + "For songs similar to a given song, use find_similar_songs; for dramas or movies similar to a given title, use find_similar_videos. "
                 + "for an era use yearFrom/yearTo (the 2000s: 2000-2009, older ones: yearTo=2012, recent ones: yearFrom=2020). "
                 + "For actors use find_actor; for what came out in a year use get_year; "
                 + "for trendy words, snacks or products in Korea use get_trend. "
