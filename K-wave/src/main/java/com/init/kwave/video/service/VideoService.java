@@ -11,6 +11,7 @@ import com.init.kwave.content.repository.ContentTranslationRepository;
 import com.init.kwave.video.dto.ActorResponse;
 import com.init.kwave.video.dto.FamousLineResponse;
 import com.init.kwave.video.dto.OttLinkResponse;
+import com.init.kwave.video.dto.TrailerResponse;
 import com.init.kwave.video.dto.OstResponse;
 import com.init.kwave.video.dto.RelatedContentResponse;
 import com.init.kwave.video.dto.VideoListFilter;
@@ -30,6 +31,7 @@ import com.init.kwave.video.repository.VideoCulturalBackgroundRepository;
 import com.init.kwave.video.repository.VideoGenreRepository;
 import com.init.kwave.video.repository.VideoOstRepository;
 import com.init.kwave.video.repository.VideoOttLinkRepository;
+import com.init.kwave.video.repository.VideoTrailerRepository;
 import com.init.kwave.video.repository.VideoRepository;
 import com.init.kwave.video.repository.VideoSpecifications;
 import com.init.kwave.song.dto.SongResponse;
@@ -81,6 +83,7 @@ public class VideoService {
     private final FamousLineRepository famousLineRepository;
     private final FamousLineTranslationRepository famousLineTranslationRepository;
     private final VideoOttLinkRepository videoOttLinkRepository;
+    private final VideoTrailerRepository videoTrailerRepository;
     private final VideoGenreRepository videoGenreRepository;
     private final VideoActorRepository videoActorRepository;
     private final ContentTranslationRepository contentTranslationRepository;
@@ -290,7 +293,8 @@ public class VideoService {
                 related.getContent(),
                 related.getTotalElements(),
                 foodSceneService.foodsOfVideo(contentId, language),
-                loadOttLinks(contentId)
+                loadOttLinks(contentId),
+                loadTrailer(contentId)
         );
     }
 
@@ -299,6 +303,13 @@ public class VideoService {
         return videoOttLinkRepository.findByContentIdOrderByProvider(contentId).stream()
                 .map(OttLinkResponse::from)
                 .toList();
+    }
+
+    // 작품의 유튜브 예고편, 없으면 null
+    private TrailerResponse loadTrailer(Integer contentId) {
+        return videoTrailerRepository.findById(contentId)
+                .map(TrailerResponse::from)
+                .orElse(null);
     }
 
     // 영상의 연관 작품 전체를 페이지로 조회한다. 없는 영상이면 404
