@@ -53,6 +53,14 @@ public interface SongRepository extends JpaRepository<Song, Integer>, JpaSpecifi
             """)
     List<SongCandidateRow> findAllCandidateRows();
 
+    // 챗봇 비슷한 곡 찾기용 곡 전체의 분위기·장르 점수 (필요한 컬럼만)
+    @Query("""
+            SELECT new com.init.kwave.song.repository.SongScoreRow(
+                s.songId, s.content.contentId, a.artistId, s.title, s.moodScores, s.genreScores)
+            FROM Song s JOIN s.artist a
+            """)
+    List<SongScoreRow> findAllScoreRows();
+
     // 카테고리 추천 후보용 곡 전체 (필요한 컬럼만, 곡 ID 순)
     @Query("""
             SELECT new com.init.kwave.song.repository.SongRecommendationRow(
