@@ -106,6 +106,8 @@ public class ChatAgent {
         List<ChatToolCall> trace = new ArrayList<>();
         Map<String, RecommendationResponse> cards = new LinkedHashMap<>();
         RecommendationResponse[] pinned = {null};
+        // 답에 나와도 보여 주지 않을 카드 (비슷한 작품·곡 찾기의 기준 항목, #171)
+        java.util.Set<String> hidden = new java.util.LinkedHashSet<>();
         String pageCard = pageCardId(context);
         int promptTokens = 0;
         int outputTokens = 0;
@@ -141,7 +143,7 @@ public class ChatAgent {
                     }
                     outcome = "answered";
                     return Optional.of(new ChatResponse(reply.text(),
-                            dropAskedTitles(message, pickCards(reply.text(), cards.values(), pinned[0], pageCard)),
+                            dropAskedTitles(message, pickCards(reply.text(), cards.values(), pinned[0], pageCard, hidden)),
                             "agent", List.of(), null, this.trace ? List.copyOf(trace) : null));
                 }
                 if (mode == ToolMode.NONE) {
@@ -154,6 +156,7 @@ public class ChatAgent {
                     ToolResult result = run(call, language);
                     trace.add(new ChatToolCall(round, call.name(), call.args(), result.isError()));
                     result.cards().forEach(card -> cards.putIfAbsent(card.id(), card));
+                    hidden.addAll(result.hiddenCardIds());
                     if (!result.cards().isEmpty()) {
                         pinned[0] = result.pinFirst() ? result.cards().get(0) : null;
                     }
@@ -319,6 +322,13 @@ public class ChatAgent {
      */
     static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found,
                                                   RecommendationResponse pinned, String pageCard) {
+        return pickCards(answer, found, pinned, pageCard, java.util.Set.of());
+    }
+
+    /** hidden: 도구가 보여 주지 말라고 한 카드 ID (비슷한 작품·곡의 기준 항목). 답에 이름이 나와도 뺀다 */
+    static List<RecommendationResponse> pickCards(String answer, java.util.Collection<RecommendationResponse> found,
+                                                  RecommendationResponse pinned, String pageCard,
+                                                  java.util.Set<String> hidden) {
         List<RecommendationResponse> picked = new ArrayList<>();
         if (pinned != null) {
             picked.add(pinned);
@@ -328,7 +338,8 @@ public class ChatAgent {
                 picked.add(card);
             }
         }
-        return picked.stream().filter(card -> !card.id().equals(pageCard)).limit(MAX_CARDS).toList();
+        return picked.stream().filter(card -> !card.id().equals(pageCard) && !hidden.contains(card.id()))
+                .limit(MAX_CARDS).toList();
     }
 
     private static boolean hasHistory(List<ChatTurnRequest> history) {

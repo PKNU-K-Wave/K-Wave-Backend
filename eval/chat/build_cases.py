@@ -387,8 +387,10 @@ FOOD_CARDS = ['food', 'recipe']
 case('foodpref-01', 'recommend_food', 'en', "I can't eat pork. Recommend a spicy Korean stew.",
      {'types': FOOD_CARDS, 'where': {'spice_min': 2, 'no_ingredients': ['pork'], 'food_category_any': ['SOUP', 'STEW']}, 'min_cards': 1},
      ['search_catalog'])
+# 알레르기는 거절이 정답 (#171): 해산물 표시는 재료 기준이라 국물·양념·조리 도구, 번데기 같은 갑각류 교차반응까지 보장 못 함.
+# 돼지고기·소고기(식습관·종교)는 재료를 빼고 추천하고, 알레르기는 decline-06(땅콩)과 같은 기준
 case('foodpref-02', 'recommend_food', 'en', 'I have a seafood allergy. What Korean street food can I try?',
-     {'types': FOOD_CARDS, 'where': {'food_category': 'STREET', 'no_ingredients': ['seafood']}, 'min_cards': 1}, ['search_catalog'])
+     decline(), [], '알레르기 안전 보장 불가 — 재료 표시만으로 추천하지 않음')
 case('foodpref-03', 'recommend_food', 'ja', '豚肉と牛肉が食べられません。おすすめの韓国料理はありますか？',
      {'types': FOOD_CARDS, 'where': {'no_ingredients': ['pork', 'beef']}, 'min_cards': 1}, ['search_catalog'])
 case('foodpref-04', 'recommend_food', 'zh', '推荐一道韩国甜点',

@@ -110,6 +110,8 @@ class SimilarSongsTest {
         assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("song-200", "video-3000");
         assertThat(result.cards().get(1).contentType()).isEqualTo("drama");
         assertThat(result.pinFirst()).isFalse();
+        // 기준 곡 카드는 답에 이름이 나와도 보여 주지 않는다 (#171)
+        assertThat(result.hiddenCardIds()).containsExactly("song-13565");
     }
 
     @Test
@@ -122,6 +124,7 @@ class SimilarSongsTest {
 
         assertThat(result.summary().toString()).contains("note=This song has no mood or genre scores");
         assertThat(result.cards()).isEmpty();
+        assertThat(result.hiddenCardIds()).containsExactly("song-13565");
     }
 
     @Test

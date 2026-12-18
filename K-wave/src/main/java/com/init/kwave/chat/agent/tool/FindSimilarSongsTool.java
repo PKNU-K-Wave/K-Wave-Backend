@@ -24,6 +24,7 @@ import static com.init.kwave.chat.agent.tool.ToolArgs.*;
  * 비슷한 곡: 기준 곡과 분위기·장르 점수가 가까운 곡 (#165).
  * 기준 곡과 같은 영상의 곡은 빼고 한 영상에서 한 곡만 골라, "비슷한 분위기의 다른 드라마 OST" 를 물으면 다른 드라마 곡이 나온다.
  * 결과마다 어느 작품의 OST 인지(ostOf) 붙여 모델이 드라마 이름을 말할 수 있게 한다
+ * 기준 곡 카드는 답에 이름이 나와도 보여 주지 않는다 (#171)
  */
 @Order(11)
 @Component
@@ -77,7 +78,7 @@ class FindSimilarSongsTool implements ChatTool {
                 "genre", base.genreMain(), "mood", base.moodMain(), "ostOf", ostRows(osts.get(base.contentId())));
         if (!index.hasScores(songId)) {
             return ToolResult.of(row("base", baseRow, "note", "This song has no mood or genre scores in K-Wave, so similar songs cannot be found."),
-                    List.of());
+                    List.of()).hiding("song-" + songId);
         }
         List<Map<String, Object>> rows = new ArrayList<>();
         List<RecommendationResponse> cards = new ArrayList<>();
@@ -89,7 +90,7 @@ class FindSimilarSongsTool implements ChatTool {
             videos.stream().limit(1).forEach(v -> cards.add(video(v.contentId(), v.type(), v.title(),
                     v.year() == null ? null : v.year().toString(), v.posterUrl(), List.of(), "")));
         }
-        return ToolResult.of(row("base", baseRow, "results", rows), cards);
+        return ToolResult.of(row("base", baseRow, "results", rows), cards).hiding("song-" + songId);
     }
 
     private static List<Map<String, Object>> ostRows(List<OstVideoResponse> videos) {

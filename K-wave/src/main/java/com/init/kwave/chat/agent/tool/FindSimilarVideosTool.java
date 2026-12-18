@@ -25,6 +25,7 @@ import static com.init.kwave.chat.agent.tool.ToolArgs.*;
  * 비슷한 작품: 개요·한국적 배경 설명·장르를 임베딩해 미리 계산해 둔 목록(video_similar)에서 조건으로 거른다 (#167).
  * 장르 이름만으로 고르면 사랑의 불시착(드라마·코미디)과 비슷한 작품이 사실상 "코미디 드라마 인기순"이 된다.
  * 서버는 모델을 돌리지 않고 목록만 읽는다
+ * 기준 작품 카드는 답에 이름이 나와도 보여 주지 않는다 (#171)
  */
 @Order(12)
 @Component
@@ -78,7 +79,7 @@ class FindSimilarVideosTool implements ChatTool {
         List<Integer> neighborIds = similars.findByContentIdOrderByScoreDescSimilarContentIdAsc(videoId).stream()
                 .map(VideoSimilar::getSimilarContentId).toList();
         if (neighborIds.isEmpty()) {
-            return ToolResult.of(row("base", baseRow, "note", "K-Wave has no similar-title list for this title."), List.of());
+            return ToolResult.of(row("base", baseRow, "note", "K-Wave has no similar-title list for this title."), List.of()).hiding("video-" + videoId);
         }
         List<VideoSummaryResponse> found = videoService.getVideosInOrder(neighborIds, language).stream()
                 .filter(v -> videoType == null || videoType.equalsIgnoreCase(v.type()))
@@ -88,14 +89,14 @@ class FindSimilarVideosTool implements ChatTool {
                 .limit(limit)
                 .toList();
         if (found.isEmpty()) {
-            return ToolResult.of(row("base", baseRow, "note", "No similar title matches these conditions."), List.of());
+            return ToolResult.of(row("base", baseRow, "note", "No similar title matches these conditions."), List.of()).hiding("video-" + videoId);
         }
         List<Map<String, Object>> rows = found.stream().map(v -> row("videoId", v.contentId(), "title", v.title(),
                 "type", lower(v.type()), "year", year(v.releaseDate()), "genres", first(v.genreCodes(), 4),
                 "hasOst", v.ostCount() > 0)).toList();
         List<RecommendationResponse> cards = found.stream().map(v -> video(v.contentId(), v.type(), v.title(), v.director(),
                 v.posterUrl(), v.genres(), v.description())).toList();
-        return ToolResult.of(row("base", baseRow, "results", rows), cards);
+        return ToolResult.of(row("base", baseRow, "results", rows), cards).hiding("video-" + videoId);
     }
 
     private static List<String> codes(VideoSummaryResponse video) {

@@ -52,6 +52,38 @@ class ChatAgentTest {
     }
 
     @Test
+    void 비슷한_작품_도구의_기준_작품_카드는_답에_이름이_나와도_보여_주지_않는다() {
+        // 질문에 similar·other 같은 단어가 없고(like), 다른 도구가 준 같은 카드도 빠진다
+        ChatTool search = fixedTool("searchTitle", ToolResult.of(Map.of(), List.of(card("video-94796", "Crash Landing on You"))));
+        ChatTool similar = fixedTool("findSimilar", ToolResult.of(Map.of(), List.of(
+                card("video-1", "My Love from the Star"), card("video-2", "The King 2 Hearts"))).hiding("video-94796"));
+        ChatAgent agent = agent(List.of(search, similar));
+        model.replies.add(call(null, "searchTitle", Map.of()));
+        model.replies.add(call(null, "findSimilar", Map.of()));
+        model.replies.add(text("Dramas like Crash Landing on You: My Love from the Star and The King 2 Hearts."));
+
+        ChatResponse response = agent.answer("Recommend dramas like Crash Landing on You.", "en", null, List.of()).orElseThrow();
+
+        assertThat(response.suggestions()).extracting(RecommendationResponse::id).containsExactly("video-1", "video-2");
+    }
+
+    @Test
+    void 숨길_카드는_주인공_카드여도_빼고_없으면_지금과_같다() {
+        RecommendationResponse base = card("song-13565", "Drawer");
+        RecommendationResponse other = card("song-7", "Hush of Sunset");
+        String answer = "Like Drawer, try Hush of Sunset.";
+
+        assertThat(ChatAgent.pickCards(answer, List.of(base, other), base, null, java.util.Set.of("song-13565")))
+                .extracting(RecommendationResponse::id).containsExactly("song-7");
+        assertThat(ChatAgent.pickCards(answer, List.of(base, other), null, null))
+                .extracting(RecommendationResponse::id).containsExactly("song-13565", "song-7");
+        // 더한 숨김 ID 는 겹치지 않게 쌓이고 주인공 표시는 그대로
+        ToolResult result = ToolResult.detail(Map.of(), List.of(base)).hiding("song-1").hiding("song-1", "song-2");
+        assertThat(result.hiddenCardIds()).containsExactly("song-1", "song-2");
+        assertThat(result.pinFirst()).isTrue();
+    }
+
+    @Test
     void 한_왕복에_온_도구_요청_여러_개를_모두_실행해_결과를_한_번에_돌려준다() {
         ChatAgent agent = agent(List.of(filmographyTool()));
         model.replies.add(calls(List.of(
@@ -393,6 +425,15 @@ class ChatAgentTest {
                                 Map.of("videoId", 541, "title", "Parasite"))),
                         List.of(card("video-1203", "Our Beloved Summer"), card("video-541", "Parasite")));
             }
+        };
+    }
+
+    private static ChatTool fixedTool(String name, ToolResult result) {
+        return new ChatTool() {
+            public String name() { return name; }
+            public String description() { return name; }
+            public Map<String, Object> parameters() { return Map.of("type", "object", "properties", Map.of()); }
+            public ToolResult execute(JsonNode args, String language) { return result; }
         };
     }
 
