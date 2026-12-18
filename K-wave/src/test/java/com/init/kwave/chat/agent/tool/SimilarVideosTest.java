@@ -51,6 +51,8 @@ class SimilarVideosTest {
                 "excludeGenres", List.of("THRILLER"), "hasOst", true)), "en");
 
         assertThat(result.cards()).extracting(RecommendationResponse::id).containsExactly("video-2", "video-6");
+        // 기준 작품 카드는 답에 이름이 나와도 보여 주지 않는다 (#171)
+        assertThat(result.hiddenCardIds()).containsExactly("video-1");
         assertThat(result.cards().get(0).contentType()).isEqualTo("drama");
         assertThat(result.summary().toString())
                 .contains("base={videoId=1, title=Crash Landing on You, type=drama, year=2019, genres=[DRAMA, COMEDY]}")
@@ -76,11 +78,13 @@ class SimilarVideosTest {
 
         assertThat(none.summary().toString()).contains("note=K-Wave has no similar-title list for this title.");
         assertThat(none.cards()).isEmpty();
+        assertThat(none.hiddenCardIds()).containsExactly("video-9");
 
         givenNeighbors();
         ToolResult noMatch = tool.execute(args(Map.of("videoId", CLOY, "genres", List.of("HORROR"))), "en");
         assertThat(noMatch.summary().toString()).contains("note=No similar title matches these conditions.");
         assertThat(noMatch.cards()).isEmpty();
+        assertThat(noMatch.hiddenCardIds()).containsExactly("video-1");
     }
 
     @Test
