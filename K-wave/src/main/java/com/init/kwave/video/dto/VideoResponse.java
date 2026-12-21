@@ -1,5 +1,6 @@
 package com.init.kwave.video.dto;
 
+import com.init.kwave.filming.dto.FilmingLocationResponse;
 import com.init.kwave.foodscene.dto.VideoFoodResponse;
 
 import java.math.BigDecimal;
@@ -38,6 +39,8 @@ public record VideoResponse(
         // 넷플릭스·디즈니+ 작품 페이지로 바로 가는 주소 (#153), 없으면 빈 목록
         List<OttLinkResponse> ottLinks,
         // 유튜브 예고편 (#163), 없으면 null
-        TrailerResponse trailer
+        TrailerResponse trailer,
+        // 촬영지 (#173). 사진 있는 곳 먼저, 없으면 빈 목록
+        List<FilmingLocationResponse> filmingLocations
 ) {
 }

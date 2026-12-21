@@ -1,5 +1,6 @@
 package com.init.kwave.video.service;
 
+import com.init.kwave.filming.service.FilmingLocationService;
 import com.init.kwave.foodscene.service.FoodSceneService;
 
 import com.init.kwave.common.response.YearCountRow;
@@ -95,6 +96,7 @@ public class VideoService {
     private final DirectorNameLoader directorNameLoader;
     private final CharacterNameLoader characterNameLoader;
     private final FoodSceneService foodSceneService;
+    private final FilmingLocationService filmingLocationService;
 
     // 비디오 목록을 페이지 단위로 조회한다 (타입/장르 필터, 배치 조회로 N+1 제거)
     public Page<VideoSummaryResponse> getVideos(VideoListFilter filter, String language, Pageable pageable) {
@@ -306,7 +308,8 @@ public class VideoService {
                 related.getTotalElements(),
                 foodSceneService.foodsOfVideo(contentId, language),
                 loadOttLinks(contentId),
-                loadTrailer(contentId)
+                loadTrailer(contentId),
+                filmingLocationService.locationsOfVideo(contentId, language)
         );
     }
 

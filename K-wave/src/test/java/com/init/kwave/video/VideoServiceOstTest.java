@@ -1,5 +1,6 @@
 package com.init.kwave.video;
 
+import com.init.kwave.filming.service.FilmingLocationService;
 import com.init.kwave.foodscene.service.FoodSceneService;
 
 import com.init.kwave.video.service.CharacterNameLoader;
@@ -122,6 +123,9 @@ class VideoServiceOstTest {
 
     @Mock
     private FoodSceneService foodSceneService;
+
+    @Mock
+    private FilmingLocationService filmingLocationService;
 
     @InjectMocks
     private VideoService videoService;
