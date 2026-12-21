@@ -1,6 +1,9 @@
 package com.init.kwave.video.controller;
 
 import com.init.kwave.common.response.ApiResponse;
+import com.init.kwave.filming.dto.FilmingLocationImportResult;
+import com.init.kwave.filming.dto.FilmingLocationTranslationImportResult;
+import com.init.kwave.filming.service.FilmingLocationCsvImportService;
 import com.init.kwave.video.dto.ActorTranslationImportResult;
 import com.init.kwave.video.dto.BackgroundImportResult;
 import com.init.kwave.video.dto.CastOrderFillResult;
@@ -51,6 +54,7 @@ public class VideoCsvImportController {
     private final VideoOttCsvImportService videoOttCsvImportService;
     private final VideoTrailerCsvImportService videoTrailerCsvImportService;
     private final VideoSimilarCsvImportService videoSimilarCsvImportService;
+    private final FilmingLocationCsvImportService filmingLocationCsvImportService;
 
     // 이미 적재된 출연 행에 출연 순서(배우1~배우5)를 채운다 (DB 를 비우지 않는 보정, 여러 번 실행해도 안전)
     @PostMapping("/cast-order")
@@ -156,6 +160,25 @@ public class VideoCsvImportController {
     ) {
         VideoSimilarImportResult result = videoSimilarCsvImportService.importSimilarCsv(Path.of(path));
         return ResponseEntity.ok(ApiResponse.ok(result, "비슷한 작품 CSV 적재 완료"));
+    }
+
+    // 작품 촬영지(k_video_filming_location.csv)를 DB 와 같게 맞춘다 (추가·수정·CSV 에 없는 곳 삭제, #173)
+    @PostMapping("/filming-locations")
+    public ResponseEntity<ApiResponse<FilmingLocationImportResult>> importFilmingLocationCsv(
+            @RequestParam String path
+    ) {
+        FilmingLocationImportResult result = filmingLocationCsvImportService.importLocationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "촬영지 CSV 적재 완료"));
+    }
+
+    // 촬영지 장소 이름·시·도·장면 번역(k_video_filming_location_translation.csv, en/ja/zh) 적재 (#173)
+    @PostMapping("/filming-locations/translations")
+    public ResponseEntity<ApiResponse<FilmingLocationTranslationImportResult>> importFilmingLocationTranslationCsv(
+            @RequestParam String path
+    ) {
+        FilmingLocationTranslationImportResult result =
+                filmingLocationCsvImportService.importTranslationCsv(Path.of(path));
+        return ResponseEntity.ok(ApiResponse.ok(result, "촬영지 번역 CSV 적재 완료"));
     }
 
     // CSV 전체 적재 (video 2000행 + actor + video_actor)
