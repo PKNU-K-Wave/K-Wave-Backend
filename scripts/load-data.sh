@@ -93,50 +93,54 @@ echo "데이터 폴더: $DATA_DIR"
 echo "백엔드: $BASE_URL"
 echo
 
-import_csv "1/34 아티스트"       artists/base    K-Pop/k_music_artist.csv
-import_csv "2/34 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
-import_csv "3/34 영상"           videos/base     K-Video/k_video_base.csv
-import_csv "4/34 출연 순서·감독 ID"      videos/cast-order K-Video/k_video_base.csv
-import_csv "5/34 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
-import_csv "6/34 문화 배경"      videos/background K-Video/k_video_background.csv
-import_csv_if_exists "7/34 명대사" videos/famous-lines K-Video/k_video_famous_line.csv
-import_csv "8/34 OST"            osts            K-Pop/k_ost.csv
-import_csv "9/34 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
-import_csv_if_exists "10/34 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
-import_csv_if_exists "11/34 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
-import_csv_if_exists "12/34 명대사 번역(en/zh/ja)" videos/famous-line-translations K-Video/k_video_famous_line_translation.csv
-import_csv_if_exists "13/34 배우 이름 번역(en/zh/ja)" videos/actor-translations K-Video/k_actor_name_translation.csv
-import_csv_if_exists "14/34 감독 이름 번역(en/zh/ja)" videos/director-translations K-Video/k_director_name_translation.csv
-import_csv_if_exists "15/34 배역 이름 영문 표기" videos/character-translations K-Video/k_character_name_translation.csv
-import_csv_if_exists "16/34 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
-import_csv_if_exists "17/34 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
-import_csv_if_exists "18/34 아티스트 소개·팬덤 번역(en/zh/ja)" artists/description-translations K-Pop/k_artist_translation.csv
-import_csv_if_exists "19/34 곡 인기 지표(Last.fm)" songs/popularity K-Pop/k_song_popularity.csv
-import_csv_if_exists "20/34 아티스트 인기 지표(Last.fm)" artists/popularity K-Pop/k_artist_popularity.csv
-import_csv_if_exists "21/34 그룹 멤버·사진" artists/members K-Pop/k_music_member.csv
+import_csv "1/36 아티스트"       artists/base    K-Pop/k_music_artist.csv
+import_csv "2/36 OST 아티스트"   artists/base    K-Pop/k_ost_artist.csv
+import_csv "3/36 영상"           videos/base     K-Video/k_video_base.csv
+import_csv "4/36 출연 순서·감독 ID"      videos/cast-order K-Video/k_video_base.csv
+import_csv "5/36 곡 (수 분 소요)"  songs/base      K-Pop/k_music_final.csv
+import_csv "6/36 문화 배경"      videos/background K-Video/k_video_background.csv
+import_csv_if_exists "7/36 명대사" videos/famous-lines K-Video/k_video_famous_line.csv
+import_csv "8/36 OST"            osts            K-Pop/k_ost.csv
+import_csv "9/36 곡 장르·분위기"  songs/genre     K-Pop/k_music_genre.csv
+import_csv_if_exists "10/36 작품 번역(en/zh/ja)" videos/translations K-Video/k_video_translation.csv
+import_csv_if_exists "11/36 문화 배경 번역(en/zh/ja)" videos/background-translations K-Video/k_video_background_translation.csv
+import_csv_if_exists "12/36 명대사 번역(en/zh/ja)" videos/famous-line-translations K-Video/k_video_famous_line_translation.csv
+import_csv_if_exists "13/36 배우 이름 번역(en/zh/ja)" videos/actor-translations K-Video/k_actor_name_translation.csv
+import_csv_if_exists "14/36 감독 이름 번역(en/zh/ja)" videos/director-translations K-Video/k_director_name_translation.csv
+import_csv_if_exists "15/36 배역 이름 영문 표기" videos/character-translations K-Video/k_character_name_translation.csv
+import_csv_if_exists "16/36 곡 제목 번역(en/zh/ja)" songs/translations K-Pop/k_song_translation.csv
+import_csv_if_exists "17/36 아티스트 이름 번역(en/zh/ja)" artists/translations K-Pop/k_artist_name_translation.csv
+import_csv_if_exists "18/36 아티스트 소개·팬덤 번역(en/zh/ja)" artists/description-translations K-Pop/k_artist_translation.csv
+import_csv_if_exists "19/36 곡 인기 지표(Last.fm)" songs/popularity K-Pop/k_song_popularity.csv
+import_csv_if_exists "20/36 아티스트 인기 지표(Last.fm)" artists/popularity K-Pop/k_artist_popularity.csv
+import_csv_if_exists "21/36 그룹 멤버·사진" artists/members K-Pop/k_music_member.csv
 
-import_csv_if_exists "22/34 대표 음식" foods K-Food/k_food.csv
-import_csv_if_exists "23/34 음식 이름·소개(ko/en/zh/ja)" foods/translations K-Food/k_food_translation.csv
-import_csv_if_exists "24/34 레시피" recipes K-Food/k_recipe.csv
-import_csv_if_exists "25/34 레시피 조리 단계" recipes/steps K-Food/k_recipe_step.csv
-import_csv_if_exists "26/34 레시피 이름·재료·팁 번역(en/ja/zh)" recipes/translations K-Food/k_recipe_translation.csv
-import_csv_if_exists "27/34 조리 단계 번역(en/ja/zh)" recipes/steps/translations K-Food/k_recipe_step_translation.csv
+import_csv_if_exists "22/36 대표 음식" foods K-Food/k_food.csv
+import_csv_if_exists "23/36 음식 이름·소개(ko/en/zh/ja)" foods/translations K-Food/k_food_translation.csv
+import_csv_if_exists "24/36 레시피" recipes K-Food/k_recipe.csv
+import_csv_if_exists "25/36 레시피 조리 단계" recipes/steps K-Food/k_recipe_step.csv
+import_csv_if_exists "26/36 레시피 이름·재료·팁 번역(en/ja/zh)" recipes/translations K-Food/k_recipe_translation.csv
+import_csv_if_exists "27/36 조리 단계 번역(en/ja/zh)" recipes/steps/translations K-Food/k_recipe_step_translation.csv
 
 # 작품 속 음식 장면: 영상·음식 적재 이후 (영상 → 음식 FOOD_IN 연결 + 장면 설명·번역)
-import_csv_if_exists "28/34 작품 속 음식 장면" relations/food-in K-Video/k_video_food.csv
-import_csv_if_exists "29/34 작품 속 음식 장면 번역(en/ja/zh)" relations/food-in/translations K-Video/k_video_food_translation.csv
+import_csv_if_exists "28/36 작품 속 음식 장면" relations/food-in K-Video/k_video_food.csv
+import_csv_if_exists "29/36 작품 속 음식 장면 번역(en/ja/zh)" relations/food-in/translations K-Video/k_video_food_translation.csv
 
-import_csv_if_exists "30/34 유행 아이템" trends/items K-Trend/k_trend_item.csv
-import_csv_if_exists "31/34 유행 아이템 번역(en/ja/zh)" trends/items/translations K-Trend/k_trend_item_translation.csv
+import_csv_if_exists "30/36 유행 아이템" trends/items K-Trend/k_trend_item.csv
+import_csv_if_exists "31/36 유행 아이템 번역(en/ja/zh)" trends/items/translations K-Trend/k_trend_item_translation.csv
 
-echo "[32/34 유행 아이템 검색 추이(네이버 데이터랩, 서버에 키 없으면 건너뜀)] trends/items/refresh"
+echo "[32/36 유행 아이템 검색 추이(네이버 데이터랩, 서버에 키 없으면 건너뜀)] trends/items/refresh"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/trends/items/refresh")"
 
-echo "[33/34 CO_STAR 관계] relations/co-star"
+echo "[33/36 CO_STAR 관계] relations/co-star"
 report_result "$(curl -s --max-time "$MAX_SECONDS" -X POST "$BASE_URL/api/v1/import/relations/co-star")"
 
 # 비슷한 작품: 영상 적재 이후 (scripts/build_video_similar.py 로 만든 목록, #167)
-import_csv_if_exists "34/34 비슷한 작품" videos/similar K-Video/k_video_similar.csv
+import_csv_if_exists "34/36 비슷한 작품" videos/similar K-Video/k_video_similar.csv
+
+# 촬영지: 영상 적재 이후 (scripts/build_filming_locations.py · translate_filming_locations.py, #173)
+import_csv_if_exists "35/36 촬영지" videos/filming-locations K-Video/k_video_filming_location.csv
+import_csv_if_exists "36/36 촬영지 번역(en/ja/zh)" videos/filming-locations/translations K-Video/k_video_filming_location_translation.csv
 
 echo
 echo "적재 완료"

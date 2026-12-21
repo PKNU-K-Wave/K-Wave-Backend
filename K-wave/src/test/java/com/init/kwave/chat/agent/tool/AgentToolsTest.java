@@ -409,7 +409,7 @@ class AgentToolsTest {
     private static VideoResponse video(int contentId, String title, List<FamousLineResponse> lines) {
         return new VideoResponse(contentId, "DRAMA", title, "plot", "en", null, LocalDate.of(2016, 2, 24), null, null,
                 "director", null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), lines, List.of(), 0,
-                List.of(), 0, List.of(), List.of(), null);
+                List.of(), 0, List.of(), List.of(), null, List.of());
     }
 
     private static VideoSummaryResponse summary(int contentId, String title, int votes, String... genreCodes) {
